@@ -1,8 +1,21 @@
-import { useCallback, useEffect, useState } from 'react'
-import { me, signOut, signOutOthers, SignedOutError, type Person } from './api.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  addNote,
+  DuplicateError,
+  editNote,
+  listNotes,
+  me,
+  signOut,
+  signOutOthers,
+  SignedOutError,
+  TooLongError,
+  type Note,
+  type Person,
+} from './api.ts'
+import { Jars } from './Jars.tsx'
 import { browserLanguage, messages, type Messages } from './messages.ts'
 
-type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person }
+type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[] }
 
 type Notice = { role: 'alert' | 'status'; text: string }
 
@@ -11,17 +24,31 @@ function signInNotice(text: Messages): Notice | null {
   return outcome === 'refused' || outcome === 'failed' ? { role: 'alert', text: text[outcome] } : null
 }
 
+function keep(notes: Note[], saved: Note): Note[] {
+  return notes.some(({ id }) => id === saved.id) ? notes.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...notes]
+}
+
+function explain(text: Messages, error: unknown): string {
+  if (error instanceof DuplicateError) return text.duplicate(error.author)
+  return error instanceof TooLongError ? text.tooLong : text.unreachable
+}
+
 export function App() {
   const [language] = useState(browserLanguage)
   const text = messages[language]
   const [view, setView] = useState<View>({ at: 'loading' })
   const [notice, setNotice] = useState(() => signInNotice(text))
+  const busy = useRef(false)
 
   const load = useCallback(
     () =>
-      me().then(
-        (person) => setView({ at: 'signed-in', person }),
-        (error: unknown) => setView({ at: error instanceof SignedOutError ? 'signed-out' : 'unreachable' }),
+      Promise.all([me(), listNotes()]).then(
+        ([person, notes]) => setView({ at: 'signed-in', person, notes }),
+        (error: unknown) =>
+          setView((current) => {
+            if (error instanceof SignedOutError) return { at: 'signed-out' }
+            return current.at === 'signed-in' ? current : { at: 'unreachable' }
+          }),
       ),
     [],
   )
@@ -30,21 +57,80 @@ export function App() {
     document.documentElement.lang = language
     history.replaceState(null, '', location.pathname)
     void load()
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
   }, [language, load])
 
-  async function run(action: () => Promise<void>, done: () => void) {
+  async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void) {
+    if (busy.current) return
+    busy.current = true
     setNotice(null)
     try {
-      await action()
-      done()
+      done(await action())
     } catch (error) {
       if (error instanceof SignedOutError) setView({ at: 'signed-out' })
-      else setNotice({ role: 'alert', text: text.unreachable })
+      else setNotice({ role: 'alert', text: explain(text, error) })
+    } finally {
+      busy.current = false
     }
   }
 
+  const store = (saved: Note) =>
+    setView((current) => (current.at === 'signed-in' ? { ...current, notes: keep(current.notes, saved) } : current))
+
+  const shownNotice = notice && (
+    <p className="notice" role={notice.role}>
+      {notice.text}
+    </p>
+  )
+
+  if (view.at === 'signed-in') {
+    return (
+      <Jars
+        text={text}
+        language={language}
+        notes={view.notes}
+        notice={shownNotice}
+        clearNotice={() => setNotice(null)}
+        onAdd={(note, done) =>
+          run(
+            () => addNote(note),
+            (saved) => {
+              store(saved)
+              setNotice({ role: 'status', text: text.saved(text.jars[note.jar]) })
+              done()
+            },
+          )
+        }
+        onEdit={(id, change, done) =>
+          run(
+            () => editNote(id, change),
+            (saved) => {
+              store(saved)
+              done()
+            },
+          )
+        }
+        account={
+          <>
+            <h1>{text.hello(view.person.name)}</h1>
+            <button type="button" className="plain" onClick={() => run(signOut, () => setView({ at: 'signed-out' }))}>
+              {text.signOut}
+            </button>
+            <button type="button" className="plain" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
+              {text.signOutOthers}
+            </button>
+          </>
+        }
+      />
+    )
+  }
+
   return (
-    <main>
+    <main className="cover">
       {view.at !== 'loading' && <img src="/icon.svg" alt="" width="240" height="240" />}
       {view.at === 'signed-out' && (
         <>
@@ -55,27 +141,16 @@ export function App() {
           </a>
         </>
       )}
-      {view.at === 'signed-in' && (
-        <>
-          <h1>{text.hello(view.person.name)}</h1>
-          <button type="button" onClick={() => run(signOut, () => setView({ at: 'signed-out' }))}>
-            {text.signOut}
-          </button>
-          <button type="button" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
-            {text.signOutOthers}
-          </button>
-        </>
-      )}
       {view.at === 'unreachable' && (
         <>
           <h1>Crinkle</h1>
           <p>{text.unreachable}</p>
-          <button type="button" onClick={load}>
+          <button type="button" className="plain" onClick={load}>
             {text.retry}
           </button>
         </>
       )}
-      {notice && <p role={notice.role}>{notice.text}</p>}
+      {shownNotice}
     </main>
   )
 }

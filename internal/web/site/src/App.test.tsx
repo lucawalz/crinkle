@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 
@@ -7,18 +7,35 @@ type Answer = { status: number; body?: unknown }
 const signedIn: Answer = { status: 200, body: { name: 'Alex' } }
 const signedOut: Answer = { status: 401, body: { error: 'signed out' } }
 
+const lighthouse = {
+  id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0001',
+  jar: 'movies',
+  title: 'Der Leuchtturm',
+  text: 'Mit Untertiteln\nund Popcorn',
+  link: 'https://example.com/leuchtturm',
+  author: 'Alex',
+  createdAt: '2026-10-05T18:30:00Z',
+}
+const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title: 'Papiermond', text: '', link: '', author: 'Robin' }
+const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
+
 let answers: Record<string, Answer | 'offline'>
+let sent: { request: string; content: Record<string, string> }[]
 
 function speak(...languages: string[]) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages)
 }
 
 beforeEach(() => {
-  answers = { 'GET /api/me': signedIn, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
+  sent = []
+  answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
   speak('en-GB')
   history.replaceState(null, '', '/')
+  vi.stubGlobal('scrollTo', () => Promise.resolve())
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    const answer = answers[`${init?.method ?? 'GET'} ${path}`]
+    const request = `${init?.method ?? 'GET'} ${path}`
+    if (init?.body) sent.push({ request, content: JSON.parse(String(init.body)) })
+    const answer = answers[request]
     if (answer === undefined || answer === 'offline') throw new TypeError('Load failed')
     return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status })
   })
@@ -30,8 +47,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('a signed-in person sees their name', async () => {
+const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }))
+
+const write = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } })
+
+function holds(...notes: unknown[]) {
+  answers['GET /api/notes'] = { status: 200, body: notes }
+}
+
+test('a signed-in person sees their name on the account page', async () => {
   render(<App />)
+  await press('Account')
   expect(await screen.findByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
 })
 
@@ -56,19 +82,22 @@ test.each([
 
 test('signing out opens the sign-in page', async () => {
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+  await press('Account')
+  await press('Sign out')
   expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeTruthy()
 })
 
 test('signing out other devices is confirmed and keeps this one signed in', async () => {
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign out my other devices' }))
+  await press('Account')
+  await press('Sign out my other devices')
   expect((await screen.findByRole('status')).textContent).toBe('Your other devices are signed out.')
   expect(screen.getByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
 })
 
 test('a session that ended meanwhile opens the sign-in page', async () => {
   render(<App />)
+  await press('Account')
   const button = await screen.findByRole('button', { name: 'Sign out my other devices' })
   answers['POST /api/sign-out-others'] = signedOut
   fireEvent.click(button)
@@ -78,7 +107,8 @@ test('a session that ended meanwhile opens the sign-in page', async () => {
 test('a failed sign-out is reported and does not look signed out', async () => {
   answers['POST /api/sign-out'] = 'offline'
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+  await press('Account')
+  await press('Sign out')
   expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
   expect(screen.getByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
 })
@@ -89,7 +119,8 @@ test.each<Answer | 'offline'>(['offline', { status: 500 }])('an unreachable serv
   const retry = await screen.findByRole('button', { name: 'Try again' })
   answers['GET /api/me'] = signedIn
   fireEvent.click(retry)
-  expect(await screen.findByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Crinkle' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /Movies & series/ })).toBeTruthy()
 })
 
 test.each([
@@ -103,4 +134,182 @@ test.each([
   render(<App />)
   expect(await screen.findByRole('link', { name: label })).toBeTruthy()
   expect(document.documentElement.lang).toBe(language)
+})
+
+test('the app opens on the shelf with only the jars that are built', async () => {
+  render(<App />)
+  expect(await screen.findByRole('button', { name: /Movies & series.*2 notes/ })).toBeTruthy()
+  expect(screen.queryByText(/Books/)).toBeNull()
+})
+
+test('a jar looks fuller the more notes it holds', async () => {
+  const balls: number[] = []
+  for (const count of [0, 1, 5, 12]) {
+    holds(...Array.from({ length: count }, (_, i) => ({ ...moon, id: String(i) })))
+    render(<App />)
+    balls.push((await screen.findByRole('button', { name: /Movies & series/ })).querySelectorAll('image').length)
+    cleanup()
+  }
+  expect(balls).toEqual([0, 1, 5, 12])
+})
+
+test('an idea is saved with plus, typing and a tap on a jar', async () => {
+  answers['POST /api/notes'] = { status: 201, body: { ...moon, id: 'new', title: ' Nachtzug ' } }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', ' Nachtzug ')
+  await press('Movies & series')
+  expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Movies & series”.')
+  expect(screen.getByRole('button', { name: /Movies & series.*3 notes/ })).toBeTruthy()
+  expect(sent).toEqual([{ request: 'POST /api/notes', content: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: ' Nachtzug ' } }])
+})
+
+test('inside a jar the jar step is skipped', async () => {
+  answers['POST /api/notes'] = { status: 201, body: { ...moon, id: 'new', title: 'Nachtzug' } }
+  render(<App />)
+  await press('See all notes')
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  expect(screen.queryByRole('button', { name: 'Movies & series' })).toBeNull()
+  await press('Put it in the jar')
+  expect(await screen.findByRole('button', { name: /Nachtzug/ })).toBeTruthy()
+  expect(sent[0].content.jar).toBe('movies')
+})
+
+test('an empty idea is not sent', async () => {
+  render(<App />)
+  await press('New idea')
+  await write('Idea', '  ')
+  await press('Movies & series')
+  expect(sent).toEqual([])
+  expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
+})
+
+test('trying again after a lost connection sends the same note, a changed idea a new one', async () => {
+  answers['POST /api/notes'] = 'offline'
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  await press('Movies & series')
+  expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
+  await press('Movies & series')
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  await screen.findByRole('alert')
+  await write('Idea', 'Nachtzug nach Norden')
+  await press('Movies & series')
+  await vi.waitFor(() => expect(sent).toHaveLength(3))
+  const [first, second, third] = sent.map(({ content }) => content.id)
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
+})
+
+test.each<[string, Answer, string]>([
+  ['a duplicate', duplicate, 'This is already in the jar, added by Robin.'],
+  ['a note that is too long', { status: 413, body: { error: 'note too long' } }, 'That is too long. Please shorten it.'],
+])('%s is explained and the text stays', async (_, answer, message) => {
+  answers['POST /api/notes'] = answer
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'papiermond')
+  await press('Movies & series')
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('papiermond')
+})
+
+test('the notes of a jar can be searched by title, text and author', async () => {
+  render(<App />)
+  await press('See all notes')
+  const titles = () => within(screen.getByRole('list')).queryAllByRole('button').map((note) => note.querySelector('b')?.textContent)
+  expect(titles()).toEqual(['Der Leuchtturm', 'Papiermond'])
+  for (const [wanted, found] of [['LEUCHT', 'Der Leuchtturm'], ['popcorn', 'Der Leuchtturm'], [' robin ', 'Papiermond']]) {
+    await write('Search', wanted)
+    expect(titles()).toEqual([found])
+  }
+  await write('Search', 'xyz')
+  expect(titles()).toEqual([])
+  expect(screen.getByText('No note found')).toBeTruthy()
+})
+
+test('an open note shows everything and its link opens on the phone', async () => {
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  expect(screen.getByRole('heading', { name: 'Der Leuchtturm' })).toBeTruthy()
+  expect(screen.getByText(/Mit Untertiteln/).textContent).toBe(lighthouse.text)
+  expect(screen.getByText(/Alex, October 5, 2026/)).toBeTruthy()
+  const link = screen.getByRole('link', { name: lighthouse.link })
+  expect(link.getAttribute('href')).toBe(lighthouse.link)
+  expect(link.getAttribute('rel')).toBe('noreferrer')
+})
+
+test.each(['javascript:alert(1)', 'data:text/html,x', 'just words'])('%s is shown as text and not as a link', async (link) => {
+  holds({ ...lighthouse, link })
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  expect(screen.getByText(link)).toBeTruthy()
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+test('editing sends only what changed and shows the result', async () => {
+  const request = `PATCH /api/notes/${moon.id}`
+  answers[request] = { status: 200, body: { ...moon, text: 'Im Freien', link: 'https://example.com/mond' } }
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  await press('Edit')
+  await write('Details', 'Im Freien')
+  await write('Link', 'https://example.com/mond')
+  await press('Save')
+  expect(await screen.findByText('Im Freien')).toBeTruthy()
+  expect(sent).toEqual([{ request, content: { text: 'Im Freien', link: 'https://example.com/mond' } }])
+})
+
+test('editing into another note keeps the form and names who added it', async () => {
+  answers[`PATCH /api/notes/${lighthouse.id}`] = duplicate
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  await press('Edit')
+  await write('Idea', 'papiermond')
+  await press('Save')
+  expect((await screen.findByRole('alert')).textContent).toBe('This is already in the jar, added by Robin.')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('papiermond')
+})
+
+test('an empty jar invites adding the first note', async () => {
+  holds()
+  render(<App />)
+  await press(/Movies & series/)
+  expect(screen.getByText('Nothing in here yet.')).toBeTruthy()
+  await press('Write the first note')
+  expect(await screen.findByLabelText('Idea')).toBeTruthy()
+})
+
+test('returning to the app shows what the other person added', async () => {
+  holds(lighthouse)
+  render(<App />)
+  await screen.findByRole('button', { name: /1 note$/ })
+  holds(lighthouse, moon)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(await screen.findByRole('button', { name: /2 notes$/ })).toBeTruthy()
+})
+
+test('returning without a connection keeps what is being written', async () => {
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  answers['GET /api/me'] = 'offline'
+  document.dispatchEvent(new Event('visibilitychange'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Nachtzug')
+})
+
+test('the shelf and the jar speak German', async () => {
+  speak('de-DE')
+  render(<App />)
+  expect(await screen.findByRole('button', { name: /Filme & Serien.*2 Zettel/ })).toBeTruthy()
+  await press('Alle Zettel ansehen')
+  expect(screen.getByLabelText('Suchen')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Der Leuchtturm.*Oktober 2026/ })).toBeTruthy()
 })
