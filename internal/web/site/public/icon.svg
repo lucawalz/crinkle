@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-25 -28 320 320">
+  <defs>
+    <radialGradient id="globe" gradientUnits="userSpaceOnUse" cx="135" cy="140" r="119">
+      <stop offset=".72" stop-color="#77746e" stop-opacity="0"/>
+      <stop offset=".93" stop-color="#77746e" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#5f5c57" stop-opacity=".42"/>
+    </radialGradient>
+    <g id="ball" stroke="#c9b48f" stroke-width="1.5" stroke-linejoin="round">
+      <path d="M-34 -10 L-20 -33 L8 -37 L31 -20 L37 8 L22 32 L-6 37 L-31 22 Z" fill="#fffaf0"/>
+      <path d="M-34 -10 L-8 -8 L-20 -33 Z" fill="#efe2c8"/>
+      <path d="M8 -37 L12 -12 L31 -20 Z" fill="#f7ecd6"/>
+      <path d="M12 -12 L37 8 L10 14 Z" fill="#e6d5b5"/>
+      <path d="M-8 -8 L10 14 L-6 37 L-31 22 Z" fill="#f3e6cd"/>
+      <path d="M10 14 L22 32 L-6 37 Z" fill="#dcc9a5"/>
+    </g>
+  </defs>
+  <rect x="-25" y="-28" width="320" height="320" fill="#f6eddb"/>
+  <ellipse cx="135" cy="242" rx="84" ry="6" fill="#4a3226" opacity=".2"/>
+  <path d="M63 24 V40 Q63 46 59 50 A118 118 0 0 0 70 238 Q74 242 82 242 H188 Q196 242 200 238 A118 118 0 0 0 211 50 Q207 46 207 40 V24 Z" fill="#fff" opacity=".45"/>
+  <ellipse cx="135" cy="22" rx="74" ry="7" fill="#e8e0d0" stroke="#8d8a84" stroke-width="1.5"/>
+  <use xlink:href="#ball" transform="translate(68 184) rotate(24)"/>
+  <use xlink:href="#ball" transform="translate(204 182) rotate(-70)"/>
+  <use xlink:href="#ball" transform="translate(136 200)"/>
+  <use xlink:href="#ball" transform="translate(101 132) rotate(118)"/>
+  <use xlink:href="#ball" transform="translate(172 131) rotate(200)"/>
+  <path d="M63 24 V40 Q63 46 59 50 A118 118 0 0 0 70 238 Q74 242 82 242 H188 Q196 242 200 238 A118 118 0 0 0 211 50 Q207 46 207 40 V24" fill="url(#globe)" stroke="#8d8a84" stroke-width="1.8"/>
+  <path d="M62 32 Q135 45 208 32 V50 Q135 64 62 50 Z" fill="#b04a20"/>
+  <path d="M61 22 A74 7 0 0 0 209 22 V27 A74 7 0 0 1 61 27 Z" fill="#fff" fill-opacity=".65" stroke="#8d8a84" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

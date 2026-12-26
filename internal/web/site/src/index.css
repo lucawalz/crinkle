@@ -1,0 +1,71 @@
+:root {
+  color-scheme: only light;
+  --cream: #f6eddb;
+  --light: #fffaf0;
+  --orange: #b04a20;
+  --brown: #4a3226;
+  --serif: 'American Typewriter', Rockwell, serif;
+  --slab: Superclarendon, Rockwell, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--brown);
+  font: 18px/1.4 var(--serif);
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);
+  text-align: center;
+}
+
+h1,
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  color: var(--orange);
+  font: 700 32px/1.15 var(--slab);
+}
+
+button,
+.primary {
+  display: grid;
+  place-content: center;
+  width: min(100%, 320px);
+  min-height: 50px;
+  padding: 0 24px;
+  border: 1.5px solid var(--brown);
+  border-radius: 10px;
+  background: var(--light);
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary {
+  border-color: var(--orange);
+  background: var(--orange);
+  color: #fff8ea;
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 3px solid var(--brown);
+  outline-offset: 2px;
+}
