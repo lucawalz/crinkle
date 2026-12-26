@@ -5,8 +5,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
-	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 const (
 	sessionCookie = "__Host-session"
 	expireNow     = -time.Second
+	apiTimeout    = 10 * time.Second
 )
 
 type session struct {
@@ -47,8 +49,15 @@ func (s *server) startSession(ctx context.Context, w http.ResponseWriter, person
 		hashToken(token), personID, now); err != nil {
 		return err
 	}
-	setCookie(w, sessionCookie, token, s.config.IdleLimit)
+	setCookie(w, sessionCookie, token, min(s.config.IdleLimit, s.config.TotalLimit))
 	return nil
+}
+
+func (s *server) endRemovedSessions(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `
+		DELETE FROM sessions USING people
+		WHERE people.id = person_id AND NOT email = ANY ($1)`, slices.AppendSeq([]string{}, maps.Keys(s.allowed)))
+	return err
 }
 
 func (s *server) requireSession(next http.Handler) http.Handler {
@@ -58,6 +67,9 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			refuseUnauthenticated(w)
 			return
 		}
+		ctx, cancel := context.WithTimeout(r.Context(), apiTimeout)
+		defer cancel()
+		r = r.WithContext(ctx)
 		current := session{tokenHash: hashToken(cookie.Value)}
 		var email string
 		var createdAt time.Time
@@ -77,9 +89,6 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if !s.allowed[email] {
-			if _, err := s.pool.Exec(r.Context(), `DELETE FROM sessions WHERE person_id = $1`, current.personID); err != nil {
-				slog.ErrorContext(r.Context(), "sessions of a removed person were not deleted", "error", err)
-			}
 			refuseUnauthenticated(w)
 			return
 		}

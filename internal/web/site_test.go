@@ -4,7 +4,31 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/lucawalz/crinkle/internal/web"
 )
+
+func TestPublicURLMustBeAPlainHTTPSOrigin(t *testing.T) {
+	pool := newDatabase(t)
+	for address, valid := range map[string]bool{
+		"https://crinkle.example":           true,
+		"":                                  false,
+		"http://crinkle.example":            false,
+		"https://crinkle.example/":          false,
+		"https://crinkle.example?a=b":       false,
+		"https://crinkle.example#part":      false,
+		"https://user:word@crinkle.example": false,
+	} {
+		_, err := web.New(t.Context(), pool, web.Config{
+			PublicURL: address, ClientID: clientID, ClientSecret: clientSecret,
+			IdleLimit: day, TotalLimit: day, Now: time.Now,
+		})
+		if (err == nil) != valid {
+			t.Errorf("%q: got error %v, want valid %t", address, err, valid)
+		}
+	}
+}
 
 func TestSiteAndHealthCheckNeedNoSession(t *testing.T) {
 	phone := newWorld(t).phone()

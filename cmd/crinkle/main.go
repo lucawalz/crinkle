@@ -20,7 +20,7 @@ import (
 
 const (
 	googleIssuer      = "https://accounts.google.com"
-	defaultAddress    = ":8080"
+	listenAddress     = ":8080"
 	day               = 24 * time.Hour
 	defaultIdleLimit  = 90 * day
 	defaultTotalLimit = 180 * day
@@ -82,12 +82,8 @@ func run() error {
 		return err
 	}
 
-	address := os.Getenv("LISTEN_ADDRESS")
-	if address == "" {
-		address = defaultAddress
-	}
 	return serve(ctx, &http.Server{
-		Addr:         address,
+		Addr:         listenAddress,
 		Handler:      handler,
 		ReadTimeout:  readTimeout,
 		WriteTimeout: writeTimeout,

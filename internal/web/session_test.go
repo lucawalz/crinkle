@@ -87,6 +87,27 @@ func TestRemovalFromTheAllowlistEndsAccess(t *testing.T) {
 	removed.wantSignedOut()
 }
 
+func TestRemovalEndsSessionsOfAPhoneThatWasOffline(t *testing.T) {
+	w := newWorld(t, alex.email)
+	offline := w.phone()
+	offline.signIn(alex)
+	w.start(robin.email)
+	w.start(alex.email)
+	offline.wantSignedOut()
+}
+
+func TestTotalLimitMayBeShorterThanTheIdleLimit(t *testing.T) {
+	w := newWorld(t, alex.email)
+	w.total = 30 * day
+	w.start(alex.email)
+	phone := w.phone()
+	phone.signIn(alex)
+	w.wait(29 * day)
+	phone.wantSignedIn("Alex")
+	w.wait(day + time.Minute)
+	phone.wantSignedOut()
+}
+
 func TestSignOutEndsOnlyThisDevice(t *testing.T) {
 	w := newWorld(t, alex.email)
 	first, second := w.phone(), w.phone()

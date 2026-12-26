@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -24,14 +26,11 @@ const (
 	attemptParts      = 3
 	signInFailedPath  = "/?sign-in=failed"
 	signInRefusedPath = "/?sign-in=refused"
-	googleTimeout     = 10 * time.Second
+	signInTimeout     = 10 * time.Second
 	uniqueViolation   = "23505"
 )
 
-var (
-	errMismatch     = errors.New("the value does not belong to this sign-in")
-	errOtherAccount = errors.New("the address or the google account is tied to another person")
-)
+var errOtherAccount = errors.New("the address or the google account is tied to another person")
 
 type googleProvider struct {
 	mu       sync.Mutex
@@ -63,7 +62,7 @@ func (s *server) oauth(provider *oidc.Provider) *oauth2.Config {
 }
 
 func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), googleTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), signInTimeout)
 	defer cancel()
 	provider, err := s.google.get(ctx, s.config.Issuer)
 	if err != nil {
@@ -77,7 +76,7 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) callback(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), googleTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), signInTimeout)
 	defer cancel()
 	cookie, err := r.Cookie(attemptCookie)
 	if err != nil {
@@ -85,47 +84,16 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, attemptCookie, "", expireNow)
-	attempt := strings.Split(cookie.Value, attemptSeparator)
-	if len(attempt) != attemptParts || attempt[0] != r.URL.Query().Get("state") {
-		failSignIn(w, r, "match the state", errMismatch)
-		return
-	}
-	nonce, verifier := attempt[1], attempt[2]
-	provider, err := s.google.get(ctx, s.config.Issuer)
+	identity, err := s.identify(ctx, cookie.Value, r.URL.Query())
 	if err != nil {
-		failSignIn(w, r, "reach google", err)
+		failSignIn(w, r, "identify the person", err)
 		return
 	}
-	token, err := s.oauth(provider).Exchange(ctx, r.URL.Query().Get("code"), oauth2.VerifierOption(verifier))
-	if err != nil {
-		failSignIn(w, r, "exchange the code", err)
-		return
-	}
-	raw, _ := token.Extra("id_token").(string)
-	identity, err := provider.Verifier(&oidc.Config{ClientID: s.config.ClientID, Now: s.config.Now}).Verify(ctx, raw)
-	if err != nil {
-		failSignIn(w, r, "verify the id token", err)
-		return
-	}
-	if identity.Nonce != nonce {
-		failSignIn(w, r, "match the nonce", errMismatch)
-		return
-	}
-	var claims struct {
-		Email         string `json:"email"`
-		EmailVerified bool   `json:"email_verified"`
-		Name          string `json:"name"`
-	}
-	if err := identity.Claims(&claims); err != nil {
-		failSignIn(w, r, "read the id token", err)
-		return
-	}
-	email := normalizeEmail(claims.Email)
-	if !claims.EmailVerified || !s.allowed[email] {
+	if !identity.EmailVerified || !s.allowed[identity.Email] {
 		refuseSignIn(w, r)
 		return
 	}
-	personID, err := s.admit(ctx, email, identity.Subject, claims.Name)
+	personID, err := s.admit(ctx, identity)
 	if errors.Is(err, errOtherAccount) {
 		refuseSignIn(w, r)
 		return
@@ -141,12 +109,49 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-func (s *server) admit(ctx context.Context, email, googleID, name string) (int64, error) {
+type googleIdentity struct {
+	GoogleID      string `json:"sub"`
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"email_verified"`
+	Name          string `json:"name"`
+}
+
+func (s *server) identify(ctx context.Context, attempt string, answer url.Values) (googleIdentity, error) {
+	parts := strings.Split(attempt, attemptSeparator)
+	if len(parts) != attemptParts || parts[0] != answer.Get("state") {
+		return googleIdentity{}, errors.New("the state does not belong to this sign-in")
+	}
+	nonce, verifier := parts[1], parts[2]
+	provider, err := s.google.get(ctx, s.config.Issuer)
+	if err != nil {
+		return googleIdentity{}, fmt.Errorf("reach google: %w", err)
+	}
+	token, err := s.oauth(provider).Exchange(ctx, answer.Get("code"), oauth2.VerifierOption(verifier))
+	if err != nil {
+		return googleIdentity{}, fmt.Errorf("exchange the code: %w", err)
+	}
+	raw, _ := token.Extra("id_token").(string)
+	verified, err := provider.Verifier(&oidc.Config{ClientID: s.config.ClientID, Now: s.config.Now}).Verify(ctx, raw)
+	if err != nil {
+		return googleIdentity{}, fmt.Errorf("verify the id token: %w", err)
+	}
+	if verified.Nonce != nonce {
+		return googleIdentity{}, errors.New("the nonce does not belong to this sign-in")
+	}
+	var identity googleIdentity
+	if err := verified.Claims(&identity); err != nil {
+		return googleIdentity{}, fmt.Errorf("read the id token: %w", err)
+	}
+	identity.Email = normalizeEmail(identity.Email)
+	return identity, nil
+}
+
+func (s *server) admit(ctx context.Context, identity googleIdentity) (int64, error) {
 	var id int64
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO people (email, google_id, name) VALUES ($1, $2, $3)
 		ON CONFLICT (email) DO UPDATE SET name = excluded.name WHERE people.google_id = excluded.google_id
-		RETURNING id`, email, googleID, name).Scan(&id)
+		RETURNING id`, identity.Email, identity.GoogleID, identity.Name).Scan(&id)
 	var conflict *pgconn.PgError
 	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &conflict) && conflict.Code == uniqueViolation {
 		return 0, errOtherAccount

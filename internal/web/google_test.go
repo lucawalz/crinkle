@@ -21,6 +21,7 @@ const (
 	clientID     = "test-client"
 	clientSecret = "test-client-secret"
 	keyID        = "test-key"
+	keyBits      = 2048
 )
 
 type account struct {
@@ -51,7 +52,7 @@ type google struct {
 
 func startGoogle(t *testing.T, now func() time.Time) *google {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, keyBits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func (g *google) token(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"access_token": rand.Text(), "token_type": "Bearer", "expires_in": 3599,
+		"access_token": rand.Text(), "token_type": "Bearer",
 		"id_token": oidctest.SignIDToken(g.key, keyID, oidc.RS256, string(claims)),
 	})
 }

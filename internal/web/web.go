@@ -48,6 +48,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
 	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool}
+	if err := s.endRemovedSessions(ctx); err != nil {
+		return nil, fmt.Errorf("end the sessions of removed people: %w", err)
+	}
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/me", s.me)
@@ -66,14 +69,14 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 
 func (c Config) validate() error {
 	public, err := url.Parse(c.PublicURL)
-	if err != nil || public.Scheme != "https" || public.Host == "" || public.Path != "" {
+	if err != nil || public.Host == "" || "https://"+public.Host != c.PublicURL {
 		return fmt.Errorf("the public URL must be an https origin without a path, not %q", c.PublicURL)
 	}
 	if c.ClientID == "" || c.ClientSecret == "" {
 		return errors.New("the Google client ID and secret must be set")
 	}
-	if c.IdleLimit <= 0 || c.TotalLimit < c.IdleLimit {
-		return errors.New("the session limits must be positive and the total limit at least the idle limit")
+	if c.IdleLimit <= 0 || c.TotalLimit <= 0 {
+		return errors.New("the session limits must be positive")
 	}
 	return nil
 }
