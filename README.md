@@ -7,7 +7,7 @@ Shared idea jars for two people, with a random draw
 
 ## Description
 
-Crinkle is a private web app for the home screen. Two people collect ideas for movies, meals, places and trips in jars, and draw one at random when they cannot decide. At this stage it contains only the sign-in.
+Crinkle is a private web app for the home screen. Two people collect ideas for movies, meals, places and trips in jars, and draw one at random when they cannot decide. At this stage it contains the sign-in and the first jar, movies and series, where both people add, search and edit notes. Drawing comes next.
 
 One Go program serves the JSON API and the embedded React site. State lives in Postgres, and database migrations run at start. Sign-in goes through Google and is limited to an allowlist of email addresses.
 
