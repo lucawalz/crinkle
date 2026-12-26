@@ -18,6 +18,8 @@ import (
 	"github.com/pressly/goose/v3/lock"
 )
 
+const databaseRetryInterval = 500 * time.Millisecond
+
 //go:embed migrations/*.sql
 var migrations embed.FS
 
@@ -43,6 +45,9 @@ type server struct {
 func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
+	}
+	if err := waitForDatabase(ctx, pool); err != nil {
+		return nil, fmt.Errorf("reach the database: %w", err)
 	}
 	if err := migrate(ctx, pool); err != nil {
 		return nil, fmt.Errorf("migrate the database: %w", err)
@@ -79,6 +84,20 @@ func (c Config) validate() error {
 		return errors.New("the session limits must be positive")
 	}
 	return nil
+}
+
+func waitForDatabase(ctx context.Context, pool *pgxpool.Pool) error {
+	for {
+		err := pool.Ping(ctx)
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(databaseRetryInterval):
+		}
+	}
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool) error {
