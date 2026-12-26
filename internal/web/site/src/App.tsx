@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   addNote,
   DuplicateError,
@@ -33,16 +33,24 @@ function explain(text: Messages, error: unknown): string {
   return error instanceof TooLongError ? text.tooLong : text.unreachable
 }
 
+async function readShared(saves: RefObject<number>): Promise<[Person, Note[]]> {
+  const savesBefore = saves.current
+  const answer = await Promise.all([me(), listNotes()])
+  return saves.current === savesBefore ? answer : readShared(saves)
+}
+
 export function App() {
   const [language] = useState(browserLanguage)
   const text = messages[language]
   const [view, setView] = useState<View>({ at: 'loading' })
   const [notice, setNotice] = useState(() => signInNotice(text))
-  const busy = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const saves = useRef(0)
 
   const load = useCallback(
     () =>
-      Promise.all([me(), listNotes()]).then(
+      readShared(saves).then(
         ([person, notes]) => setView({ at: 'signed-in', person, notes }),
         (error: unknown) =>
           setView((current) => {
@@ -65,8 +73,9 @@ export function App() {
   }, [language, load])
 
   async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void) {
-    if (busy.current) return
-    busy.current = true
+    if (running.current) return
+    running.current = true
+    setBusy(true)
     setNotice(null)
     try {
       done(await action())
@@ -74,12 +83,15 @@ export function App() {
       if (error instanceof SignedOutError) setView({ at: 'signed-out' })
       else setNotice({ role: 'alert', text: explain(text, error) })
     } finally {
-      busy.current = false
+      running.current = false
+      setBusy(false)
     }
   }
 
-  const store = (saved: Note) =>
+  function store(saved: Note) {
+    saves.current += 1
     setView((current) => (current.at === 'signed-in' ? { ...current, notes: keep(current.notes, saved) } : current))
+  }
 
   const shownNotice = notice && (
     <p className="notice" role={notice.role}>
@@ -94,6 +106,7 @@ export function App() {
         language={language}
         notes={view.notes}
         notice={shownNotice}
+        busy={busy}
         clearNotice={() => setNotice(null)}
         onAdd={(note, done) =>
           run(

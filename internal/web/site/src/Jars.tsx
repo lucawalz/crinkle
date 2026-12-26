@@ -4,7 +4,7 @@ import { Bowl } from './Bowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import type { Language, Messages } from './messages.ts'
 
-type Place =
+type Page =
   | { at: 'shelf' }
   | { at: 'account' }
   | { at: 'jar'; jar: Jar }
@@ -17,30 +17,31 @@ type Props = {
   language: Language
   notes: Note[]
   notice: ReactNode
+  busy: boolean
   account: ReactNode
   clearNotice: () => void
   onAdd: (note: NewNote, done: () => void) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
 
-export function Jars({ text, language, notes, notice, account, clearNotice, onAdd, onEdit }: Props) {
-  const [place, setPlace] = useState<Place>({ at: 'shelf' })
+export function Jars({ text, language, notes, notice, busy, account, clearNotice, onAdd, onEdit }: Props) {
+  const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
   const inJar = (jar: Jar) => notes.filter((note) => note.jar === jar.id)
 
   useEffect(() => {
     scrollTo(0, 0)
-  }, [place])
+  }, [page])
 
-  function go(next: Place) {
+  function go(next: Page) {
     clearNotice()
     if (next.at === 'shelf') setQuery('')
-    setPlace(next)
+    setPage(next)
   }
 
-  if (place.at === 'shelf') {
+  if (page.at === 'shelf') {
     return (
-      <Screen jar={JARS[0]} notice={notice}>
+      <Screen jar={JARS[0]} notice={notice} busy={busy}>
         <header>
           <h1>Crinkle</h1>
           <AddButton label={text.newIdea} onClick={() => go({ at: 'add', jar: JARS[0], choose: true })} />
@@ -68,47 +69,51 @@ export function Jars({ text, language, notes, notice, account, clearNotice, onAd
     )
   }
 
-  if (place.at === 'account') {
+  if (page.at === 'account') {
     return (
-      <Screen jar={JARS[0]} notice={notice} back={text.toShelf} onBack={() => go({ at: 'shelf' })}>
+      <Screen jar={JARS[0]} notice={notice} busy={busy} back={text.toShelf} onBack={() => go({ at: 'shelf' })}>
         <div className="account">{account}</div>
       </Screen>
     )
   }
 
-  const { jar } = place
-  const wall: Place = { at: 'jar', jar }
+  const { jar } = page
+  const wall: Page = { at: 'jar', jar }
 
-  if (place.at === 'add') {
-    const origin: Place = place.choose ? { at: 'shelf' } : wall
+  if (page.at === 'add') {
+    const origin: Page = page.choose ? { at: 'shelf' } : wall
+    const showAdded = () => {
+      setQuery('')
+      setPage(origin)
+    }
     return (
-      <Screen jar={jar} notice={notice} back={text.cancel} onBack={() => go(origin)}>
-        <AddNote text={text} jar={place.choose ? undefined : jar} count={(each) => inJar(each).length} onAdd={(note) => onAdd(note, () => setPlace(origin))} />
+      <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(origin)}>
+        <AddNote text={text} jar={page.choose ? undefined : jar} count={(each) => inJar(each).length} onAdd={(note) => onAdd(note, showAdded)} />
       </Screen>
     )
   }
 
-  const note = place.at === 'jar' ? undefined : notes.find(({ id }) => id === place.id)
+  const note = page.at === 'jar' ? undefined : notes.find(({ id }) => id === page.id)
 
-  if (note && place.at === 'edit') {
-    const opened: Place = { at: 'note', jar, id: note.id }
+  if (note && page.at === 'edit') {
+    const detail: Page = { at: 'note', jar, id: note.id }
     return (
-      <Screen jar={jar} notice={notice} back={text.cancel} onBack={() => go(opened)}>
-        <EditNote key={note.id} text={text} note={note} onEdit={(change) => onEdit(note.id, change, () => setPlace(opened))} />
+      <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(detail)}>
+        <EditNote key={note.id} text={text} note={note} onEdit={(change) => onEdit(note.id, change, () => setPage(detail))} />
       </Screen>
     )
   }
 
   if (note) {
     return (
-      <Screen jar={jar} notice={notice} back={text.jars[jar.id]} onBack={() => go(wall)}>
-        <OpenedNote text={text} language={language} note={note} onEdit={() => go({ at: 'edit', jar, id: note.id })} />
+      <Screen jar={jar} notice={notice} busy={busy} back={text.jars[jar.id]} onBack={() => go(wall)}>
+        <NoteDetail text={text} language={language} note={note} onEdit={() => go({ at: 'edit', jar, id: note.id })} />
       </Screen>
     )
   }
 
   return (
-    <Screen jar={jar} notice={notice} back={text.toJar} onBack={() => go({ at: 'shelf' })}>
+    <Screen jar={jar} notice={notice} busy={busy} back={text.toJar} onBack={() => go({ at: 'shelf' })}>
       <header>
         <div>
           <h1>{text.jars[jar.id]}</h1>
@@ -129,9 +134,16 @@ export function Jars({ text, language, notes, notice, account, clearNotice, onAd
   )
 }
 
-function Screen({ jar, notice, back, onBack, children }: { jar: Jar; notice: ReactNode; back?: string; onBack?: () => void; children: ReactNode }) {
+function Screen({ jar, notice, busy, back, onBack, children }: {
+  jar: Jar
+  notice: ReactNode
+  busy: boolean
+  back?: string
+  onBack?: () => void
+  children: ReactNode
+}) {
   return (
-    <main className="screen" style={{ '--jar': jar.color } as CSSProperties}>
+    <main className="screen" inert={busy} style={{ '--jar': jar.color } as CSSProperties}>
       {back && (
         <button type="button" className="back" onClick={onBack}>
           <span aria-hidden="true">‹ </span>
@@ -194,17 +206,19 @@ function Wall({ text, language, notes, query, onQuery, onOpen, onFirst }: {
   )
 }
 
+const WITHOUT_SCHEME = /^[^\s/:@]+\.[^\s/:@]{2,}(\/\S*)?$/
+
 function webAddress(link: string): string | undefined {
-  const address = URL.parse(link)
+  const address = URL.parse(WITHOUT_SCHEME.test(link.trim()) ? `https://${link.trim()}` : link)
   return address && ['http:', 'https:'].includes(address.protocol) ? address.href : undefined
 }
 
-function OpenedNote({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: () => void }) {
+function NoteDetail({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: () => void }) {
   const address = webAddress(note.link)
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' })
   return (
     <>
-      <article className="sheet opened">
+      <article className="sheet detail">
         <h1>{note.title}</h1>
         {note.text && <p className="written">{note.text}</p>}
         {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}

@@ -20,6 +20,7 @@ const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title:
 const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
 
 let answers: Record<string, Answer | 'offline'>
+let held: Record<string, Promise<void>>
 let sent: { request: string; content: Record<string, string> }[]
 
 function speak(...languages: string[]) {
@@ -28,6 +29,7 @@ function speak(...languages: string[]) {
 
 beforeEach(() => {
   sent = []
+  held = {}
   answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
   speak('en-GB')
   history.replaceState(null, '', '/')
@@ -36,6 +38,7 @@ beforeEach(() => {
     const request = `${init?.method ?? 'GET'} ${path}`
     if (init?.body) sent.push({ request, content: JSON.parse(String(init.body)) })
     const answer = answers[request]
+    await held[request]
     if (answer === undefined || answer === 'offline') throw new TypeError('Load failed')
     return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status })
   })
@@ -50,6 +53,14 @@ afterEach(() => {
 const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }))
 
 const write = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } })
+
+function hold(request: string): () => void {
+  let release = () => {}
+  held[request] = new Promise((resolve) => {
+    release = resolve
+  })
+  return release
+}
 
 function holds(...notes: unknown[]) {
   answers['GET /api/notes'] = { status: 200, body: notes }
@@ -312,4 +323,54 @@ test('the shelf and the jar speak German', async () => {
   await press('Alle Zettel ansehen')
   expect(screen.getByLabelText('Suchen')).toBeTruthy()
   expect(screen.getByRole('button', { name: /Der Leuchtturm.*Oktober 2026/ })).toBeTruthy()
+})
+
+test('nothing can be typed or tapped while a note is being saved', async () => {
+  answers['POST /api/notes'] = 'offline'
+  const release = hold('POST /api/notes')
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  await press('Movies & series')
+  const inert = () => screen.getByLabelText('Idea').closest('[inert]')
+  expect(inert()).not.toBeNull()
+  release()
+  await screen.findByRole('alert')
+  expect(inert()).toBeNull()
+})
+
+test('a list requested before saving does not hide the saved note', async () => {
+  const saved = { ...moon, id: 'new', title: 'Nachtzug' }
+  answers['POST /api/notes'] = { status: 201, body: saved }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  const release = hold('GET /api/notes')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await press('Movies & series')
+  await screen.findByRole('button', { name: /3 notes$/ })
+  holds(saved, lighthouse, moon)
+  release()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(screen.getByRole('button', { name: /3 notes$/ })).toBeTruthy()
+})
+
+test('a link without https can be opened too', async () => {
+  holds({ ...lighthouse, link: 'www.example.com/leuchtturm' })
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  const link = screen.getByRole('link', { name: 'www.example.com/leuchtturm' })
+  expect(link.getAttribute('href')).toBe('https://www.example.com/leuchtturm')
+})
+
+test('a new note is visible even after a search', async () => {
+  answers['POST /api/notes'] = { status: 201, body: { ...moon, id: 'new', title: 'Nachtzug' } }
+  render(<App />)
+  await press('See all notes')
+  await write('Search', 'xyz')
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  await press('Put it in the jar')
+  expect(await screen.findByRole('button', { name: /Nachtzug/ })).toBeTruthy()
 })

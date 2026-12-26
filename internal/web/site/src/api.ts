@@ -3,6 +3,7 @@ import type { Jar } from './jars.ts'
 const UNAUTHORIZED = 401
 const CONFLICT = 409
 const TOO_LONG = 413
+const REQUEST_TIMEOUT_MS = 15_000
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
@@ -17,7 +18,7 @@ export class DuplicateError extends Error {
 }
 
 async function request(method: string, path: string, content?: unknown): Promise<Response> {
-  const response = await fetch(path, { method, body: JSON.stringify(content) })
+  const response = await fetch(path, { method, body: JSON.stringify(content), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   if (response.status === UNAUTHORIZED) throw new SignedOutError()
   if (response.status === TOO_LONG) throw new TooLongError()
   if (response.status === CONFLICT) throw new DuplicateError((await response.json()).author)
@@ -29,7 +30,7 @@ export type Person = { name: string }
 
 export type Note = {
   id: string
-  jar: string
+  jar: Jar['id']
   title: string
   text: string
   link: string
@@ -37,7 +38,7 @@ export type Note = {
   createdAt: string
 }
 
-export type NewNote = { id: string; jar: Jar['id']; title: string }
+export type NewNote = Pick<Note, 'id' | 'jar' | 'title'>
 
 export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link'>>
 

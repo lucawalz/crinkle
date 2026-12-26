@@ -3,6 +3,7 @@
   --cream: #f6eddb;
   --light: #fffaf0;
   --orange: #b04a20;
+  --on-orange: #fff8ea;
   --brown: #4a3226;
   --soft: #6d5344;
   --serif: 'American Typewriter', Rockwell, serif;
@@ -76,7 +77,7 @@ button {
 .primary {
   border-color: var(--orange);
   background: var(--orange);
-  color: #fff8ea;
+  color: var(--on-orange);
   font-weight: 700;
 }
 
@@ -108,6 +109,10 @@ button {
   margin-top: 16px;
 }
 
+.screen[inert] {
+  opacity: 0.6;
+}
+
 header {
   display: flex;
   align-items: center;
@@ -129,7 +134,7 @@ header {
   height: 50px;
   border-radius: 50%;
   background: var(--orange);
-  color: #fff8ea;
+  color: var(--on-orange);
   font: 700 28px/1 var(--slab);
 }
 
@@ -305,7 +310,7 @@ textarea {
   hyphens: auto;
 }
 
-.opened {
+.detail {
   gap: 16px;
   width: min(88%, 330px);
   margin: auto;
@@ -313,17 +318,17 @@ textarea {
   transform: rotate(-2deg);
 }
 
-.opened h1 {
+.detail h1 {
   margin: auto 0;
   font-size: 27px;
 }
 
-.opened a {
+.detail a {
   color: inherit;
   text-underline-offset: 4px;
 }
 
-.opened h1,
+.detail h1,
 .written {
   white-space: pre-wrap;
 }
