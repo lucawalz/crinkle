@@ -1,0 +1,113 @@
+package web
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+type Config struct {
+	PublicURL     string
+	Issuer        string
+	ClientID      string
+	ClientSecret  string
+	AllowedEmails []string
+	IdleLimit     time.Duration
+	TotalLimit    time.Duration
+	Now           func() time.Time
+	Site          fs.FS
+}
+
+type server struct {
+	config  Config
+	allowed map[string]bool
+	pool    *pgxpool.Pool
+	google  googleProvider
+}
+
+func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, error) {
+	if err := config.validate(); err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, pool); err != nil {
+		return nil, fmt.Errorf("migrate the database: %w", err)
+	}
+	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool}
+
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/me", s.me)
+	api.HandleFunc("POST /api/sign-out", s.signOut)
+	api.HandleFunc("POST /api/sign-out-others", s.signOutOthers)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /auth/sign-in", s.signIn)
+	mux.HandleFunc("GET "+callbackPath, s.callback)
+	mux.HandleFunc("/auth/", http.NotFound)
+	mux.Handle("/api/", s.requireSession(api))
+	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("/", s.site)
+	return secure(http.NewCrossOriginProtection().Handler(mux)), nil
+}
+
+func (c Config) validate() error {
+	public, err := url.Parse(c.PublicURL)
+	if err != nil || public.Scheme != "https" || public.Host == "" || public.Path != "" {
+		return fmt.Errorf("the public URL must be an https origin without a path, not %q", c.PublicURL)
+	}
+	if c.ClientID == "" || c.ClientSecret == "" {
+		return errors.New("the Google client ID and secret must be set")
+	}
+	if c.IdleLimit <= 0 || c.TotalLimit < c.IdleLimit {
+		return errors.New("the session limits must be positive and the total limit at least the idle limit")
+	}
+	return nil
+}
+
+func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	files, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return err
+	}
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithSessionLocker(locker))
+	if err != nil {
+		return err
+	}
+	_, err = provider.Up(ctx)
+	return err
+}
+
+func (s *server) me(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"name": currentSession(r).name})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func failRequest(w http.ResponseWriter, r *http.Request, step string, err error) {
+	slog.ErrorContext(r.Context(), "request failed", "step", step, "error", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+}
