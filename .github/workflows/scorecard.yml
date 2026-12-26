@@ -1,0 +1,19 @@
+name: scorecard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    uses: lucawalz/.github/.github/workflows/scorecard.yml@5333f0435a0fb40f435a63ad17ef894e14ec5b54 # v0.4.0
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      security-events: write

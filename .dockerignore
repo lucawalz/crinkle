@@ -1,0 +1,9 @@
+.git
+.github
+.superpowers
+.claude
+.env
+**/node_modules
+internal/web/site/dist/*
+!internal/web/site/dist/.gitkeep
+*.md
