@@ -1,8 +1,10 @@
+const UNAUTHORIZED = 401
+
 export class SignedOutError extends Error {}
 
 async function request(method: string, path: string): Promise<Response> {
   const response = await fetch(path, { method })
-  if (response.status === 401) throw new SignedOutError()
+  if (response.status === UNAUTHORIZED) throw new SignedOutError()
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`)
   return response
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { me, signOut, signOutOthers, SignedOutError, type Person } from './api.ts'
-import { browserLanguage, messagesFor, type Messages } from './messages.ts'
+import { browserLanguage, messages, type Messages } from './messages.ts'
 
 type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person }
 
@@ -13,7 +13,7 @@ function signInNotice(text: Messages): Notice | null {
 
 export function App() {
   const [language] = useState(browserLanguage)
-  const text = messagesFor(language)
+  const text = messages[language]
   const [view, setView] = useState<View>({ at: 'loading' })
   const [notice, setNotice] = useState(() => signInNotice(text))
 

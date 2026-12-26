@@ -1,4 +1,4 @@
-const messages = {
+export const messages = {
   en: {
     tagline: 'Ideas for two, crumpled up in jars.',
     signIn: 'Sign in with Google',
@@ -29,10 +29,6 @@ export type Language = keyof typeof messages
 export type Messages = (typeof messages)[Language]
 
 export function browserLanguage(): Language {
-  const known = navigator.languages.map((tag) => tag.split('-')[0]).find((code) => code === 'de' || code === 'en')
-  return known === 'de' ? 'de' : 'en'
-}
-
-export function messagesFor(language: Language): Messages {
-  return messages[language]
+  const codes = navigator.languages.map((tag) => tag.split('-')[0])
+  return codes.find((code): code is Language => code in messages) ?? 'en'
 }
