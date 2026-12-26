@@ -12,6 +12,7 @@ import (
 const (
 	firstID   = "3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0001"
 	secondID  = "3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002"
+	thirdID   = "3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0003"
 	unknownID = "3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0009"
 )
 
@@ -177,11 +178,10 @@ func TestEditingIntoTheWordingOfAnotherNoteIsRefused(t *testing.T) {
 	second.mustAdd(secondID, "Nachtzug")
 	status, body := second.sendJSON(http.MethodPatch, "/api/notes/"+secondID, fields{"title": "papiermond "})
 	wantDuplicateOf(t, "Alex", status, body)
-	first.mustAdd(unknownID, "Die Inselärztin")
 	if status, _ := second.sendJSON(http.MethodPatch, "/api/notes/"+secondID, fields{"title": "Nachtzug nach Norden"}); status != http.StatusOK {
 		t.Errorf("got %d, want 200", status)
 	}
-	if status, _ := first.add("3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0003", "Nachtzug"); status != http.StatusCreated {
+	if status, _ := first.add(thirdID, "Nachtzug"); status != http.StatusCreated {
 		t.Errorf("the old wording is still taken: got %d, want 201", status)
 	}
 }

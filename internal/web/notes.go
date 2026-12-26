@@ -20,6 +20,11 @@ const (
 	maxLinkLength  = 2_000
 	maxNoteBytes   = 256 << 10
 	nullCharacter  = "\x00"
+
+	selectNotes = `
+		SELECT notes.id, jar, title, text, link, name, created_at
+		FROM notes JOIN people ON people.id = author_id
+		`
 )
 
 var (
@@ -86,10 +91,7 @@ func wording(title string) string {
 }
 
 func (s *server) listNotes(w http.ResponseWriter, r *http.Request) {
-	rows, _ := s.pool.Query(r.Context(), `
-		SELECT notes.id, jar, title, text, link, name, created_at
-		FROM notes JOIN people ON people.id = author_id
-		ORDER BY created_at DESC, notes.id`)
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`)
 	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[note])
 	if err != nil {
 		failRequest(w, r, "list the notes", err)
@@ -175,10 +177,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) findNote(ctx context.Context, id pgtype.UUID) (note, error) {
-	rows, _ := s.pool.Query(ctx, `
-		SELECT notes.id, jar, title, text, link, name, created_at
-		FROM notes JOIN people ON people.id = author_id
-		WHERE notes.id = $1`, id)
+	rows, _ := s.pool.Query(ctx, selectNotes+`WHERE notes.id = $1`, id)
 	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[note])
 }
 
