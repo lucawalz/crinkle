@@ -1,0 +1,36 @@
+# crinkle
+
+[![ci](https://github.com/lucawalz/crinkle/actions/workflows/ci.yml/badge.svg)](https://github.com/lucawalz/crinkle/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Shared idea jars for two people, with a random draw
+
+## Description
+
+Crinkle is a private web app for the home screen. Two people collect ideas for movies, meals, places and trips in jars, and draw one at random when they cannot decide. At this stage it contains only the sign-in.
+
+One Go program serves the JSON API and the embedded React site. State lives in Postgres, and database migrations run at start. Sign-in goes through Google and is limited to an allowlist of email addresses.
+
+## Installation
+
+Every push to `main` that passes all checks publishes `ghcr.io/lucawalz/crinkle:main-<timestamp>-<short SHA>`. The container listens on port 8080 and answers health checks at `/healthz`.
+
+| Variable | Meaning |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `PUBLIC_URL` | Public https address without a path |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client; its redirect address is `<PUBLIC_URL>/auth/callback` |
+| `ALLOWED_EMAILS` | Comma-separated addresses that may sign in; empty admits nobody |
+| `SESSION_IDLE_LIMIT`, `SESSION_TOTAL_LIMIT` | Optional session limits, by default `2160h` and `4320h` |
+
+## Usage
+
+`just check` runs all tests and linters and needs Docker, Go, Node, golangci-lint, actionlint and zizmor. `just image` builds the container image locally.
+
+## Support
+
+Questions and bugs go to the [issue tracker](https://github.com/lucawalz/crinkle/issues). Vulnerabilities are reported as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
