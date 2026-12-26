@@ -124,7 +124,12 @@ func (w *world) phone() *phone {
 
 func (p *phone) send(method, path string, headers ...string) (*http.Response, string) {
 	p.t.Helper()
-	request, err := http.NewRequestWithContext(p.t.Context(), method, p.world.server.URL+path, nil)
+	return p.sendBody(method, path, "", headers...)
+}
+
+func (p *phone) sendBody(method, path, content string, headers ...string) (*http.Response, string) {
+	p.t.Helper()
+	request, err := http.NewRequestWithContext(p.t.Context(), method, p.world.server.URL+path, strings.NewReader(content))
 	if err != nil {
 		p.t.Fatal(err)
 	}

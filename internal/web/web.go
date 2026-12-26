@@ -61,6 +61,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 	api.HandleFunc("GET /api/me", s.me)
 	api.HandleFunc("POST /api/sign-out", s.signOut)
 	api.HandleFunc("POST /api/sign-out-others", s.signOutOthers)
+	api.HandleFunc("GET /api/notes", s.listNotes)
+	api.HandleFunc("POST /api/notes", s.addNote)
+	api.HandleFunc("PATCH /api/notes/{id}", s.editNote)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /auth/sign-in", s.signIn)
