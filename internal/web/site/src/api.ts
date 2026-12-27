@@ -69,6 +69,19 @@ export function titleOf(note: Note): string {
   return note.match?.about?.title ?? note.title
 }
 
+export function refOf({ match }: Note): TitleRef | undefined {
+  return match ? { kind: match.kind, id: match.id } : undefined
+}
+
+export function sameTitle(one?: TitleRef, other?: TitleRef): boolean {
+  return one?.kind === other?.kind && one?.id === other?.id
+}
+
+export function mentions(note: Note, wanted: string): boolean {
+  const { title = '', originalTitle = '', people = [] } = note.match?.about ?? {}
+  return [note.title, note.text, note.comment, note.author, title, originalTitle, ...people].some((part) => part.toLowerCase().includes(wanted))
+}
+
 export async function me(): Promise<Person> {
   return (await request('GET', '/api/me')).json()
 }

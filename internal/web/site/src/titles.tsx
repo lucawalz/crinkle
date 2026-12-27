@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { findTitles, type FoundTitle, type TitleAbout, type TitleRef } from './api.ts'
 import type { Language, Messages } from './messages.ts'
+import tmdbLogo from './tmdb.svg'
 
 const POSTERS = 'https://image.tmdb.org/t/p/w185'
 const TRAILERS = 'https://www.youtube.com/watch?v='
 const TYPING_PAUSE_MS = 300
-const SHORTEST_SEARCH = 2
+const TMDB_SITE = 'https://www.themoviedb.org'
+const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
 type Answer = { query: string; found?: FoundTitle[] }
 
@@ -14,7 +16,7 @@ export function Matches({ text, typed, onPick }: { text: Messages; typed: string
   const query = typed.trim()
 
   useEffect(() => {
-    if (query.length < SHORTEST_SEARCH) return
+    if (!query) return
     const search = new AbortController()
     const show = (found?: FoundTitle[]) => {
       if (!search.signal.aborted) setAnswer({ query, found })
@@ -26,8 +28,8 @@ export function Matches({ text, typed, onPick }: { text: Messages; typed: string
     }
   }, [query])
 
-  if (query.length < SHORTEST_SEARCH || !answer) return
-  if (!answer.found) return <p className="hint">{text.noMatches}</p>
+  if (!query || !answer) return
+  if (!answer.found) return <p className="hint">{text.matchesUnavailable}</p>
   if (!answer.found.length) return answer.query === query && <p className="hint">{text.noMatch}</p>
   return (
     <ul className="matches">
@@ -66,5 +68,18 @@ export function TitleFacts({ text, language, kind, about }: { text: Messages; la
       </div>
       {overview && <p>{overview}</p>}
     </section>
+  )
+}
+
+export function Credits({ text }: { text: Messages }) {
+  return (
+    <div className="account">
+      <h1>{text.about}</h1>
+      <p>{text.titlesFrom}</p>
+      <a href={TMDB_SITE} target="_blank" rel="noreferrer">
+        <img src={tmdbLogo} alt="TMDB" width="140" />
+      </a>
+      <small lang="en">{TMDB_NOTICE}</small>
+    </div>
   )
 }

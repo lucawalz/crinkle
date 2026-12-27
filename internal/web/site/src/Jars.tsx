@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { titleOf, type NewNote, type Note, type NoteChange, type Outcome, type TitleRef } from './api.ts'
+import { mentions, refOf, sameTitle, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type TitleRef } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
-import { JARS, MATCHING_JAR, type Jar } from './jars.ts'
+import { JARS, type Jar } from './jars.ts'
 import { settledOn, signature, type Language, type Messages } from './messages.ts'
-import { Matches, TitleFacts } from './titles.tsx'
-import tmdbLogo from './tmdb.svg'
-
-const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
+import { Credits, Matches, TitleFacts } from './titles.tsx'
 
 type Page =
   | { at: 'shelf' }
@@ -133,14 +130,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
   if (page.at === 'about') {
     return (
       <Screen jar={JARS[0]} notice={notice} busy={busy} back={text.account} onBack={() => go({ at: 'account' })}>
-        <div className="account">
-          <h1>{text.about}</h1>
-          <p>{text.titlesFrom}</p>
-          <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">
-            <img src={tmdbLogo} alt="TMDB" width="140" />
-          </a>
-          <small lang="en">{TMDB_NOTICE}</small>
-        </div>
+        <Credits text={text} />
       </Screen>
     )
   }
@@ -294,8 +284,7 @@ function Wall({ text, language, notes, query, onQuery, onOpen, empty }: {
   empty: ReactNode
 }) {
   if (!notes.length) return <div className="empty">{empty}</div>
-  const wanted = query.trim().toLowerCase()
-  const found = notes.filter((note) => [note.title, note.text, note.comment, note.author, titleOf(note), note.match?.about?.originalTitle ?? '', ...(note.match?.about?.people ?? [])].some((part) => part.toLowerCase().includes(wanted)))
+  const found = notes.filter((note) => mentions(note, query.trim().toLowerCase()))
   const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' })
   return (
     <>
@@ -381,11 +370,9 @@ function NoteDetail({ text, language, note, onEdit, onMatch, onComment, onAgain,
       )}
       {(note.state === 'open' || note.state === 'jar') && (
         <nav>
-          {!note.match && (
-            <button type="button" className="quiet" onClick={onMatch}>
-              {text.whichOne}
-            </button>
-          )}
+          <button type="button" className="quiet" onClick={onMatch}>
+            {note.match ? text.otherMatch : text.whichOne}
+          </button>
           <button type="button" className="quiet" onClick={onEdit}>
             {text.edit}
           </button>
@@ -393,10 +380,6 @@ function NoteDetail({ text, language, note, onEdit, onMatch, onComment, onAgain,
       )}
     </>
   )
-}
-
-function refOf({ match }: Note): TitleRef | undefined {
-  return match ? { kind: match.kind, id: match.id } : undefined
 }
 
 function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count: (jar: Jar) => number; onAdd: (note: NewNote) => void }) {
@@ -410,7 +393,7 @@ function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count
       return
     }
     const before = sent.current
-    const same = before?.title === title && before.jar === into.id && before.match?.kind === match?.kind && before.match?.id === match?.id
+    const same = before?.title === title && before.jar === into.id && sameTitle(before.match, match)
     const note = { id: same ? before.id : crypto.randomUUID(), jar: into.id, title, match }
     sent.current = note
     onAdd(note)
@@ -421,7 +404,7 @@ function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count
       <div className="sheet writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => setTitle(event.target.value)} />
       </div>
-      <Matches text={text} typed={title} onPick={(match) => put(MATCHING_JAR, match)} />
+      <Matches text={text} typed={title} onPick={(match) => put(jar ?? JARS[0], match)} />
       {jar ? (
         <button type="button" className="primary" onClick={() => put(jar)}>
           {text.saveAsTyped}

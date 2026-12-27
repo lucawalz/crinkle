@@ -753,3 +753,25 @@ test('the about page credits TMDB', async () => {
   expect(screen.getByRole('img', { name: 'TMDB' })).toBeTruthy()
   expect(screen.getByText(/uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB/)).toBeTruthy()
 })
+
+test('a wrong match can be replaced', async () => {
+  const request = `PATCH /api/notes/${moon.id}`
+  holds(matchedMoon)
+  answers[search('papierm')] = { status: 200, body: [nightTrain] }
+  answers[request] = { status: 200, body: { ...matchedMoon, match: { ...matchedMoon.match, kind: 'tv', id: 12, about: { ...matchedMoon.match.about, title: 'Nachtzug' } } } }
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  await press('Pick another match')
+  await press(/Nachtzug/)
+  expect(await screen.findByRole('heading', { name: 'Nachtzug' })).toBeTruthy()
+  expect(sent).toEqual([{ request, content: { match: { kind: 'tv', id: 12 } } }])
+})
+
+test('a title of one letter is searched too', async () => {
+  answers[search('M')] = { status: 200, body: [{ ...paperMoon, title: 'M' }] }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'M')
+  expect(await screen.findByRole('button', { name: /Peter Bogdanovich/ })).toBeTruthy()
+})
