@@ -58,7 +58,13 @@ function PlaceMap({ text, language, place, route, onPin }: {
   onPin?: (at: Position) => void
 }) {
   const { latitude, longitude } = place ?? {}
-  const { frame, map, failed } = useMap((maps, container, onFail) => maps.showMap(container, { text, language, place, route, onPin, onFail }))
+  const latestPin = useRef(onPin)
+  const pin = onPin && ((at: Position) => latestPin.current?.(at))
+  const { frame, map, failed } = useMap((maps, container, onFail) => maps.showMap(container, { text, language, place, route, onPin: pin, onFail }))
+
+  useEffect(() => {
+    latestPin.current = onPin
+  })
 
   useEffect(() => {
     if (latitude !== undefined && longitude !== undefined) map.current?.pin({ latitude, longitude })
@@ -173,31 +179,51 @@ function MapButtons({ place }: { place: Place }) {
   )
 }
 
-export function EditPlace({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: (change: NoteChange) => void }) {
-  const [typed, setTyped] = useState('')
-  const [name, setName] = useState(note.place?.name ?? '')
-  const [position, setPosition] = useState<Position | undefined>(note.place ?? undefined)
-  const shownName = name.trim() || note.title
+export function PlaceFields({ text, language, title, start = '', place, route, onPlace }: {
+  text: Messages
+  language: Language
+  title: string
+  start?: string
+  place?: Place
+  route?: Route
+  onPlace: (place: Place) => void
+}) {
+  const [name, setName] = useState(place?.name ?? start)
+  const [typed, setTyped] = useState(place ? '' : start)
+  const [query, setQuery] = useState(typed)
 
   function type(value: string) {
     setTyped(value)
+    setQuery(value)
     setName(value)
+    if (place) onPlace({ ...place, name: value })
   }
 
-  function pick({ name: found, latitude, longitude }: Place) {
-    setName(found)
-    setPosition({ latitude, longitude })
+  function pick(found: Place) {
+    setTyped(found.name)
+    setQuery('')
+    setName(found.name)
+    onPlace(found)
   }
 
   return (
     <>
-      <h1>{text.place}</h1>
       <input type="search" aria-label={text.searchPlace} placeholder={text.searchPlace} value={typed} onChange={(event) => type(event.target.value)} />
-      <FoundPlaces text={text} language={language} typed={typed} unavailable={text.placesUnavailable} onPick={pick} />
-      <p className="hint">{position ? shownName : text.pinHint}</p>
-      <PlaceMap text={text} language={language} place={position} onPin={setPosition} />
-      {position && (
-        <button type="button" className="primary" onClick={() => onEdit({ place: { name: shownName, latitude: position.latitude, longitude: position.longitude } })}>
+      <FoundPlaces text={text} language={language} typed={query} unavailable={text.placesUnavailable} onPick={pick} />
+      <p className="hint">{place ? name.trim() || title : text.pinHint}</p>
+      <PlaceMap text={text} language={language} place={place} route={route} onPin={(position) => onPlace({ name, ...position })} />
+    </>
+  )
+}
+
+export function EditPlace({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: (change: NoteChange) => void }) {
+  const [place, setPlace] = useState(note.place ?? undefined)
+  return (
+    <>
+      <h1>{text.place}</h1>
+      <PlaceFields text={text} language={language} title={note.title} place={place} onPlace={setPlace} />
+      {place && (
+        <button type="button" className="primary" onClick={() => onEdit({ place: { ...place, name: place.name.trim() || note.title } })}>
           {text.save}
         </button>
       )}

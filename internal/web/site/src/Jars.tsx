@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { imageOf, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Place, type Outcome, type State, type TitleRef } from './api.ts'
+import { imageOf, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
 import { Icon, IconButton } from './Icon.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
-import { BigMap, EditPlace, FoundPlaces, MapOfNote, type MapSettings } from './places.tsx'
+import { BigMap, EditPlace, FoundPlaces, MapOfNote, PlaceFields, type MapSettings } from './places.tsx'
 import { FullPhoto, Photos } from './photos.tsx'
 import { RouteFile } from './route.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
@@ -508,7 +508,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
           <button type="button" className="quiet" onClick={onEdit}>
             {text.editText}
           </button>
-          {jar.routes && <RouteFile text={text} note={note} onEdit={onRoute} />}
+          {jar.routes && <RouteFile text={text} title={titleOf(note)} place={note.place ?? undefined} route={note.route ?? undefined} onEdit={(change) => (!change.noRoute || confirm(text.reallyRemoveRoute)) && onRoute(change)} />}
         </details>
       )}
       <div className="outcomes">
@@ -570,7 +570,13 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
 
 function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages; language: Language; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
   const [jar, setJar] = useState(first)
-  const [{ title, ...details }, setContent] = useState(draft)
+  const [{ title, place, ...details }, setContent] = useState(draft)
+  const [route, setRoute] = useState<Route>()
+  const [placing, setPlacing] = useState(false)
+  const [detailing, setDetailing] = useState(false)
+  const [mapVersion, setMapVersion] = useState(0)
+  const showsPlace = jar.places && Boolean(placing || place || (jar.routes && route))
+  const showsDetails = jar.recipe || (jar.places && Boolean(detailing || details.text || details.link))
   const sent = useRef<{ id: string; content: string }>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const picked = useRef<HTMLButtonElement>(null)
@@ -581,18 +587,40 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
   }, [jar])
 
   function write(change: Partial<Draft>) {
-    const content = { title, ...details, ...change }
+    const content = { title, place, ...details, ...change }
     setContent(content)
     keepDraft(content)
   }
 
-  function put({ match, place }: { match?: TitleRef; place?: Place } = {}) {
+  function pickPlace(found: Place) {
+    write({ title: found.name.toLowerCase().includes(title.trim().toLowerCase()) ? found.name : title, place: found })
+  }
+
+  function changeRoute(change: NoteChange) {
+    setRoute(change.route)
+    if (change.place) write({ place: change.place })
+    setMapVersion(mapVersion + 1)
+  }
+
+  function removePlace() {
+    write({ place: undefined })
+    setPlacing(false)
+    setMapVersion(mapVersion + 1)
+  }
+
+  function put(match?: TitleRef) {
     if (!title.trim()) {
       field.current?.focus()
       return
     }
-    const named = place?.name.toLowerCase().includes(title.trim().toLowerCase()) ? place.name : title
-    const note = { jar: jar.id, title: named, match, place, ...(jar.recipe ? details : {}) }
+    const note = {
+      jar: jar.id,
+      title,
+      match,
+      ...((jar.recipe || jar.places) && details),
+      ...(jar.places && place && { place: { ...place, name: place.name.trim() || title } }),
+      ...(jar.routes && { route }),
+    }
     const content = JSON.stringify(note)
     const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
     sent.current = { id, content }
@@ -614,14 +642,42 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
       <div className="writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
       </div>
-      {jar.matchSource && <Matches key={jar.id} text={text} source={jar.matchSource} typed={title} onPick={(match) => put({ match })} />}
-      {jar.recipe && <DetailFields text={text} jar={jar} details={details} onChange={write} />}
+      {jar.matchSource && <Matches key={jar.id} text={text} source={jar.matchSource} typed={title} onPick={put} />}
+      {showsPlace && (
+        <section className="placing">
+          <PlaceFields key={mapVersion} text={text} language={language} title={title} start={title.trim()} place={place} route={jar.routes && route} onPlace={(chosen) => write({ place: chosen })} />
+        </section>
+      )}
+      {showsDetails && (
+        <DetailFields
+          text={text}
+          jar={jar}
+          details={details}
+          onChange={(change) => {
+            setDetailing(true)
+            write(change)
+          }}
+        />
+      )}
+      {jar.places && (
+        <div className="extras">
+          <button type="button" onClick={showsPlace ? removePlace : () => setPlacing(true)}>
+            {showsPlace ? text.removePlace : text.addPlace}
+          </button>
+          {!showsDetails && (
+            <button type="button" onClick={() => setDetailing(true)}>
+              {text.details}
+            </button>
+          )}
+          {jar.routes && <RouteFile text={text} title={title.trim()} place={place} route={route} onEdit={changeRoute} />}
+        </div>
+      )}
       {(!jar.matchSource || title.trim()) && (
         <button type="button" className={jar.matchSource ? 'plain' : 'primary'} onClick={() => put()}>
           {jar.matchSource ? text.saveAsTyped : text.save}
         </button>
       )}
-      {jar.places && <FoundPlaces key={jar.id} text={text} language={language} typed={title} unavailable={text.matchesUnavailable} onPick={(place) => put({ place })} />}
+      {jar.places && !showsPlace && <FoundPlaces key={jar.id} text={text} language={language} typed={title} unavailable={text.matchesUnavailable} onPick={pickPlace} />}
     </div>,
   )
 }

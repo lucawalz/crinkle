@@ -1464,7 +1464,7 @@ test('a note without a place shows no map, and only some jars offer one', async 
   expect(map.showMap).not.toHaveBeenCalled()
 })
 
-test('a new travel idea shows that it searches, and a tapped place is saved with it', async () => {
+test('a new travel idea shows that it searches, and a tapped place appears on a map before saving', async () => {
   answers[placeSearch('pragser')] = { status: 200, body: [{ ...lakePlace, town: 'Prags', country: 'Italien' }] }
   answers['POST /api/notes'] = { status: 201, body: trip }
   const release = hold(placeSearch('pragser'))
@@ -1475,8 +1475,29 @@ test('a new travel idea shows that it searches, and a tapped place is saved with
   expect(screen.getByRole('list', { name: 'Search for a place' }).getAttribute('aria-busy')).toBe('true')
   release()
   await press(/Pragser Wildsee/)
+  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1]).toMatchObject({ place: lakePlace }))
+  await press('Save')
   await screen.findByRole('status')
-  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'travel', title: 'Pragser Wildsee', place: lakePlace })
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'travel', title: 'Pragser Wildsee', text: '', link: '', place: lakePlace })
+})
+
+test('a new tour can get an address, details and a link, and the pin keeps the last typed name', async () => {
+  answers['POST /api/notes'] = { status: 201, body: { ...trip, jar: 'tours' } }
+  render(<App />)
+  await press('New idea')
+  await press('Tours')
+  await write('Idea', 'Seerunde')
+  await press('Add a place')
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenCalled())
+  await write('Search for a place', 'Hauptstraße 1')
+  act(() => map.showMap.mock.calls[0][1].onPin({ latitude: 46.7, longitude: 12.1 }))
+  await press('Details')
+  await write('Details', 'Badesachen')
+  await write('Link', 'https://example.com')
+  expect(screen.getByRole('button', { name: 'Add a GPX file' })).toBeTruthy()
+  await press('Save')
+  await screen.findByRole('status')
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'tours', title: 'Seerunde', text: 'Badesachen', link: 'https://example.com', place: { name: 'Hauptstraße 1', latitude: 46.7, longitude: 12.1 } })
 })
 
 test('a place is found by name, moved by hand and saved', async () => {

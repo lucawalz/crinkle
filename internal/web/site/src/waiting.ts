@@ -6,7 +6,7 @@ const DRAFT = 'draft'
 
 export type WaitingNote = { person: Person; createdAt: string; note: NewNote; refused?: Refusal }
 
-export type Draft = Pick<Note, 'title' | 'text' | 'link'>
+export type Draft = Pick<Note, 'title' | 'text' | 'link'> & Pick<NewNote, 'place'>
 
 function read<Value>(key: string): Value | undefined {
   try {

@@ -750,6 +750,34 @@ small a {
   list-style: none;
 }
 
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.extras nav {
+  display: contents;
+}
+
+.extras button {
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--raised);
+  color: inherit;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.placing .hint {
+  margin-bottom: 12px;
+}
+
+.compose .map {
+  height: 220px;
+}
+
 .compose .places {
   margin-top: 24px;
 }
