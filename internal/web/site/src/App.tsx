@@ -254,6 +254,7 @@ export function App() {
         notes={[...ownWaiting, ...view.notes]}
         notice={shownNotice}
         busy={busy}
+        me={view.person.name}
         clearNotice={() => setNotice(null)}
         onDraw={draw}
         onDrawEnd={endDraw}

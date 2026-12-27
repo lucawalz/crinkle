@@ -36,6 +36,7 @@ type Props = {
   notice: ReactNode
   busy: boolean
   account: ReactNode
+  me: string
   clearNotice: () => void
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
@@ -48,7 +49,7 @@ type Props = {
   onDeletePhoto: (note: string, photo: string, done: () => void) => void
 }
 
-export function Jars({ text, language, loaded, offline, onRetry, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
+export function Jars({ text, language, loaded, offline, onRetry, notes, notice, busy, account, me, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
   const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, (to) => {
     clearNotice()
@@ -64,7 +65,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
       .sort((a, b) => Date.parse(b.settledAt ?? b.createdAt) - Date.parse(a.settledAt ?? a.createdAt))
   const inJar = (jar: Jar) => notesIn(jar, 'jar')
   const openIn = (jar: Jar) => notes.find((note) => note.jar === jar.id && note.state === 'open')
-  const authors = [...new Set(notes.map(({ author }) => author))].sort()
+  const authors = [...new Set([...notes.map(({ author }) => author), me])].sort()
   const colorOf = (author: string): PaperColor => (authors.indexOf(author) % 2 ? 'blue' : 'red')
 
   useEffect(() => {
@@ -200,7 +201,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
       back(picked ? { at: 'add', origin } : origin)
     }
     return (
-      <Screen notice={notice} busy={busy} back={picked ? text.back : text.cancel} onBack={leave}>
+      <Screen paper={colorOf(me)} blank notice={notice} busy={busy} back={picked ? text.back : text.cancel} onBack={leave}>
         <AddNote
           text={text}
           jar={page.jar}
@@ -357,9 +358,10 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
   )
 }
 
-function Screen({ shelf, paper, notice, busy, back, onBack, children }: {
+function Screen({ shelf, paper, blank, notice, busy, back, onBack, children }: {
   shelf?: boolean
   paper?: PaperColor
+  blank?: boolean
   notice: ReactNode
   busy: boolean
   back?: string
@@ -375,9 +377,16 @@ function Screen({ shelf, paper, notice, busy, back, onBack, children }: {
     return () => control.removeAttribute('aria-busy')
   }, [busy])
 
+  useLayoutEffect(() => {
+    document.body.style.background = paper ? PAPERS[paper].fill : ''
+    return () => {
+      document.body.style.background = ''
+    }
+  }, [paper])
+
   return (
     <main
-      className={['screen', shelf && 'shelf', paper && 'sheet'].filter(Boolean).join(' ')}
+      className={['screen', shelf && 'shelf', paper && 'sheet', blank && 'blank'].filter(Boolean).join(' ')}
       inert={busy}
       style={paper && ({ '--page': PAPERS[paper].fill, '--ink': PAPERS[paper].ink } as CSSProperties)}
       onClickCapture={({ target }) => {

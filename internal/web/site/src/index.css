@@ -225,6 +225,12 @@ header nav {
   text-align: center;
 }
 
+.shelf .notice[role='alert'] {
+  position: absolute;
+  inset: auto var(--edge) calc(env(safe-area-inset-bottom) + 120px);
+  margin: 0;
+}
+
 .screen .notice[role='status'] {
   position: fixed;
   z-index: 5;
@@ -462,6 +468,10 @@ textarea {
   --line: currentColor;
   --raised: rgb(255 255 255 / 0.2);
   color: var(--ink);
+}
+
+.sheet.blank {
+  background: var(--page) url('./paper/grain.svg');
 }
 
 .sheet-paper {
