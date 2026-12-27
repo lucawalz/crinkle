@@ -5,7 +5,7 @@ import { TYPING_PAUSE_MS } from './titles.tsx'
 
 type Answer = { status: number; body?: unknown }
 
-const signedIn: Answer = { status: 200, body: { name: 'Alex' } }
+const signedIn: Answer = { status: 200, body: { id: 1, name: 'Alex' } }
 const signedOut: Answer = { status: 401, body: { error: 'signed out' } }
 
 const lighthouse = {
@@ -41,6 +41,7 @@ function speak(...languages: string[]) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   sent = []
   held = {}
   answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
@@ -228,35 +229,108 @@ test('an empty idea is not sent', async () => {
   expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
 })
 
-test('trying again after a lost connection sends the same note, a changed idea a new one', async () => {
+const openJar = async (name: string) => {
+  await press(name)
+  await press('See all notes')
+}
+
+const waitingRamen = async () => {
   answers['POST /api/notes'] = 'offline'
   render(<App />)
   await press('New idea')
-  await write('Idea', 'Nachtzug')
-  await saveAsMovie()
-  expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
-  await saveAsMovie()
-  await vi.waitFor(() => expect(sent).toHaveLength(2))
-  await screen.findByRole('alert')
-  await write('Idea', 'Nachtzug nach Norden')
-  await saveAsMovie()
-  await vi.waitFor(() => expect(sent).toHaveLength(3))
-  const [first, second, third] = sent.map(({ content }) => content.id)
-  expect(second).toBe(first)
-  expect(third).not.toBe(first)
+  await write('Idea', 'Ramen')
+  await press('Cooking')
+}
+
+test('without a connection a note waits on the phone, marked, and is sent once online', async () => {
+  await waitingRamen()
+  expect((await screen.findByRole('status')).textContent).toBe('No connection. The note is kept on this phone and sent later.')
+  await openJar('Cooking')
+  expect((await screen.findByRole('button', { name: /Ramen/ })).textContent).toContain('Waiting to be sent')
+  answers['POST /api/notes'] = { status: 201, body: { ...recipe, title: 'Ramen' } }
+  window.dispatchEvent(new Event('online'))
+  await vi.waitFor(() => expect(screen.queryByText('Waiting to be sent')).toBeNull())
+  expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toEqual(sent[0])
 })
 
-test.each<[string, Answer, string]>([
-  ['a duplicate', duplicate, 'This is already in the jar, added by Robin.'],
-  ['a note that is too long', { status: 413, body: { error: 'note too long' } }, 'That is too long. Please shorten it.'],
-])('%s is explained and the text stays', async (_, answer, message) => {
-  answers['POST /api/notes'] = answer
+test('the app opens without a connection after it was closed, with its notes and room for new ones', async () => {
+  render(<App />)
+  await screen.findByText('2 notes')
+  cleanup()
+  answers = {}
+  await waitingRamen()
+  await screen.findByRole('status')
+  cleanup()
+  render(<App />)
+  expect(await screen.findByText('2 notes')).toBeTruthy()
+  await openJar('Cooking')
+  expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
+})
+
+test('a waiting note cannot be drawn, chosen or edited, but thrown away', async () => {
+  await waitingRamen()
+  await screen.findByRole('status')
+  await press('Cooking')
+  expect(screen.getByText('1 note').closest('[inert]')).toBeNull()
+  expect(screen.queryAllByRole('button', { name: 'Open any note' }).filter((button) => !button.closest('[inert]'))).toEqual([])
+  await press('See all notes')
+  await press(/Ramen/)
+  for (const name of ['Choose this one', 'Done', 'Edit']) expect(screen.queryByRole('button', { name })).toBeNull()
+  await press('Throw away')
+  expect(await screen.findByText('Nothing in here yet.')).toBeTruthy()
+  answers['POST /api/notes'] = { status: 201, body: recipe }
+  window.dispatchEvent(new Event('online'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sent).toHaveLength(1)
+})
+
+test('a waiting note survives an ended session and is sent only for the person who wrote it', async () => {
+  answers['POST /api/notes'] = signedOut
   render(<App />)
   await press('New idea')
-  await write('Idea', 'papiermond')
-  await saveAsMovie()
-  expect((await screen.findByRole('alert')).textContent).toBe(message)
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('papiermond')
+  await write('Idea', 'Ramen')
+  await press('Cooking')
+  expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('The note is kept on this phone and sent after you sign in.')
+  cleanup()
+  answers['POST /api/notes'] = { status: 201, body: { ...recipe, title: 'Ramen' } }
+  answers['GET /api/me'] = { status: 200, body: { id: 2, name: 'Robin' } }
+  render(<App />)
+  await openJar('Books').catch(() => {})
+  expect(screen.queryByText('Ramen')).toBeNull()
+  expect(sent).toHaveLength(1)
+  cleanup()
+  answers['GET /api/me'] = signedIn
+  render(<App />)
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+})
+
+test('a waiting note refused as a duplicate is shown to its author', async () => {
+  await waitingRamen()
+  await screen.findByRole('status')
+  answers['POST /api/notes'] = duplicate
+  window.dispatchEvent(new Event('online'))
+  expect((await screen.findByRole('alert')).textContent).toBe('“Ramen”: This is already in the jar, added by Robin.')
+  await openJar('Cooking')
+  expect((await screen.findByRole('button', { name: /Ramen/ })).textContent).toContain('Not added')
+  await press(/Ramen/)
+  expect(screen.getByText('This is already in the jar, added by Robin.')).toBeTruthy()
+  window.dispatchEvent(new Event('online'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(sent).toHaveLength(2)
+  await press('Throw away')
+  expect(screen.queryByRole('button', { name: /Ramen/ })).toBeNull()
+})
+
+test('signing out leaves no notes of the jars on the phone', async () => {
+  render(<App />)
+  await screen.findByText('2 notes')
+  await press('Account')
+  await press('Sign out')
+  await screen.findByRole('link', { name: 'Sign in with Google' })
+  await vi.waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain('Papiermond'))
 })
 
 test('the notes of a jar can be searched by title, text and author', async () => {
@@ -359,7 +433,7 @@ test('the shelf and the jar speak German', async () => {
 })
 
 test('nothing can be typed or tapped while a note is being saved', async () => {
-  answers['POST /api/notes'] = 'offline'
+  answers['POST /api/notes'] = duplicate
   const release = hold('POST /api/notes')
   render(<App />)
   await press('New idea')
@@ -551,10 +625,10 @@ test('a fresh copy goes into the jar and the memory stays', async () => {
   await press('Memories')
   await press(/Papiermond/)
   await press('Again sometime?')
-  await screen.findByRole('alert')
+  await screen.findByRole('status')
   answers['POST /api/notes'] = { status: 201, body: { ...memory, id: 'new', state: 'jar', settledAt: null } }
-  await press('Again sometime?')
-  expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Movies & series”.')
+  window.dispatchEvent(new Event('online'))
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
   expect(listed()).toEqual(['Papiermond'])
   const [first, second] = sent.map(({ content }) => content)
   expect(second).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: 'Papiermond', text: 'Im Freien', link: 'https://example.com/mond' })
@@ -994,11 +1068,6 @@ test('streaming information that becomes outdated while the app is in the backgr
 })
 
 const shelfJars = ['Movies & series', 'Books', 'Activities', 'Cooking', 'Eating out', 'Tours', 'Travel']
-
-const openJar = async (name: string) => {
-  await press(name)
-  await press('See all notes')
-}
 
 test('all seven jars are on the shelf, and the strip leads to each', async () => {
   holds(lighthouse, moon, recipe)

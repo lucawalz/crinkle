@@ -1,4 +1,4 @@
-import type { Note } from './api.ts'
+import type { Note, Refusal } from './api.ts'
 import type { Jar } from './jars.ts'
 
 type JarHints = Partial<Record<Jar['id'], string>>
@@ -64,6 +64,11 @@ export const messages = {
     saved: (jar: string) => `It is in the jar “${jar}”.`,
     duplicate: (author: string) => `This is already in the jar, added by ${author}.`,
     tooLong: 'That is too long. Please shorten it.',
+    keptOnPhone: 'No connection. The note is kept on this phone and sent later.',
+    keptUntilSignIn: 'The note is kept on this phone and sent after you sign in.',
+    waiting: 'Waiting to be sent',
+    notAdded: 'Not added',
+    refusedLater: (title: string, reason: string) => `“${title}”: ${reason}`,
     edit: 'Edit',
     details: 'Details',
     recipe: 'Recipe',
@@ -139,6 +144,11 @@ export const messages = {
     saved: (jar: string) => `Liegt im Glas „${jar}“.`,
     duplicate: (author: string) => `Das liegt schon im Glas, von ${author}.`,
     tooLong: 'Das ist zu lang. Bitte kürzen.',
+    keptOnPhone: 'Keine Verbindung. Der Zettel bleibt auf diesem Handy und wird später gesendet.',
+    keptUntilSignIn: 'Der Zettel bleibt auf diesem Handy und wird nach der Anmeldung gesendet.',
+    waiting: 'Wartet aufs Senden',
+    notAdded: 'Nicht hinzugefügt',
+    refusedLater: (title: string, reason: string) => `„${title}“: ${reason}`,
     edit: 'Bearbeiten',
     details: 'Details',
     recipe: 'Rezept',
@@ -162,6 +172,10 @@ export type Messages = (typeof messages)[Language]
 export function browserLanguage(): Language {
   const codes = navigator.languages.map((tag) => tag.split('-')[0])
   return codes.find((code): code is Language => code in messages) ?? 'en'
+}
+
+export function explainRefusal(refused: Refusal, text: Messages): string {
+  return refused === 'too long' ? text.tooLong : text.duplicate(refused.duplicateOf)
 }
 
 export function signature(note: Note, language: Language): string {

@@ -17,12 +17,15 @@ import {
   SignedOutError,
   TooLongError,
   unfoldNote,
+  type NewNote,
   type Note,
   type Person,
+  type Refusal,
 } from './api.ts'
 import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
-import { browserLanguage, messages, type Messages } from './messages.ts'
+import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
+import { asNote, forgetSeen, keepWaiting, lastSeen, rememberSeen, stopWaiting, waitingNotes } from './waiting.ts'
 
 type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[] }
 
@@ -47,6 +50,16 @@ function explain(text: Messages, error: unknown): string {
   return error instanceof TooLongError ? text.tooLong : text.unreachable
 }
 
+function refusalOf(error: unknown): Refusal | undefined {
+  if (error instanceof DuplicateError) return { duplicateOf: error.author }
+  return error instanceof TooLongError ? 'too long' : undefined
+}
+
+function openingView(): View {
+  const seen = lastSeen()
+  return seen ? { at: 'signed-in', ...seen } : { at: 'loading' }
+}
+
 async function readShared(saves: RefObject<number>): Promise<[Person, Note[]]> {
   const savesBefore = saves.current
   const answer = await Promise.all([me(), listNotes()])
@@ -56,18 +69,53 @@ async function readShared(saves: RefObject<number>): Promise<[Person, Note[]]> {
 export function App() {
   const [language] = useState(browserLanguage)
   const text = messages[language]
-  const [view, setView] = useState<View>({ at: 'loading' })
+  const [view, setView] = useState(openingView)
+  const [waiting, setWaiting] = useState(waitingNotes)
   const [notice, setNotice] = useState(() => signInNotice(text))
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const saves = useRef(0)
   const drawing = useRef(false)
+  const sending = useRef(false)
+
+  const store = useCallback((saved: Note) => {
+    saves.current += 1
+    setView((current) => (current.at === 'signed-in' ? { ...current, notes: keep(current.notes, saved) } : current))
+  }, [])
+
+  const sendWaiting = useCallback(
+    async (person: Person) => {
+      if (sending.current) return
+      sending.current = true
+      const unsent = waitingNotes().filter((each) => each.person === person.id && !each.refused)
+      try {
+        for (const each of unsent.reverse()) {
+          try {
+            store(await addNote(each.note))
+            stopWaiting(each.note.id)
+          } catch (error) {
+            const refused = refusalOf(error)
+            if (!refused) throw error
+            keepWaiting({ ...each, refused })
+            setNotice({ role: 'alert', text: text.refusedLater(each.note.title, explainRefusal(refused, text)) })
+          }
+        }
+      } catch (error) {
+        if (error instanceof SignedOutError) setView({ at: 'signed-out' })
+      } finally {
+        sending.current = false
+        setWaiting(waitingNotes())
+      }
+    },
+    [store, text],
+  )
 
   const load = useCallback(
     () =>
       readShared(saves).then(
         ([person, notes]) => {
           if (!drawing.current) setView({ at: 'signed-in', person, notes })
+          void sendWaiting(person)
         },
         (error: unknown) =>
           setView((current) => {
@@ -75,8 +123,13 @@ export function App() {
             return current.at === 'signed-in' ? current : { at: 'unreachable' }
           }),
       ),
-    [],
+    [sendWaiting],
   )
+
+  useEffect(() => {
+    if (view.at === 'signed-in') rememberSeen({ person: view.person, notes: view.notes })
+    else if (view.at === 'signed-out') forgetSeen()
+  }, [view])
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -86,7 +139,11 @@ export function App() {
       if (document.visibilityState === 'visible') void load()
     }
     document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
+    addEventListener('online', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      removeEventListener('online', refresh)
+    }
   }, [language, load])
 
   async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void) {
@@ -105,8 +162,10 @@ export function App() {
   }
 
   function fail(error: unknown, explanation: string) {
-    if (error instanceof SignedOutError) setView({ at: 'signed-out' })
-    else setNotice({ role: 'alert', text: explanation })
+    if (error instanceof SignedOutError) {
+      setView({ at: 'signed-out' })
+      if (waitingNotes().some(({ refused }) => !refused)) setNotice({ role: 'status', text: text.keptUntilSignIn })
+    } else setNotice({ role: 'alert', text: explanation })
     if (error instanceof ChangedError) void load()
   }
 
@@ -126,9 +185,16 @@ export function App() {
     void load()
   }
 
-  function store(saved: Note) {
-    saves.current += 1
-    setView((current) => (current.at === 'signed-in' ? { ...current, notes: keep(current.notes, saved) } : current))
+  async function add(person: Person, note: NewNote): Promise<Note | undefined> {
+    const kept = keepWaiting({ person: person.id, author: person.name, createdAt: new Date().toISOString(), note })
+    try {
+      const saved = await addNote(note)
+      stopWaiting(note.id)
+      return saved
+    } catch (error) {
+      if (refusalOf(error)) stopWaiting(note.id)
+      if (!kept || refusalOf(error) || error instanceof SignedOutError) throw error
+    }
   }
 
   function markUnfolded(opened: Note) {
@@ -145,11 +211,12 @@ export function App() {
   )
 
   if (view.at === 'signed-in') {
+    const unsent = waiting.filter(({ person, note }) => person === view.person.id && !view.notes.some(({ id }) => id === note.id)).map(asNote)
     return (
       <Jars
         text={text}
         language={language}
-        notes={view.notes}
+        notes={[...unsent, ...view.notes]}
         notice={shownNotice}
         busy={busy}
         clearNotice={() => setNotice(null)}
@@ -168,14 +235,19 @@ export function App() {
         }
         onAdd={(note, done) =>
           run(
-            () => addNote(note),
+            () => add(view.person, note),
             (saved) => {
-              store(saved)
-              setNotice({ role: 'status', text: text.saved(text.jars[note.jar]) })
+              if (saved) store(saved)
+              setWaiting(waitingNotes())
+              setNotice({ role: 'status', text: saved ? text.saved(text.jars[note.jar]) : text.keptOnPhone })
               done()
             },
           )
         }
+        onDiscard={(id) => {
+          stopWaiting(id)
+          setWaiting(waitingNotes())
+        }}
         onEdit={(id, change, done) =>
           run(
             () => editNote(id, change),

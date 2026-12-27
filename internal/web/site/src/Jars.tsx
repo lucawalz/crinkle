@@ -3,7 +3,7 @@ import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, typ
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
-import { settledOn, signature, type Language, type Messages } from './messages.ts'
+import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 
 type Page =
@@ -28,10 +28,11 @@ type Props = {
   onOpened: (note: Note) => void
   onSettle: (note: Note, next: State, done: () => void) => void
   onAdd: (note: NewNote, done: () => void) => void
+  onDiscard: (id: string) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
 
-export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onEdit }: Props) {
+export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
   const [front, setFront] = useState(JARS[0])
@@ -71,7 +72,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
             const count = inJar(jar).length
             const open = openIn(jar)
             const folded = open?.folded ? open : undefined
-            const drawable = !open && inJar(jar).some((note) => !note.resting)
+            const drawable = !open && inJar(jar).some((note) => !note.resting && !note.waiting)
             const offersDraw = folded || drawable
             const label = folded ? text.unfold : text.drawAny
             const settled = notes.some((note) => note.jar === jar.id && note.settledAt)
@@ -104,7 +105,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     {text.streamingOnly}
                   </label>
                 )}
-                {count > 0 && !open && !drawable && <p className="hint">{text.onlyResting}</p>}
+                {!open && !drawable && inJar(jar).some((note) => note.resting) && <p className="hint">{text.onlyResting}</p>}
                 {open && !folded && (
                   <button type="button" className="primary" onClick={() => go({ at: 'note', jar, id: open.id })}>
                     {text.openNote}
@@ -185,6 +186,25 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
   const wall: Page = { at: 'jar', jar }
 
   const note = 'id' in page ? notes.find(({ id }) => id === page.id) : undefined
+
+  if (note?.waiting) {
+    const discard = () => {
+      onDiscard(note.id)
+      go(wall)
+    }
+    return (
+      <Screen jar={jar} notice={notice} busy={busy} back={text.jars[jar.id]} onBack={() => go(wall)}>
+        <NoteSheet text={text} language={language} note={note} />
+        <p className="hint">{note.waiting.refused ? explainRefusal(note.waiting.refused, text) : text.waiting}</p>
+        <div className="outcomes">
+          <button type="button" className="round" onClick={discard}>
+            <i aria-hidden="true">{SIGNS.binned}</i>
+            {text.actions.binned}
+          </button>
+        </div>
+      </Screen>
+    )
+  }
 
   if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match')) {
     const detail: Page = { at: 'note', jar, id: note.id }
@@ -347,7 +367,8 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
           <li key={note.id}>
             <button type="button" className="sheet" onClick={() => onOpen(note.id)}>
               <b>{titleOf(note)}</b>
-              {note.state === 'jar' && jar.titleMatches && !note.match && <small className="mark">{text.whichOne}</small>}
+              {note.waiting && <small className="mark">{note.waiting.refused ? text.notAdded : text.waiting}</small>}
+              {note.state === 'jar' && jar.titleMatches && !note.match && !note.waiting && <small className="mark">{text.whichOne}</small>}
               <small>{settledOn(note, text, language) ?? `${note.author}, ${month.format(new Date(note.createdAt))}`}</small>
             </button>
           </li>
@@ -387,22 +408,9 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
   onSettle: (next: State) => void
 }) {
   const [copyId] = useState(() => crypto.randomUUID())
-  const address = webAddress(note.link)
-  const title = useRef<HTMLHeadingElement>(null)
-
-  useEffect(() => title.current?.focus({ preventScroll: true }), [])
   return (
     <>
-      <article className="sheet detail">
-        <h1 ref={title} tabIndex={-1}>
-          {titleOf(note)}
-        </h1>
-        {note.text && <p className="written">{note.text}</p>}
-        {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
-        {note.comment && <p className="written">{note.comment}</p>}
-        <small>{signature(note, language)}</small>
-        {note.settledAt && <small>{settledOn(note, text, language)}</small>}
-      </article>
+      <NoteSheet text={text} language={language} note={note} />
       {note.match?.about && <TitleFacts text={text} language={language} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
       <div className="outcomes">
@@ -440,6 +448,25 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
   )
 }
 
+function NoteSheet({ text, language, note }: { text: Messages; language: Language; note: Note }) {
+  const address = webAddress(note.link)
+  const title = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => title.current?.focus({ preventScroll: true }), [])
+  return (
+    <article className="sheet detail">
+      <h1 ref={title} tabIndex={-1}>
+        {titleOf(note)}
+      </h1>
+      {note.text && <p className="written">{note.text}</p>}
+      {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
+      {note.comment && <p className="written">{note.comment}</p>}
+      <small>{signature(note, language)}</small>
+      {note.settledAt && <small>{settledOn(note, text, language)}</small>}
+    </article>
+  )
+}
+
 function AddNote({ text, jar, count, onJar, onAdd }: {
   text: Messages
   jar?: Jar
@@ -450,7 +477,6 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState<Details>({ text: '', link: '' })
   const field = useRef<HTMLTextAreaElement>(null)
-  const sent = useRef<{ id: string; content: string }>(null)
 
   function put(into: Jar, match?: TitleRef) {
     if (!title.trim()) {
@@ -458,10 +484,7 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
       return
     }
     const note = { jar: into.id, title, match, ...(into.recipe ? details : {}) }
-    const content = JSON.stringify(note)
-    const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
-    sent.current = { id, content }
-    onAdd({ id, ...note }, into)
+    onAdd({ id: crypto.randomUUID(), ...note }, into)
   }
 
   return (

@@ -40,7 +40,7 @@ async function request(method: string, path: string, content?: unknown, cancel?:
   return response
 }
 
-export type Person = { name: string }
+export type Person = { id: number; name: string }
 
 export type Outcome = 'done' | 'jar' | 'binned'
 
@@ -72,7 +72,10 @@ export type Note = {
   match: (TitleRef & { about: TitleAbout | null; checkedAt: string }) | null
   folded: boolean
   resting: boolean
+  waiting?: { refused?: Refusal }
 }
+
+export type Refusal = { duplicateOf: string } | 'too long'
 
 export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef }
 
