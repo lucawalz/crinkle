@@ -1,5 +1,6 @@
 const LONGEST_SIDE = 1600
 const QUALITY = 0.8
+const PHOTO_TYPE = 'image/jpeg'
 
 export async function shrink(file: Blob): Promise<Blob> {
   const address = URL.createObjectURL(file)
@@ -14,7 +15,7 @@ export async function shrink(file: Blob): Promise<Blob> {
     canvas.height = Math.max(1, Math.round(naturalHeight * scale))
     canvas.getContext('2d')!.drawImage(picture, 0, 0, canvas.width, canvas.height)
     return await new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the photo could not be shrunk'))), 'image/jpeg', QUALITY),
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the photo could not be shrunk'))), PHOTO_TYPE, QUALITY),
     )
   } finally {
     URL.revokeObjectURL(address)

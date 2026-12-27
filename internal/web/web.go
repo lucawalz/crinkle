@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,6 +50,8 @@ type server struct {
 	tmdb    tmdbClient
 	library libraryClient
 	photon  photonClient
+
+	decoding sync.Mutex
 }
 
 type App struct {

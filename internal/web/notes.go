@@ -247,7 +247,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if change.Comment != nil && stored.State != stateDone {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "not done"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": errNotDone.Error()})
 		return
 	}
 	changed := stored

@@ -7,19 +7,26 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
-	firstPhoto  = "7a1b1c52-6a0e-4a57-9d0e-2f6a8f0f0001"
-	photoLimit  = 5
-	photoWidth  = 60
-	photoHeight = 40
-	location    = "GPS 52.516275 13.377704"
+	firstPhoto    = "7a1b1c52-6a0e-4a57-9d0e-2f6a8f0f0001"
+	photoLimit    = 5
+	photoSide     = 2_048
+	photoBytes    = 3 << 20
+	photoWidth    = 60
+	photoHeight   = 40
+	appMarker     = 0xe1
+	pressMarker   = 0xed
+	commentMarker = 0xfe
+	location      = "GPS 52.516275 13.377704"
 )
 
 func picture(width, height int) image.Image {
@@ -46,7 +53,7 @@ func withMetadata(photo string) string {
 		size := len(content) + 2
 		return string([]byte{0xff, marker, byte(size >> 8), byte(size)}) + content
 	}
-	return photo[:2] + segment(0xe1, "Exif\x00\x00"+location) + segment(0xe1, "http://ns.adobe.com/xap/1.0/\x00"+location) + segment(0xed, location) + segment(0xfe, location) + photo[2:] + location
+	return photo[:2] + segment(appMarker, "Exif\x00\x00"+location) + segment(appMarker, "http://ns.adobe.com/xap/1.0/\x00"+location) + segment(pressMarker, location) + segment(commentMarker, location) + photo[2:] + location
 }
 
 func photoPath(noteID, photoID string) string { return "/api/notes/" + noteID + "/photos/" + photoID }
@@ -115,8 +122,8 @@ func TestPhotosAreLimitedInNumberSizeAndType(t *testing.T) {
 		"no image":      {"<script>alert(1)</script>", http.StatusUnsupportedMediaType},
 		"nothing":       {"", http.StatusUnsupportedMediaType},
 		"half an image": {photo[:len(photo)/2], http.StatusUnsupportedMediaType},
-		"many pixels":   {jpegOf(t, 2_049, 1), http.StatusRequestEntityTooLarge},
-		"many bytes":    {photo + strings.Repeat("x", 3<<20), http.StatusRequestEntityTooLarge},
+		"many pixels":   {jpegOf(t, photoSide+1, 1), http.StatusRequestEntityTooLarge},
+		"many bytes":    {photo + strings.Repeat("x", photoBytes), http.StatusRequestEntityTooLarge},
 	} {
 		if status, body := first.upload(firstID, firstPhoto, refused.content); status != refused.status {
 			t.Errorf("%s: got %d %q, want %d", name, status, body, refused.status)
@@ -191,5 +198,30 @@ func TestPhotosNeedASession(t *testing.T) {
 		if response, body := stranger.send(method, photoPath(firstID, firstPhoto)); response.StatusCode != http.StatusUnauthorized || strings.Contains(body, "JFIF") {
 			t.Errorf("%s: got %d, want 401", method, response.StatusCode)
 		}
+	}
+}
+
+func TestAPhotoMayTakeLongerThanOtherRequests(t *testing.T) {
+	t.Parallel()
+	w, first, _ := memoryOfTwo(t)
+	photo := jpegOf(t, photoWidth, photoHeight)
+	body, sender := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(sender, photo[:len(photo)/2])
+		time.Sleep(11 * time.Second)
+		_, _ = io.WriteString(sender, photo[len(photo)/2:])
+		_ = sender.Close()
+	}()
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPut, w.server.URL+photoPath(firstID, firstPhoto), body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := first.client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("got %d, want 200", response.StatusCode)
 	}
 }

@@ -1,37 +1,22 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { photoAddress, type Note } from './api.ts'
 import type { Messages } from './messages.ts'
-import { shrink } from './shrink.ts'
+import type { ChosenPhoto, Upload } from './uploads.ts'
 
 const MAX_PHOTOS = 5
 
-type Chosen = { id: string; file: File }
-
-export function Photos({ text, note, onOpen, onUpload }: {
+export function Photos({ text, note, upload, onOpen, onUpload, onDrop }: {
   text: Messages
   note: Note
+  upload?: Upload
   onOpen: (photo: string) => void
-  onUpload: (id: string, photo: Blob) => Promise<void>
+  onUpload: (chosen: ChosenPhoto[], kept: ChosenPhoto[]) => void
+  onDrop: () => void
 }) {
-  const [progress, setProgress] = useState<{ sent: number; total: number }>()
-  const [failed, setFailed] = useState<Chosen[]>([])
   const picker = useRef<HTMLInputElement>(null)
+  const progress = upload?.progress
+  const missing = upload?.failed.filter(({ id }) => !note.photos.includes(id)) ?? []
   const free = MAX_PHOTOS - note.photos.length
-
-  async function upload(chosen: Chosen[]) {
-    const missing: Chosen[] = []
-    setFailed([])
-    for (const [sent, each] of chosen.entries()) {
-      setProgress({ sent, total: chosen.length })
-      try {
-        await onUpload(each.id, await shrink(each.file))
-      } catch {
-        missing.push(each)
-      }
-    }
-    setProgress(undefined)
-    setFailed(missing)
-  }
 
   return (
     <section className="photos">
@@ -47,27 +32,27 @@ export function Photos({ text, note, onOpen, onUpload }: {
         </ul>
       )}
       {progress && (
-        <p role="status">
-          {text.uploading(progress.sent + 1, progress.total)}
-          <progress value={progress.sent} max={progress.total} />
-        </p>
+        <div>
+          <p role="status">{text.uploading(progress.sent + 1, progress.total)}</p>
+          <progress aria-label={text.addPhotos} value={progress.total > 1 ? progress.sent : undefined} max={progress.total} />
+        </div>
       )}
-      {failed.length > 0 && (
+      {missing.length > 0 && (
         <>
-          <p role="alert">{text.notUploaded(failed.length)}</p>
+          <p role="alert">{text.notUploaded(missing.length)}</p>
           <nav>
             {free > 0 && (
-              <button type="button" className="quiet" onClick={() => upload(failed.slice(0, free))}>
+              <button type="button" className="quiet" onClick={() => onUpload(missing.slice(0, free), missing.slice(free))}>
                 {text.retry}
               </button>
             )}
-            <button type="button" className="quiet" onClick={() => setFailed([])}>
+            <button type="button" className="quiet" onClick={onDrop}>
               {text.dropPhotos}
             </button>
           </nav>
         </>
       )}
-      {free > 0 && !progress && failed.length === 0 && (
+      {free > 0 && (
         <>
           <input
             ref={picker}
@@ -79,15 +64,35 @@ export function Photos({ text, note, onOpen, onUpload }: {
             onChange={({ target }) => {
               const chosen = [...(target.files ?? [])].slice(0, free).map((file) => ({ id: crypto.randomUUID(), file }))
               target.value = ''
-              void upload(chosen)
+              if (chosen.length) onUpload(chosen, missing)
             }}
           />
-          <button type="button" className="quiet" onClick={() => picker.current?.click()}>
+          <button type="button" className="quiet" aria-disabled={Boolean(progress)} onClick={() => progress || picker.current?.click()}>
             {text.addPhotos}
           </button>
           <p className="hint">{text.photosLeft(free)}</p>
         </>
       )}
     </section>
+  )
+}
+
+export function FullPhoto({ text, note, photo, onDelete }: { text: Messages; note: Note; photo: string; onDelete: () => void }) {
+  const image = useRef<HTMLImageElement>(null)
+
+  useEffect(() => image.current?.focus({ preventScroll: true }), [])
+  return (
+    <>
+      <img ref={image} tabIndex={-1} className="photo" src={photoAddress(note.id, photo)} alt={text.photo(note.photos.indexOf(photo) + 1, note.photos.length)} />
+      <button
+        type="button"
+        className="quiet"
+        onClick={() => {
+          if (confirm(text.reallyDeletePhoto)) onDelete()
+        }}
+      >
+        {text.deletePhoto}
+      </button>
+    </>
   )
 }

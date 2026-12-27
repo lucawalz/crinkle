@@ -48,15 +48,14 @@ func (s *server) addPhoto(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "allow more time for a photo", err)
 		return
 	}
-	image, err := readPhoto(http.MaxBytesReader(w, r.Body, maxPhotoBytes))
+	image, err := s.readPhoto(http.MaxBytesReader(w, r.Body, maxPhotoBytes))
 	if err != nil {
-		status := http.StatusUnsupportedMediaType
-		if errors.Is(err, errPhotoTooLarge) {
-			status = http.StatusRequestEntityTooLarge
-		}
-		writeJSON(w, status, map[string]string{"error": err.Error()})
+		refusePhoto(w, r, err)
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), apiTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
 	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error { return storePhoto(r.Context(), tx, key, image) })
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -70,15 +69,28 @@ func (s *server) addPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func readPhoto(body io.Reader) ([]byte, error) {
+func refusePhoto(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errPhotoTooLarge):
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": err.Error()})
+	case errors.Is(err, errNotAPhoto):
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": err.Error()})
+	default:
+		failRequest(w, r, "read an uploaded photo", err)
+	}
+}
+
+func (s *server) readPhoto(body io.Reader) ([]byte, error) {
 	sent, err := io.ReadAll(body)
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		return nil, errPhotoTooLarge
 	}
 	if err != nil {
-		return nil, errNotAPhoto
+		return nil, err
 	}
+	s.decoding.Lock()
+	defer s.decoding.Unlock()
 	size, err := jpeg.DecodeConfig(bytes.NewReader(sent))
 	if err != nil {
 		return nil, errNotAPhoto
@@ -92,7 +104,7 @@ func readPhoto(body io.Reader) ([]byte, error) {
 	}
 	var encoded bytes.Buffer
 	if err := jpeg.Encode(&encoded, picture, &jpeg.Options{Quality: photoQuality}); err != nil {
-		return nil, errNotAPhoto
+		return nil, err
 	}
 	return encoded.Bytes(), nil
 }
@@ -125,7 +137,7 @@ func (s *server) showPhoto(w http.ResponseWriter, r *http.Request) {
 	var image []byte
 	err = s.pool.QueryRow(r.Context(), `SELECT image FROM photos WHERE note_id = $1 AND id = $2`, key.note, key.photo).Scan(&image)
 	if errors.Is(err, pgx.ErrNoRows) {
-		refuseUnknownNote(w)
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown photo"})
 		return
 	}
 	if err != nil {

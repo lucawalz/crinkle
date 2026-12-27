@@ -1638,3 +1638,37 @@ test('a note that is not done yet takes no photos', async () => {
   await press(/Papiermond/)
   expect(screen.queryByRole('button', { name: 'Add photos' })).toBeNull()
 })
+
+test('an upload goes on and can be repeated after leaving the memory', async () => {
+  holds(doneMoon)
+  const failing = `PUT ${photoOfMoon('0-0-0-0-a')}`
+  answers[failing] = 'offline'
+  const release = hold(failing)
+  render(<App />)
+  await openMemory()
+  choosePhotos('a')
+  await screen.findByRole('progressbar')
+  await press(/Memories/)
+  release()
+  await press(/Papiermond/)
+  expect((await screen.findByRole('alert')).textContent).toBe('One photo was not uploaded.')
+  answers[failing] = { status: 200, body: photosOfMoon('0-0-0-0-a') }
+  await press('Try again')
+  expect(await screen.findByAltText('Photo 1 of 1')).toBeTruthy()
+})
+
+test('a photo that arrived although its answer was lost is not reported missing', async () => {
+  holds(photosOfMoon('1', '2', '3'))
+  answers[`PUT ${photoOfMoon('0-0-0-0-a')}`] = 'offline'
+  answers[`PUT ${photoOfMoon('0-0-0-0-b')}`] = 'offline'
+  render(<App />)
+  await openMemory()
+  choosePhotos('a', 'b')
+  expect((await screen.findByRole('alert')).textContent).toBe('2 photos were not uploaded.')
+  holds(photosOfMoon('1', '2', '3', '0-0-0-0-a'))
+  act(() => void dispatchEvent(new Event('online')))
+  expect(await screen.findByText('One photo was not uploaded.')).toBeTruthy()
+  answers[`PUT ${photoOfMoon('0-0-0-0-b')}`] = { status: 200, body: photosOfMoon('1', '2', '3', '0-0-0-0-a', '0-0-0-0-b') }
+  await press('Try again')
+  expect(await screen.findByAltText('Photo 5 of 5')).toBeTruthy()
+})
