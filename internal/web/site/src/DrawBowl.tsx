@@ -9,6 +9,7 @@ type Props = {
   text: Messages
   language: Language
   color: string
+  label: string
   notes: number
   onDraw: () => Promise<Note | undefined>
   onDrawEnd: () => void
@@ -17,7 +18,7 @@ type Props = {
 
 const BALL_STYLE = { width: `${(BALL_SIZE / BOWL_VIEW.width) * 100}%` }
 
-export function DrawBowl({ text, language, color, notes, onDraw, onDrawEnd, onOpened }: Props) {
+export function DrawBowl({ text, language, color, label, notes, onDraw, onDrawEnd, onOpened }: Props) {
   const [out, setOut] = useState(false)
   const [papersLost, setPapersLost] = useState(0)
   const pile = useRef<HTMLDivElement>(null)
@@ -75,7 +76,7 @@ export function DrawBowl({ text, language, color, notes, onDraw, onDrawEnd, onOp
         </p>
       )}
       <button type="button" className="plain draw" onClick={() => pull.current?.openAny()}>
-        {out ? text.unfold : text.drawAny}
+        {out ? text.unfold : label}
       </button>
     </>
   )

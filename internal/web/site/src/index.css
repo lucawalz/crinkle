@@ -466,6 +466,10 @@ textarea {
   text-align: center;
 }
 
+.swipe .hint {
+  padding: 8px 18px 0;
+}
+
 .pick {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

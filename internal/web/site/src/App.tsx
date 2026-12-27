@@ -6,12 +6,15 @@ import {
   DuplicateError,
   editNote,
   listNotes,
+  NoRedrawError,
+  NoteOpenError,
   me,
   settleNote,
   signOut,
   signOutOthers,
   SignedOutError,
   TooLongError,
+  unfoldNote,
   type Note,
   type Person,
 } from './api.ts'
@@ -29,11 +32,14 @@ function signInNotice(text: Messages): Notice | null {
 }
 
 function keep(notes: Note[], saved: Note): Note[] {
-  return notes.some(({ id }) => id === saved.id) ? notes.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...notes]
+  const others = saved.resting ? notes.map((note) => (note.jar === saved.jar ? { ...note, resting: false } : note)) : notes
+  return others.some(({ id }) => id === saved.id) ? others.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...others]
 }
 
 function explain(text: Messages, error: unknown): string {
   if (error instanceof DuplicateError) return text.duplicate(error.author)
+  if (error instanceof NoteOpenError) return text.noteOpen
+  if (error instanceof NoRedrawError) return text.noRedraw
   if (error instanceof ChangedError) return text.changed
   return error instanceof TooLongError ? text.tooLong : text.unreachable
 }
@@ -101,14 +107,14 @@ export function App() {
     if (error instanceof ChangedError) void load()
   }
 
-  async function draw(jar: Jar): Promise<Note | undefined> {
+  async function draw(jar: Jar, folded?: Note): Promise<Note | undefined> {
     setNotice(null)
     drawing.current = true
     try {
-      return await drawNote(jar.id)
+      return await (folded ? unfoldNote(folded.id) : drawNote(jar.id))
     } catch (error) {
       drawing.current = false
-      fail(error, error instanceof ChangedError ? text.changed : text.drawOffline)
+      fail(error, error instanceof ChangedError || error instanceof NoRedrawError ? explain(text, error) : text.drawOffline)
     }
   }
 

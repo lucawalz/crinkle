@@ -9,6 +9,8 @@ const REQUEST_TIMEOUT_MS = 15_000
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
 export class ChangedError extends Error {}
+export class NoteOpenError extends ChangedError {}
+export class NoRedrawError extends Error {}
 
 export class DuplicateError extends Error {
   readonly author: string
@@ -27,7 +29,9 @@ async function request(method: string, path: string, content?: unknown, cancel?:
   if (response.status === NOT_FOUND) throw new ChangedError()
   if (response.status === CONFLICT) {
     const refusal: { error: string; author: string } = await response.json()
-    throw refusal.error === 'duplicate' ? new DuplicateError(refusal.author) : new ChangedError()
+    if (refusal.error === 'duplicate') throw new DuplicateError(refusal.author)
+    if (refusal.error === 'no redraw left') throw new NoRedrawError()
+    throw refusal.error === 'another note is open' ? new NoteOpenError() : new ChangedError()
   }
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`)
   return response
@@ -36,6 +40,8 @@ async function request(method: string, path: string, content?: unknown, cancel?:
 export type Person = { name: string }
 
 export type Outcome = 'done' | 'jar' | 'binned'
+
+export type State = Outcome | 'open'
 
 export type TitleRef = { kind: 'movie' | 'tv'; id: number }
 
@@ -50,7 +56,7 @@ export type TitleAbout = TitleSummary & { runtime: number; rating: number; de: T
 export type Note = {
   id: string
   jar: Jar['id']
-  state: Outcome | 'open'
+  state: State
   title: string
   text: string
   link: string
@@ -59,6 +65,8 @@ export type Note = {
   createdAt: string
   settledAt: string | null
   match: (TitleRef & { about: TitleAbout | null }) | null
+  folded: boolean
+  resting: boolean
 }
 
 export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef }
@@ -114,6 +122,10 @@ export async function drawNote(jar: Jar['id']): Promise<Note> {
   return (await request('POST', `/api/jars/${jar}/draw`)).json()
 }
 
-export async function settleNote({ id, state: from }: Note, state: Outcome): Promise<Note> {
+export async function unfoldNote(id: string): Promise<Note> {
+  return (await request('POST', `/api/notes/${id}/unfold`)).json()
+}
+
+export async function settleNote({ id, state: from }: Note, state: State): Promise<Note> {
   return (await request('PUT', `/api/notes/${id}/state`, { from, state })).json()
 }

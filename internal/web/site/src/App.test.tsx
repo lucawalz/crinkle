@@ -19,6 +19,8 @@ const lighthouse = {
   createdAt: '2026-10-05T18:30:00Z',
   settledAt: null,
   match: null,
+  folded: false,
+  resting: false,
 }
 const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title: 'Papiermond', text: '', link: '', author: 'Robin' }
 const openMoon = { ...moon, state: 'open' }
@@ -774,4 +776,78 @@ test('a title of one letter is searched too', async () => {
   await press('New idea')
   await write('Idea', 'M')
   expect(await screen.findByRole('button', { name: /Peter Bogdanovich/ })).toBeTruthy()
+})
+
+test('a used redraw is explained in a friendly way', async () => {
+  answers[drawMovies] = { status: 409, body: { error: 'no redraw left' } }
+  render(<App />)
+  await press('Open any note')
+  expect((await screen.findByRole('alert')).textContent).toBe('That was it for today. You can still choose a note yourself.')
+  expect(screen.getByRole('button', { name: 'Open any note' })).toBeTruthy()
+})
+
+test('a redraw is not offered when only the note just put back is left', async () => {
+  holds(openMoon)
+  answers[settleMoon] = { status: 200, body: { ...moon, resting: true } }
+  render(<App />)
+  await press('To the open note')
+  await press('Back in the jar')
+  expect(await screen.findByText('There is no other note to draw today.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'See all notes' })).toBeTruthy()
+})
+
+test('putting back a second note frees the first one for a draw', async () => {
+  holds({ ...lighthouse, resting: true }, openMoon)
+  answers[settleMoon] = { status: 200, body: { ...moon, resting: true } }
+  render(<App />)
+  await press('To the open note')
+  await press('Back in the jar')
+  expect(await screen.findByRole('button', { name: 'Open any note' })).toBeTruthy()
+})
+
+test('a note can be chosen on purpose from the list', async () => {
+  answers[settleMoon] = { status: 200, body: openMoon }
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  await press('Choose this one')
+  expect((await screen.findByRole('status')).textContent).toBe('This is your open note now.')
+  expect(sent).toEqual([{ request: settleMoon, content: { from: 'jar', state: 'open' } }])
+  expect(screen.getByRole('button', { name: 'Back in the jar' })).toBeTruthy()
+  await press(/Shelf/)
+  expect(screen.getByRole('button', { name: 'To the open note' })).toBeTruthy()
+})
+
+test('choosing is not offered while another note is open, and a late choice is explained', async () => {
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  answers[`PUT /api/notes/${lighthouse.id}/state`] = { status: 409, body: { error: 'another note is open' } }
+  holds(lighthouse, openMoon)
+  await press('Choose this one')
+  expect((await screen.findByRole('alert')).textContent).toBe('Another note is open already.')
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Choose this one' })).toBeNull())
+  expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+})
+
+test('the person who did not draw unfolds the note themselves', async () => {
+  holds(lighthouse, { ...openMoon, folded: true })
+  answers[`POST /api/notes/${moon.id}/unfold`] = { status: 200, body: openMoon }
+  render(<App />)
+  expect(await screen.findByText('A note was drawn for you two. Unfold it!')).toBeTruthy()
+  expect(screen.queryByText('Papiermond')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'To the open note' })).toBeNull()
+  holds(lighthouse, openMoon)
+  await press('Unfold it')
+  expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  await press(/Shelf/)
+  expect(screen.getByRole('button', { name: 'To the open note' })).toBeTruthy()
+})
+
+test('a crumpled note can be unfolded even when it was the last one in the jar', async () => {
+  holds({ ...openMoon, folded: true })
+  render(<App />)
+  expect(await screen.findByRole('button', { name: 'Unfold it' })).toBeTruthy()
+  expect(screen.getByRole('main').querySelectorAll('.pile img')).toHaveLength(1)
 })

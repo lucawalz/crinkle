@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { mentions, refOf, sameTitle, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type TitleRef } from './api.ts'
+import { mentions, refOf, sameTitle, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
@@ -23,10 +23,10 @@ type Props = {
   busy: boolean
   account: ReactNode
   clearNotice: () => void
-  onDraw: (jar: Jar) => Promise<Note | undefined>
+  onDraw: (jar: Jar, folded?: Note) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onSettle: (note: Note, outcome: Outcome, done: () => void) => void
+  onSettle: (note: Note, outcome: State, done: () => void) => void
   onAdd: (note: NewNote, done: () => void) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
@@ -67,18 +67,22 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           {JARS.map((jar) => {
             const count = inJar(jar).length
             const open = openIn(jar)
+            const folded = open?.folded ? open : undefined
+            const drawable = !open && inJar(jar).some((note) => !note.resting)
             const settled = notes.some((note) => note.jar === jar.id && note.settledAt)
             return (
               <div key={jar.id}>
                 <h2>{text.jars[jar.id]}</h2>
                 <small>{text.count(count)}</small>
-                {count > 0 && !open ? (
+                {folded && <p className="hint">{text.drawnForYou}</p>}
+                {folded || drawable ? (
                   <DrawBowl
                     text={text}
                     language={language}
                     color={jar.color}
-                    notes={count}
-                    onDraw={() => onDraw(jar)}
+                    label={folded ? text.unfold : text.drawAny}
+                    notes={folded ? count + 1 : count}
+                    onDraw={() => onDraw(jar, folded)}
                     onDrawEnd={onDrawEnd}
                     onOpened={(note) => {
                       onOpened(note)
@@ -88,7 +92,8 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                 ) : (
                   <Bowl color={jar.color} notes={count} />
                 )}
-                {open && (
+                {count > 0 && !open && !drawable && <p className="hint">{text.onlyResting}</p>}
+                {open && !folded && (
                   <button type="button" className="primary" onClick={() => go({ at: 'note', jar, id: open.id })}>
                     {text.openNote}
                   </button>
@@ -173,6 +178,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           text={text}
           language={language}
           note={note}
+          choosable={!openIn(jar)}
           onEdit={() => go({ at: 'edit', jar, id: note.id })}
           onMatch={() => go({ at: 'match', jar, id: note.id })}
           onComment={() => go({ at: 'comment', jar, id: note.id })}
@@ -180,7 +186,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           onSettle={(outcome) =>
             onSettle(note, outcome, () => {
               if (outcome === 'done') setQuery('')
-              else setPage(origin)
+              else if (outcome !== 'open') setPage(origin)
             })
           }
         />
@@ -312,24 +318,25 @@ function webAddress(link: string): string | undefined {
   return address && ['http:', 'https:'].includes(address.protocol) ? address.href : undefined
 }
 
-const SIGNS: Record<Outcome, string> = { done: '✓', jar: '↩\uFE0E', binned: '×' }
+const SIGNS: Record<State, string> = { open: '↑\uFE0E', done: '✓', jar: '↩\uFE0E', binned: '×' }
 
-const OUTCOMES: Record<Note['state'], Outcome[]> = {
+const OUTCOMES: Record<State, State[]> = {
   open: ['done', 'jar', 'binned'],
-  jar: ['done', 'binned'],
+  jar: ['open', 'done', 'binned'],
   binned: ['jar'],
   done: [],
 }
 
-function NoteDetail({ text, language, note, onEdit, onMatch, onComment, onAgain, onSettle }: {
+function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onComment, onAgain, onSettle }: {
   text: Messages
   language: Language
   note: Note
+  choosable: boolean
   onEdit: () => void
   onMatch: () => void
   onComment: () => void
   onAgain: (copy: NewNote) => void
-  onSettle: (outcome: Outcome) => void
+  onSettle: (outcome: State) => void
 }) {
   const [copyId] = useState(() => crypto.randomUUID())
   const address = webAddress(note.link)
@@ -350,7 +357,7 @@ function NoteDetail({ text, language, note, onEdit, onMatch, onComment, onAgain,
       </article>
       {note.match?.about && <TitleFacts text={text} language={language} kind={note.match.kind} about={note.match.about} />}
       <div className="outcomes">
-        {OUTCOMES[note.state].map((outcome) => (
+        {OUTCOMES[note.state].filter((outcome) => outcome !== 'open' || choosable).map((outcome) => (
           <button type="button" className="round" key={outcome} onClick={() => onSettle(outcome)}>
             <i aria-hidden="true">{SIGNS[outcome]}</i>
             {text.outcomes[outcome]}
