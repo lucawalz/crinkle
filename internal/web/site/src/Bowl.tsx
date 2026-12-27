@@ -9,6 +9,8 @@ const UNIT = 100
 const NECK = GLASS.neck * UNIT
 const RIM = GLASS.rim * UNIT
 const FLOOR = GLASS.floor * UNIT
+const RIM_DEPTH = 8
+const FRONT_RIM = `M${-NECK} ${RIM} A${NECK} ${RIM_DEPTH} 0 0 0 ${NECK} ${RIM}`
 const VIEW = `${-UNIT} ${-UNIT} ${2 * UNIT} ${2 * UNIT}`
 const BODY = `M${-NECK} ${RIM} V-76 C${-NECK} -67 -100 -45 -100 6 C-100 52 -72 ${FLOOR} -50 ${FLOOR} H50 C72 ${FLOOR} 100 52 100 6 C100 -45 ${NECK} -67 ${NECK} -76 V${RIM}`
 
@@ -74,15 +76,16 @@ export function Bowl({ looks, size, front, hooks, pullRef }: Props) {
       <svg viewBox={VIEW} style={frame}>
         <ellipse cy={FLOOR + 3} rx="72" ry="6" className="ground" />
         <path d={BODY} className="glass" />
+        <ellipse cy={RIM} rx={NECK} ry={RIM_DEPTH} className="rim" />
       </svg>
       <div className="pile" ref={pile}>
         {balls.map((look) => (
           <Ball key={look.id} look={look} radius={bowl.radius} front={front} ready={ready} />
         ))}
       </div>
-      <svg viewBox={VIEW} style={frame}>
+      <svg viewBox={VIEW} style={frame} className="front">
         <path d={BODY} className="edge" />
-        <ellipse cy={RIM} rx={NECK} ry="8" className="rim" />
+        <path d={FRONT_RIM} className="edge" />
       </svg>
     </div>
   )

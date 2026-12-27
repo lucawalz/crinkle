@@ -4,7 +4,7 @@ import { clamp, keepInside, tumble, type Body, type BowlSize } from './pile.ts'
 import { foldsOf, unfolder, type Folds } from './unfold.ts'
 
 const GRAB_REACH = 1.1
-const OUT_ABOVE_RIM = 0.2
+const OUT_ABOVE_RIM = 1
 const LIFT_ABOVE_RIM = 1.1
 const FRAME_MS = 1000 / 60
 const SHORTEST_FRAME_MS = 1
@@ -198,7 +198,7 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
       place(ball.sprite, ball)
     }
     if (!painter) return
-    painter.canvas.classList.toggle('out', out)
+    painter.canvas.classList.toggle('out', out && mode !== 'return')
     painter.canvas.classList.toggle('opening', open > OPEN_WITHOUT_NOTE)
     if (!active) {
       painter.clear()
