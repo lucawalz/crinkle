@@ -1,5 +1,4 @@
-import { crinkle } from './crinkle.ts'
-import { BALL_RADIUS, clamp, createPainter, ease, FOLDS, mix, openFor, PAPER, shapeOf, type Painter, type Shape } from './paper.ts'
+import { BALL_RADIUS, clamp, createPainter, ease, mix, openFor, PAPER, shapeOf, type Painter, type Shape } from './paper.ts'
 import { BALLS, BOWL_VIEW, type Spot } from './pile.ts'
 
 const BOWL = { middle: 135, neck: 71, radius: 118, centerY: 140, floor: 239, glass: 2 }
@@ -79,8 +78,6 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
   let from = { x: 0, y: 0, turn: 0 }
   let frame = 0
   let last = 0
-  let lastSpot: { x: number; y: number; open: number } | null = null
-  let lastCrease = 0
   let place = { left: 0, top: 0, scale: 1, width: innerWidth, height: innerHeight }
 
   const toBowl = (x: number, y: number) => ({ x: (x - place.left) / place.scale + BOWL_VIEW.x, y: (y - place.top) / place.scale + BOWL_VIEW.y })
@@ -165,7 +162,6 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     out = false
     printed = false
     open = 0
-    crinkle.crease()
   }
 
   function dropBack() {
@@ -209,7 +205,6 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     auto = false
     fingers.clear()
     mode = 'open'
-    crinkle.crease()
     onOpened()
   }
 
@@ -286,17 +281,6 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     painter.paint({ shape: active.shape, ...spot, turn: active.turn, open, scale: mix(place.scale, sheetScale(), open) })
   }
 
-  function listen(seconds: number) {
-    const spot = active && { x: active.x, y: active.y, open }
-    if (spot && lastSpot) {
-      crinkle.move(Math.hypot(spot.x - lastSpot.x, spot.y - lastSpot.y) * 0.5 + Math.abs(spot.open - lastSpot.open) * 420, seconds)
-    } else crinkle.quiet()
-    lastSpot = spot
-    const crease = Math.floor(open * FOLDS)
-    if (crease !== lastCrease && active) crinkle.crease()
-    lastCrease = crease
-  }
-
   function tick(now: number) {
     frame = 0
     const seconds = clamp(last ? now - last : FRAME_MS, SHORTEST_FRAME_MS, LONGEST_FRAME_MS) / 1000
@@ -305,20 +289,16 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     const moving = step(seconds)
     if (stopped) return
     show()
-    listen(seconds)
     if (moving) frame = requestAnimationFrame(tick)
-    else crinkle.quiet()
   }
 
   function wake() {
     if (frame || stopped) return
     last = 0
-    lastSpot = null
     frame = requestAnimationFrame(tick)
   }
 
   function press(event: PointerEvent) {
-    crinkle.unlock()
     if (!painter || auto) return
     const finger = { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: 0, offsetY: 0 }
     if (mode === 'jar' && !fingers.size) {
@@ -365,9 +345,6 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     show()
   }
 
-  const hush = () => {
-    if (document.hidden) crinkle.quiet()
-  }
   const listeners = new AbortController()
   const { signal } = listeners
   for (const surface of painter ? [pile, painter.canvas] : [pile]) {
@@ -376,20 +353,16 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     surface.addEventListener('pointerup', release, { signal })
     surface.addEventListener('pointercancel', release, { signal })
   }
-  for (const tap of ['touchend', 'click']) addEventListener(tap, crinkle.unlock, { signal, capture: true })
   painter?.canvas.addEventListener('webglcontextlost', onPaperLost, { signal })
   addEventListener('resize', arrange, { signal })
-  document.addEventListener('visibilitychange', hush, { signal })
   if (painter) {
     painter.canvas.className = 'paper'
     document.body.append(painter.canvas)
   }
   arrange()
-  crinkle.resume()
 
   return {
     openAny() {
-      crinkle.unlock()
       if (auto || gliding() || mode === 'open' || (mode === 'jar' && out)) return
       if (!painter || calm.matches) {
         auto = true
@@ -413,8 +386,6 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
       cancelAnimationFrame(frame)
       listeners.abort()
       painter?.canvas.remove()
-      crinkle.quiet()
-      crinkle.rest()
     },
   }
 }
