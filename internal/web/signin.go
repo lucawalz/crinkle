@@ -14,7 +14,6 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/oauth2"
 )
 
@@ -152,8 +151,7 @@ func (s *server) admit(ctx context.Context, identity googleIdentity) (int64, err
 		INSERT INTO people (email, google_id, name) VALUES ($1, $2, $3)
 		ON CONFLICT (email) DO UPDATE SET name = excluded.name WHERE people.google_id = excluded.google_id
 		RETURNING id`, identity.Email, identity.GoogleID, identity.Name).Scan(&id)
-	var conflict *pgconn.PgError
-	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &conflict) && conflict.Code == uniqueViolation {
+	if errors.Is(err, pgx.ErrNoRows) || isUniqueViolation(err) {
 		return 0, errOtherAccount
 	}
 	return id, err

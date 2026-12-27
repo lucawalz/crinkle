@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -72,8 +71,7 @@ func (s *server) openNote(ctx context.Context, jar string) (note, error) {
 			picked = eligible[s.config.Random(len(eligible))]
 			_, err = s.pool.Exec(ctx, `UPDATE notes SET state = $2 WHERE id = $1 AND state = $3`, picked.ID, stateOpen, stateInJar)
 		}
-		var conflict *pgconn.PgError
-		if errors.As(err, &conflict) && conflict.Code == uniqueViolation {
+		if isUniqueViolation(err) {
 			continue
 		}
 		if err != nil {
@@ -100,16 +98,15 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid state"})
 		return
 	}
-	if err := s.emptyBin(r.Context()); err != nil {
-		failRequest(w, r, "empty the bin", err)
+	if err := s.deleteExpired(r.Context()); err != nil {
+		failRequest(w, r, "delete expired notes", err)
 		return
 	}
 	_, settleErr := s.pool.Exec(r.Context(), `
 		UPDATE notes SET state = $2, settled_at = CASE WHEN $2 = $5 THEN NULL ELSE $6::timestamptz END
 		WHERE id = $1 AND state = $3 AND state = ANY ($4)`,
 		id, wanted.State, wanted.From, allowedBefore[wanted.State], stateInJar, s.config.Now())
-	var conflict *pgconn.PgError
-	duplicate := errors.As(settleErr, &conflict) && conflict.Code == uniqueViolation
+	duplicate := isUniqueViolation(settleErr)
 	if settleErr != nil && !duplicate {
 		failRequest(w, r, "settle a note", settleErr)
 		return

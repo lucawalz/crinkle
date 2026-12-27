@@ -93,13 +93,18 @@ func (c noteChange) validate() error {
 	return nil
 }
 
+func isUniqueViolation(err error) bool {
+	var conflict *pgconn.PgError
+	return errors.As(err, &conflict) && conflict.Code == uniqueViolation
+}
+
 func wording(title string) string {
 	return strings.ToLower(strings.TrimSpace(title))
 }
 
 func (s *server) listNotes(w http.ResponseWriter, r *http.Request) {
-	if err := s.emptyBin(r.Context()); err != nil {
-		failRequest(w, r, "empty the bin", err)
+	if err := s.deleteExpired(r.Context()); err != nil {
+		failRequest(w, r, "delete expired notes", err)
 		return
 	}
 	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`)
@@ -175,8 +180,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
 			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment)
 		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment)
-	var conflict *pgconn.PgError
-	if errors.As(err, &conflict) && conflict.Code == uniqueViolation {
+	if isUniqueViolation(err) {
 		s.refuseDuplicate(w, r, stored.Jar, *change.Title)
 		return
 	}
@@ -191,7 +195,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stored)
 }
 
-func (s *server) emptyBin(ctx context.Context) error {
+func (s *server) deleteExpired(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM notes WHERE state = $1 AND settled_at <= $2`, stateBinned, s.config.Now().Add(-binLimit))
 	return err
 }

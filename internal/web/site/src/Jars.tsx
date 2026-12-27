@@ -5,16 +5,10 @@ import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { settledOn, signature, type Language, type Messages } from './messages.ts'
 
-type List = 'jar' | 'memories' | 'bin'
-
-const LISTED = { jar: 'jar', memories: 'done', bin: 'binned' } as const
-
-const LIST_OF = { jar: 'jar', done: 'memories', binned: 'bin' } as const
-
 type Page =
   | { at: 'shelf' }
   | { at: 'account' }
-  | { at: List; jar: Jar }
+  | { at: Outcome; jar: Jar }
   | { at: 'add'; jar: Jar; choose: boolean }
   | { at: 'note'; jar: Jar; id: string }
   | { at: 'edit' | 'comment'; jar: Jar; id: string }
@@ -38,12 +32,11 @@ type Props = {
 export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
-  const listed = (jar: Jar, list: List) =>
+  const notesIn = (jar: Jar, state: Outcome) =>
     notes
-      .filter((note) => note.jar === jar.id && note.state === LISTED[list])
+      .filter((note) => note.jar === jar.id && note.state === state)
       .sort((a, b) => Date.parse(b.settledAt ?? b.createdAt) - Date.parse(a.settledAt ?? a.createdAt))
-  const inJar = (jar: Jar) => listed(jar, 'jar')
-  const listName = (list: List, jar: Jar) => (list === 'jar' ? text.jars[jar.id] : text[list])
+  const inJar = (jar: Jar) => notesIn(jar, 'jar')
   const openIn = (jar: Jar) => notes.find((note) => note.jar === jar.id && note.state === 'open')
 
   useEffect(() => {
@@ -56,7 +49,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
     setPage(next)
   }
 
-  function browse(at: List, jar: Jar) {
+  function browse(at: Outcome, jar: Jar) {
     setQuery('')
     go({ at, jar })
   }
@@ -156,9 +149,8 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
   }
 
   if (note) {
-    const list = note.state === 'open' ? undefined : LIST_OF[note.state]
-    const origin: Page = list ? { at: list, jar } : { at: 'shelf' }
-    const back = list ? listName(list, jar) : text.toShelf
+    const origin: Page = note.state === 'open' ? { at: 'shelf' } : { at: note.state, jar }
+    const back = { open: text.toShelf, jar: text.jars[jar.id], ...text.lists }[note.state]
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={back} onBack={() => go(origin)}>
         <NoteDetail
@@ -180,12 +172,12 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
     )
   }
 
-  if (page.at === 'memories' || page.at === 'bin') {
-    const shown = listed(jar, page.at)
+  if (page.at === 'done' || page.at === 'binned') {
+    const shown = notesIn(jar, page.at)
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={text.jars[jar.id]} onBack={() => browse('jar', jar)}>
-        <h1>{text[page.at]}</h1>
-        <small>{page.at === 'bin' ? text.binLimit : text.count(shown.length)}</small>
+        <h1>{text.lists[page.at]}</h1>
+        <small>{page.at === 'binned' ? text.binLimit : text.count(shown.length)}</small>
         <Wall
           text={text}
           language={language}
@@ -193,7 +185,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           query={query}
           onQuery={setQuery}
           onOpen={(id) => go({ at: 'note', jar, id })}
-          empty={<p>{page.at === 'bin' ? text.binEmpty : text.noMemories}</p>}
+          empty={<p>{text.nothingSettled[page.at]}</p>}
         />
       </Screen>
     )
@@ -209,11 +201,11 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
         <AddButton label={text.newIdea} onClick={() => go({ at: 'add', jar, choose: false })} />
       </header>
       <nav>
-        <button type="button" className="quiet" onClick={() => browse('memories', jar)}>
-          {text.memories}
+        <button type="button" className="quiet" onClick={() => browse('done', jar)}>
+          {text.lists.done}
         </button>
-        <button type="button" className="quiet" onClick={() => browse('bin', jar)}>
-          {text.bin}
+        <button type="button" className="quiet" onClick={() => browse('binned', jar)}>
+          {text.lists.binned}
         </button>
       </nav>
       <Wall
