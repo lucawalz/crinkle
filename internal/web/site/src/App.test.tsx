@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, RETRY_AFTER_MS } from './App.tsx'
 import { TYPING_PAUSES_MS } from './jars.ts'
@@ -20,6 +20,7 @@ const lighthouse = {
   createdAt: '2026-10-05T18:30:00Z',
   settledAt: null,
   match: null,
+  place: null,
   folded: false,
   resting: false,
 }
@@ -32,6 +33,9 @@ const recipe = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0003', jar:
 const drawMovies = 'POST /api/jars/movies/draw'
 const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
 
+const map = vi.hoisted(() => ({ showMap: vi.fn(), pin: vi.fn(), remove: vi.fn() }))
+vi.mock('./map.ts', () => ({ showMap: map.showMap }))
+
 let answers: Record<string, Answer | 'offline'>
 let held: Record<string, Promise<void>>
 let sent: { request: string; content: Record<string, unknown> }[]
@@ -41,6 +45,8 @@ function speak(...languages: string[]) {
 }
 
 beforeEach(() => {
+  for (const mock of Object.values(map)) mock.mockReset()
+  map.showMap.mockReturnValue({ pin: map.pin, remove: map.remove })
   localStorage.clear()
   sent = []
   held = {}
@@ -997,6 +1003,8 @@ test('the about page credits TMDB and Open Library', async () => {
   expect(screen.getByRole('img', { name: 'TMDB' })).toBeTruthy()
   expect(screen.getByText(/uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('https://openlibrary.org')
+  expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'OpenFreeMap' })).toBeTruthy()
 })
 
 test('a wrong match can be replaced', async () => {
@@ -1374,4 +1382,101 @@ test('from the movies form the way back leads to the jars with the typed idea', 
   expect(screen.getByRole('button', { name: /Travel/ }).textContent).toContain('With at least one night away')
   await press(/Cancel/)
   expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
+})
+
+const lakePlace = { name: 'Pragser Wildsee', latitude: 46.6947, longitude: 12.0858 }
+const trip = { ...recipe, jar: 'travel', title: 'Dolomiten', place: lakePlace }
+const placeSearch = (query: string) => `GET /api/places?${new URLSearchParams({ query, language: 'en' })}`
+
+test('a note with a place shows it on a map with buttons for both map apps', async () => {
+  holds(trip)
+  render(<App />)
+  await openJar('Travel')
+  expect(map.showMap).not.toHaveBeenCalled()
+  await press(/Dolomiten/)
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenCalledOnce())
+  expect(map.showMap.mock.calls[0][1]).toMatchObject({ language: 'en', place: lakePlace, onPin: undefined })
+  expect(screen.getByText('Pragser Wildsee')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Apple Maps' }).getAttribute('href')).toBe('https://maps.apple.com/place?coordinate=46.6947%2C12.0858&name=Pragser+Wildsee')
+  expect(screen.getByRole('link', { name: 'Google Maps' }).getAttribute('href')).toBe('https://www.google.com/maps/search/?api=1&query=46.6947%2C12.0858')
+  await press(/Travel/)
+  expect(map.remove).toHaveBeenCalledOnce()
+})
+
+test('the map buttons stay when the map does not load', async () => {
+  map.showMap.mockImplementation(() => {
+    throw new Error('no WebGL')
+  })
+  holds(trip)
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  expect(await screen.findByText('The map cannot be shown right now.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Apple Maps' })).toBeTruthy()
+})
+
+test('a note without a place shows no map, and only some jars offer one', async () => {
+  holds({ ...trip, place: null }, recipe)
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  expect(screen.getByRole('button', { name: 'Add a place' })).toBeTruthy()
+  cleanup()
+  render(<App />)
+  await openJar('Cooking')
+  await press(/Omas Pfannkuchen/)
+  expect(screen.queryByRole('button', { name: 'Add a place' })).toBeNull()
+  expect(map.showMap).not.toHaveBeenCalled()
+})
+
+test('a place is found by name, moved by hand and saved', async () => {
+  const request = `PATCH /api/notes/${trip.id}`
+  holds({ ...trip, place: null })
+  answers[placeSearch('Dolomiten')] = { status: 200, body: [] }
+  answers[placeSearch('Lago')] = { status: 200, body: [{ ...lakePlace, town: 'Prags', country: 'Italien' }] }
+  answers[request] = { status: 200, body: trip }
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  await press('Add a place')
+  expect(await screen.findByText('No place found.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  await write('Search for a place', 'Lago')
+  const found = await screen.findByRole('button', { name: /Pragser Wildsee/ })
+  expect(found.textContent).toBe('Pragser WildseePrags, Italien')
+  fireEvent.click(found)
+  expect(map.pin).toHaveBeenLastCalledWith(lakePlace)
+  act(() => map.showMap.mock.calls[0][1].onPin(46.7, 12.1))
+  await press('Save')
+  expect(await screen.findByRole('button', { name: 'Change the place' })).toBeTruthy()
+  expect(sent).toEqual([{ request, content: { place: { name: 'Pragser Wildsee', latitude: 46.7, longitude: 12.1 } } }])
+})
+
+test('without the search the pin is set by hand and keeps what was typed', async () => {
+  const request = `PATCH /api/notes/${trip.id}`
+  holds({ ...trip, place: null })
+  answers[request] = { status: 200, body: trip }
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  await press('Add a place')
+  expect(await screen.findByText(/place search is not available/)).toBeTruthy()
+  await write('Search for a place', ' Unsere Bucht ')
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenCalled())
+  act(() => map.showMap.mock.calls.at(-1)![1].onPin(1, 2))
+  await press('Save')
+  await vi.waitFor(() => expect(sent).toEqual([{ request, content: { place: { name: 'Unsere Bucht', latitude: 1, longitude: 2 } } }]))
+})
+
+test('a place can be removed again', async () => {
+  const request = `PATCH /api/notes/${trip.id}`
+  holds(trip)
+  answers[request] = { status: 200, body: { ...trip, place: null } }
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  await press('Change the place')
+  await press('Remove the place')
+  expect(await screen.findByRole('button', { name: 'Add a place' })).toBeTruthy()
+  expect(sent).toEqual([{ request, content: { noPlace: true } }])
 })

@@ -8,6 +8,8 @@ const POSTERS = 'https://image.tmdb.org/t/p/w185'
 const COVERS = 'https://covers.openlibrary.org/b/id/'
 const COVER_SIZE = '-M.jpg'
 const OPEN_LIBRARY_SITE = 'https://openlibrary.org'
+const OPEN_STREET_MAP_SITE = 'https://www.openstreetmap.org/copyright'
+const OPEN_FREE_MAP_SITE = 'https://openfreemap.org'
 const TRAILERS = 'https://www.youtube.com/watch?v='
 const JUSTWATCH_SITE = 'https://www.justwatch.com'
 const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
@@ -143,6 +145,16 @@ export function Credits({ text }: { text: Messages }) {
         {text.booksFrom}:{' '}
         <a href={OPEN_LIBRARY_SITE} target="_blank" rel="noreferrer">
           Open Library
+        </a>
+      </p>
+      <p>
+        {text.mapsFrom}: ©{' '}
+        <a href={OPEN_STREET_MAP_SITE} target="_blank" rel="noreferrer">
+          OpenStreetMap
+        </a>
+        ,{' '}
+        <a href={OPEN_FREE_MAP_SITE} target="_blank" rel="noreferrer">
+          OpenFreeMap
         </a>
       </p>
     </div>

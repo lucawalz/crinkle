@@ -54,6 +54,10 @@ type TitleTexts = { overview: string; genres: string[]; trailer: string }
 
 export type Streaming = { services: string[] | null; others: string[] | null }
 
+export type Place = { name: string; latitude: number; longitude: number }
+
+export type FoundPlace = Place & { town: string; country: string }
+
 export type FoundTitle = TitleRef & TitleSummary
 
 export type TitleAbout = TitleSummary & { runtime: number; rating: number; de: TitleTexts; en: TitleTexts; streaming: Streaming }
@@ -70,6 +74,7 @@ export type Note = {
   createdAt: string
   settledAt: string | null
   match: (TitleRef & { about: TitleAbout | null; checkedAt: string }) | null
+  place: Place | null
   folded: boolean
   resting: boolean
   waiting?: { refused?: Refusal }
@@ -77,9 +82,9 @@ export type Note = {
 
 export type Refusal = { duplicateOf: string } | 'too long'
 
-export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef; createdAt?: string }
+export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef; place?: Place; createdAt?: string }
 
-export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef }
+export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef; place?: Place; noPlace?: true }
 
 export function titleOf(note: Note): string {
   const { title, originalTitle = '' } = note.match?.about ?? {}
@@ -92,7 +97,7 @@ export function refOf({ match }: Note): TitleRef | undefined {
 
 export function mentions(note: Note, wanted: string): boolean {
   const { title = '', originalTitle = '', people = [] } = note.match?.about ?? {}
-  return [note.title, note.text, note.comment, note.author, title, originalTitle, ...people].some((part) => part.toLowerCase().includes(wanted))
+  return [note.title, note.text, note.comment, note.author, note.place?.name ?? '', title, originalTitle, ...people].some((part) => part.toLowerCase().includes(wanted))
 }
 
 export async function me(): Promise<Person> {
@@ -113,6 +118,10 @@ export async function listNotes(): Promise<Note[]> {
 
 export async function findTitles(source: MatchSource, query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
   return (await request('GET', `/api/${source}?query=${encodeURIComponent(query)}`, undefined, cancel)).json()
+}
+
+export async function findPlaces(query: string, language: string, cancel: AbortSignal): Promise<FoundPlace[]> {
+  return (await request('GET', `/api/places?${new URLSearchParams({ query, language })}`, undefined, cancel)).json()
 }
 
 export async function addNote(note: NewNote): Promise<Note> {

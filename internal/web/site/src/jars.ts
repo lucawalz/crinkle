@@ -7,14 +7,15 @@ export type Jar = {
   color: string
   matchSource?: MatchSource
   recipe?: true
+  places?: true
 }
 
 export const JARS: Jar[] = [
   { id: 'movies', color: '#d98457', matchSource: 'titles' },
   { id: 'books', color: '#8daab8', matchSource: 'books' },
-  { id: 'activities', color: '#e0b04a' },
+  { id: 'activities', color: '#e0b04a', places: true },
   { id: 'cooking', color: '#c96f62', recipe: true },
-  { id: 'food', color: '#a06a92' },
-  { id: 'tours', color: '#93aa76' },
-  { id: 'travel', color: '#70a59c' },
+  { id: 'food', color: '#a06a92', places: true },
+  { id: 'tours', color: '#93aa76', places: true },
+  { id: 'travel', color: '#70a59c', places: true },
 ]

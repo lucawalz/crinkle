@@ -4,6 +4,7 @@ import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
+import { EditPlace, PlaceOfNote } from './places.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { draft, forgetDraft, keepDraft, type Draft } from './waiting.ts'
 
@@ -14,7 +15,7 @@ type Page =
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar?: Jar; origin: Page }
   | { at: 'note'; jar: Jar; id: string }
-  | { at: 'edit' | 'comment' | 'match'; jar: Jar; id: string }
+  | { at: 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string }
 
 type Props = {
   text: Messages
@@ -213,12 +214,12 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
     )
   }
 
-  if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match')) {
+  if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match' || page.at === 'place')) {
     const detail: Page = { at: 'note', jar, id: note.id }
-    const Form = { edit: EditNote, comment: EditComment, match: MatchNote }[page.at]
+    const Form = { edit: EditNote, comment: EditComment, match: MatchNote, place: EditPlace }[page.at]
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(detail)}>
-        <Form key={note.id} text={text} jar={jar} note={note} onEdit={(change) => onEdit(note.id, change, () => setPage(detail))} />
+        <Form key={note.id} text={text} language={language} jar={jar} note={note} onEdit={(change) => onEdit(note.id, change, () => setPage(detail))} />
       </Screen>
     )
   }
@@ -237,6 +238,7 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
           choosable={!openIn(jar)}
           onEdit={() => go({ at: 'edit', jar, id: note.id })}
           onMatch={() => go({ at: 'match', jar, id: note.id })}
+          onPlace={() => go({ at: 'place', jar, id: note.id })}
           onComment={() => go({ at: 'comment', jar, id: note.id })}
           onAgain={(copy) => onAdd(copy, () => setPage(origin))}
           onSettle={(next) =>
@@ -402,7 +404,7 @@ const NEXT_STATES: Record<State, State[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onComment, onAgain, onSettle }: {
+function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onPlace, onComment, onAgain, onSettle }: {
   text: Messages
   language: Language
   jar: Jar
@@ -410,6 +412,7 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
   choosable: boolean
   onEdit: () => void
   onMatch: () => void
+  onPlace: () => void
   onComment: () => void
   onAgain: (copy: NewNote) => void
   onSettle: (next: State) => void
@@ -420,6 +423,7 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
       <NoteSheet text={text} language={language} note={note} />
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
+      {note.place && <PlaceOfNote text={text} language={language} title={note.title} place={note.place} />}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
           <button type="button" className="round" key={next} onClick={() => onSettle(next)}>
@@ -428,7 +432,7 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
           </button>
         ))}
         {note.state === 'done' && (
-          <button type="button" className="round" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link, match: refOf(note) })}>
+          <button type="button" className="round" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link, match: refOf(note), place: note.place ?? undefined })}>
             <i aria-hidden="true">↻</i>
             {text.again}
           </button>
@@ -444,6 +448,11 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
           {jar.matchSource && (
             <button type="button" className="quiet" onClick={onMatch}>
               {note.match ? text.otherMatch : text.whichOne[jar.matchSource]}
+            </button>
+          )}
+          {jar.places && (
+            <button type="button" className="quiet" onClick={onPlace}>
+              {note.place ? text.changePlace : text.addPlace}
             </button>
           )}
           <button type="button" className="quiet" onClick={onEdit}>

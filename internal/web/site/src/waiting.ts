@@ -85,6 +85,7 @@ export function asNote({ person, createdAt, note, refused }: WaitingNote): Note 
     createdAt,
     settledAt: null,
     match: note.match ? { ...note.match, about: null, checkedAt: createdAt } : null,
+    place: note.place ?? null,
     folded: false,
     resting: false,
     waiting: { refused },
