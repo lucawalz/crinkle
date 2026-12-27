@@ -7,6 +7,7 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
+export class ChangedError extends Error {}
 
 export class DuplicateError extends Error {
   readonly author: string
@@ -21,16 +22,22 @@ async function request(method: string, path: string, content?: unknown): Promise
   const response = await fetch(path, { method, body: JSON.stringify(content), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   if (response.status === UNAUTHORIZED) throw new SignedOutError()
   if (response.status === TOO_LONG) throw new TooLongError()
-  if (response.status === CONFLICT) throw new DuplicateError((await response.json()).author)
+  if (response.status === CONFLICT) {
+    const refusal: { error: string; author: string } = await response.json()
+    throw refusal.error === 'duplicate' ? new DuplicateError(refusal.author) : new ChangedError()
+  }
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`)
   return response
 }
 
 export type Person = { name: string }
 
+export type Outcome = 'done' | 'jar' | 'binned'
+
 export type Note = {
   id: string
   jar: Jar['id']
+  state: Outcome | 'open'
   title: string
   text: string
   link: string
@@ -64,4 +71,12 @@ export async function addNote(note: NewNote): Promise<Note> {
 
 export async function editNote(id: string, change: NoteChange): Promise<Note> {
   return (await request('PATCH', `/api/notes/${id}`, change)).json()
+}
+
+export async function drawNote(jar: Jar['id']): Promise<Note> {
+  return (await request('POST', `/api/jars/${jar}/draw`)).json()
+}
+
+export async function settleNote(id: string, state: Outcome): Promise<Note> {
+  return (await request('PUT', `/api/notes/${id}/state`, { state })).json()
 }

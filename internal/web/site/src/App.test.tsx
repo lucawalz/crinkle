@@ -10,6 +10,7 @@ const signedOut: Answer = { status: 401, body: { error: 'signed out' } }
 const lighthouse = {
   id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0001',
   jar: 'movies',
+  state: 'jar',
   title: 'Der Leuchtturm',
   text: 'Mit Untertiteln\nund Popcorn',
   link: 'https://example.com/leuchtturm',
@@ -17,6 +18,8 @@ const lighthouse = {
   createdAt: '2026-10-05T18:30:00Z',
 }
 const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title: 'Papiermond', text: '', link: '', author: 'Robin' }
+const openMoon = { ...moon, state: 'open' }
+const drawMovies = 'POST /api/jars/movies/draw'
 const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
 
 let answers: Record<string, Answer | 'offline'>
@@ -33,6 +36,8 @@ beforeEach(() => {
   answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
   speak('en-GB')
   history.replaceState(null, '', '/')
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('scrollTo', () => Promise.resolve())
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const request = `${init?.method ?? 'GET'} ${path}`
@@ -131,7 +136,7 @@ test.each<Answer | 'offline'>(['offline', { status: 500 }])('an unreachable serv
   answers['GET /api/me'] = signedIn
   fireEvent.click(retry)
   expect(await screen.findByRole('heading', { name: 'Crinkle' })).toBeTruthy()
-  expect(await screen.findByRole('button', { name: /Movies & series/ })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Movies & series' })).toBeTruthy()
 })
 
 test.each([
@@ -149,7 +154,8 @@ test.each([
 
 test('the app opens on the shelf with only the jars that are built', async () => {
   render(<App />)
-  expect(await screen.findByRole('button', { name: /Movies & series.*2 notes/ })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Movies & series' })).toBeTruthy()
+  expect(screen.getByText('2 notes')).toBeTruthy()
   expect(screen.queryByText(/Books/)).toBeNull()
 })
 
@@ -158,7 +164,8 @@ test('a jar looks fuller the more notes it holds', async () => {
   for (const count of [0, 1, 5, 12]) {
     holds(...Array.from({ length: count }, (_, i) => ({ ...moon, id: String(i) })))
     render(<App />)
-    balls.push((await screen.findByRole('button', { name: /Movies & series/ })).querySelectorAll('image').length)
+    await screen.findByRole('heading', { name: 'Movies & series' })
+    balls.push(screen.getByRole('main').querySelectorAll('img, image').length)
     cleanup()
   }
   expect(balls).toEqual([0, 1, 5, 12])
@@ -171,7 +178,7 @@ test('an idea is saved with plus, typing and a tap on a jar', async () => {
   await write('Idea', ' Nachtzug ')
   await press('Movies & series')
   expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Movies & series”.')
-  expect(screen.getByRole('button', { name: /Movies & series.*3 notes/ })).toBeTruthy()
+  expect(screen.getByText('3 notes')).toBeTruthy()
   expect(sent).toEqual([{ request: 'POST /api/notes', content: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: ' Nachtzug ' } }])
 })
 
@@ -291,7 +298,8 @@ test('editing into another note keeps the form and names who added it', async ()
 test('an empty jar invites adding the first note', async () => {
   holds()
   render(<App />)
-  await press(/Movies & series/)
+  await press('Write the first note')
+  await press(/Cancel/)
   expect(screen.getByText('Nothing in here yet.')).toBeTruthy()
   await press('Write the first note')
   expect(await screen.findByLabelText('Idea')).toBeTruthy()
@@ -300,10 +308,10 @@ test('an empty jar invites adding the first note', async () => {
 test('returning to the app shows what the other person added', async () => {
   holds(lighthouse)
   render(<App />)
-  await screen.findByRole('button', { name: /1 note$/ })
+  await screen.findByText('1 note')
   holds(lighthouse, moon)
   document.dispatchEvent(new Event('visibilitychange'))
-  expect(await screen.findByRole('button', { name: /2 notes$/ })).toBeTruthy()
+  expect(await screen.findByText('2 notes')).toBeTruthy()
 })
 
 test('returning without a connection keeps what is being written', async () => {
@@ -319,7 +327,7 @@ test('returning without a connection keeps what is being written', async () => {
 test('the shelf and the jar speak German', async () => {
   speak('de-DE')
   render(<App />)
-  expect(await screen.findByRole('button', { name: /Filme & Serien.*2 Zettel/ })).toBeTruthy()
+  expect(await screen.findByText('2 Zettel')).toBeTruthy()
   await press('Alle Zettel ansehen')
   expect(screen.getByLabelText('Suchen')).toBeTruthy()
   expect(screen.getByRole('button', { name: /Der Leuchtturm.*Oktober 2026/ })).toBeTruthy()
@@ -348,11 +356,11 @@ test('a list requested before saving does not hide the saved note', async () => 
   const release = hold('GET /api/notes')
   document.dispatchEvent(new Event('visibilitychange'))
   await press('Movies & series')
-  await screen.findByRole('button', { name: /3 notes$/ })
+  await screen.findByText('3 notes')
   holds(saved, lighthouse, moon)
   release()
   await new Promise((resolve) => setTimeout(resolve))
-  expect(screen.getByRole('button', { name: /3 notes$/ })).toBeTruthy()
+  expect(screen.getByText('3 notes')).toBeTruthy()
 })
 
 test('a link without https can be opened too', async () => {
@@ -373,4 +381,67 @@ test('a new note is visible even after a search', async () => {
   await write('Idea', 'Nachtzug')
   await press('Put it in the jar')
   expect(await screen.findByRole('button', { name: /Nachtzug/ })).toBeTruthy()
+})
+
+test('the button opens a random note and shows who wrote it and when', async () => {
+  answers[drawMovies] = { status: 200, body: openMoon }
+  render(<App />)
+  await press('Open any note')
+  expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  expect(screen.getByText(/Robin, October 5, 2026/)).toBeTruthy()
+  await press(/Shelf/)
+  expect(screen.getByText('1 note')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
+})
+
+test('an open note is there for both people and blocks another draw', async () => {
+  holds(lighthouse, openMoon)
+  render(<App />)
+  await press('To the open note')
+  expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+})
+
+test.each([
+  ['Done', 'done', 'Done!', '1 note'],
+  ['Throw away', 'binned', 'Thrown away.', '1 note'],
+  ['Back in the jar', 'jar', 'It is back in the jar.', '2 notes'],
+])('an open note can be settled with %s', async (label, state, message, left) => {
+  const request = `PUT /api/notes/${moon.id}/state`
+  holds(lighthouse, openMoon)
+  answers[request] = { status: 200, body: { ...moon, state } }
+  render(<App />)
+  await press('To the open note')
+  await press(label)
+  expect((await screen.findByRole('status')).textContent).toBe(message)
+  expect(sent).toEqual([{ request, content: { state } }])
+  expect(screen.getByText(left)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Open any note' })).toBeTruthy()
+})
+
+test('a note the other person settled first is explained and disappears', async () => {
+  holds(lighthouse, openMoon)
+  answers[`PUT /api/notes/${moon.id}/state`] = { status: 409, body: { error: 'not open' } }
+  render(<App />)
+  await press('To the open note')
+  holds(lighthouse)
+  await press('Done')
+  expect((await screen.findByRole('alert')).textContent).toBe('This has changed in the meantime.')
+  await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'Papiermond' })).toBeNull())
+})
+
+test('drawing without a connection explains that it needs one', async () => {
+  answers[drawMovies] = 'offline'
+  render(<App />)
+  await press('Open any note')
+  expect((await screen.findByRole('alert')).textContent).toBe('Drawing needs a connection. Please try again.')
+  answers[drawMovies] = { status: 200, body: openMoon }
+  await press('Open any note')
+  expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+})
+
+test('drawing from an empty jar is not offered', async () => {
+  holds()
+  render(<App />)
+  await screen.findByRole('button', { name: 'Write the first note' })
+  expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
 })

@@ -1,3 +1,5 @@
+import type { Note } from './api.ts'
+
 export const messages = {
   en: {
     tagline: 'Ideas for two, crumpled up in jars.',
@@ -13,6 +15,14 @@ export const messages = {
     jars: { movies: 'Movies & series' },
     count: (notes: number) => (notes === 1 ? '1 note' : `${notes} notes`),
     account: 'Account',
+    drawAny: 'Open any note',
+    unfold: 'Unfold it',
+    pullApart: 'Pull the paper apart',
+    drawOffline: 'Drawing needs a connection. Please try again.',
+    openNote: 'To the open note',
+    outcomes: { done: 'Done', jar: 'Back in the jar', binned: 'Throw away' },
+    settled: { done: 'Done!', jar: 'It is back in the jar.', binned: 'Thrown away.' },
+    changed: 'This has changed in the meantime.',
     toShelf: 'Shelf',
     toJar: 'To the jar',
     cancel: 'Cancel',
@@ -48,6 +58,14 @@ export const messages = {
     jars: { movies: 'Filme & Serien' },
     count: (notes: number) => `${notes} Zettel`,
     account: 'Konto',
+    drawAny: 'Irgendeinen öffnen',
+    unfold: 'Aufklappen',
+    pullApart: 'Zieh das Papier auseinander',
+    drawOffline: 'Zum Ziehen brauchst du eine Verbindung. Bitte noch einmal versuchen.',
+    openNote: 'Zum offenen Zettel',
+    outcomes: { done: 'Gemacht', jar: 'Zurück ins Glas', binned: 'Wegwerfen' },
+    settled: { done: 'Gemacht!', jar: 'Liegt wieder im Glas.', binned: 'Weggeworfen.' },
+    changed: 'Das hat sich inzwischen geändert.',
     toShelf: 'Regal',
     toJar: 'Zum Glas',
     cancel: 'Abbrechen',
@@ -77,4 +95,9 @@ export type Messages = (typeof messages)[Language]
 export function browserLanguage(): Language {
   const codes = navigator.languages.map((tag) => tag.split('-')[0])
   return codes.find((code): code is Language => code in messages) ?? 'en'
+}
+
+export function signature(note: Note, language: Language): string {
+  const time = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' })
+  return `${note.author}, ${time.format(new Date(note.createdAt))}`
 }

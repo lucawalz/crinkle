@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   addNote,
+  ChangedError,
+  drawNote,
   DuplicateError,
   editNote,
   listNotes,
   me,
+  settleNote,
   signOut,
   signOutOthers,
   SignedOutError,
@@ -13,6 +16,7 @@ import {
   type Person,
 } from './api.ts'
 import { Jars } from './Jars.tsx'
+import type { Jar } from './jars.ts'
 import { browserLanguage, messages, type Messages } from './messages.ts'
 
 type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[] }
@@ -25,11 +29,13 @@ function signInNotice(text: Messages): Notice | null {
 }
 
 function keep(notes: Note[], saved: Note): Note[] {
+  if (saved.state === 'done' || saved.state === 'binned') return notes.filter(({ id }) => id !== saved.id)
   return notes.some(({ id }) => id === saved.id) ? notes.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...notes]
 }
 
 function explain(text: Messages, error: unknown): string {
   if (error instanceof DuplicateError) return text.duplicate(error.author)
+  if (error instanceof ChangedError) return text.changed
   return error instanceof TooLongError ? text.tooLong : text.unreachable
 }
 
@@ -80,11 +86,25 @@ export function App() {
     try {
       done(await action())
     } catch (error) {
-      if (error instanceof SignedOutError) setView({ at: 'signed-out' })
-      else setNotice({ role: 'alert', text: explain(text, error) })
+      fail(error, explain(text, error))
     } finally {
       running.current = false
       setBusy(false)
+    }
+  }
+
+  function fail(error: unknown, explanation: string) {
+    if (error instanceof SignedOutError) setView({ at: 'signed-out' })
+    else setNotice({ role: 'alert', text: explanation })
+    if (error instanceof ChangedError) void load()
+  }
+
+  async function draw(jar: Jar): Promise<Note | undefined> {
+    setNotice(null)
+    try {
+      return await drawNote(jar.id)
+    } catch (error) {
+      fail(error, error instanceof ChangedError ? text.changed : text.drawOffline)
     }
   }
 
@@ -108,6 +128,18 @@ export function App() {
         notice={shownNotice}
         busy={busy}
         clearNotice={() => setNotice(null)}
+        onDraw={draw}
+        onOpened={store}
+        onSettle={(id, outcome, done) =>
+          run(
+            () => settleNote(id, outcome),
+            (saved) => {
+              store(saved)
+              setNotice({ role: 'status', text: text.settled[outcome] })
+              done()
+            },
+          )
+        }
         onAdd={(note, done) =>
           run(
             () => addNote(note),

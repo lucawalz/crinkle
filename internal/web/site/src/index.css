@@ -190,16 +190,93 @@ header {
   scroll-snap-align: center;
 }
 
-.large {
-  padding: 6px 12px;
-}
-
-.large b {
-  display: block;
+.swipe h2 {
+  margin: 0;
   font: 700 29px/1.15 var(--slab);
 }
 
-.large .bowl {
+.swipe h2,
+.swipe small {
+  text-align: center;
+}
+
+.swipe > div > .bowl,
+.draw-bowl {
+  width: min(280px, 80%);
+  margin: 14px auto;
+}
+
+.swipe .plain,
+.swipe .primary {
+  align-self: center;
+}
+
+.draw-bowl {
+  position: relative;
+}
+
+.draw-bowl > * {
+  transition: opacity 0.3s;
+}
+
+.draw-bowl .aside {
+  opacity: 0.3;
+}
+
+.pile,
+.glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pile img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 33.6%;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.paper {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.glass {
+  z-index: 2;
+}
+
+.paper.out {
+  z-index: 3;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.draw {
+  position: relative;
+  z-index: 4;
+}
+
+.pull-hint {
+  position: fixed;
+  z-index: 4;
+  top: calc(env(safe-area-inset-top) + 84px);
+  right: 18px;
+  left: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.bowl {
   max-width: 280px;
   margin: 14px auto;
 }
@@ -343,6 +420,24 @@ textarea {
   width: 58px;
   height: 58px;
   margin: 0 auto 6px;
+}
+
+.outcomes {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 22px;
+}
+
+.outcomes .round {
+  align-self: auto;
+  width: 92px;
+}
+
+.outcomes .round:not(:first-child) i {
+  border: 1.5px solid var(--brown);
+  background: var(--light);
+  color: inherit;
 }
 
 .writing {

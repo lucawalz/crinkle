@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { NewNote, Note, NoteChange } from './api.ts'
+import type { NewNote, Note, NoteChange, Outcome } from './api.ts'
 import { Bowl } from './Bowl.tsx'
+import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
-import type { Language, Messages } from './messages.ts'
+import { signature, type Language, type Messages } from './messages.ts'
 
 type Page =
   | { at: 'shelf' }
@@ -20,14 +21,18 @@ type Props = {
   busy: boolean
   account: ReactNode
   clearNotice: () => void
+  onDraw: (jar: Jar) => Promise<Note | undefined>
+  onOpened: (note: Note) => void
+  onSettle: (id: string, outcome: Outcome, done: () => void) => void
   onAdd: (note: NewNote, done: () => void) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
 
-export function Jars({ text, language, notes, notice, busy, account, clearNotice, onAdd, onEdit }: Props) {
+export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onOpened, onSettle, onAdd, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
-  const inJar = (jar: Jar) => notes.filter((note) => note.jar === jar.id)
+  const inJar = (jar: Jar) => notes.filter((note) => note.jar === jar.id && note.state === 'jar')
+  const openIn = (jar: Jar) => notes.find((note) => note.jar === jar.id && note.state === 'open')
 
   useEffect(() => {
     scrollTo(0, 0)
@@ -49,15 +54,41 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
         <div className="swipe">
           {JARS.map((jar) => {
             const count = inJar(jar).length
+            const open = openIn(jar)
             return (
               <div key={jar.id}>
-                <button type="button" className="large" onClick={() => go({ at: 'jar', jar })}>
-                  <b>{text.jars[jar.id]}</b> <small>{text.count(count)}</small>
+                <h2>{text.jars[jar.id]}</h2>
+                <small>{text.count(count)}</small>
+                {count > 0 && !open ? (
+                  <DrawBowl
+                    text={text}
+                    language={language}
+                    color={jar.color}
+                    notes={count}
+                    onDraw={() => onDraw(jar)}
+                    onOpened={(note) => {
+                      onOpened(note)
+                      go({ at: 'note', jar, id: note.id })
+                    }}
+                  />
+                ) : (
                   <Bowl color={jar.color} notes={count} />
-                </button>
-                <button type="button" className="quiet" onClick={() => go(count ? { at: 'jar', jar } : { at: 'add', jar, choose: false })}>
-                  {count ? text.seeAll : text.firstNote}
-                </button>
+                )}
+                {open && (
+                  <button type="button" className="primary" onClick={() => go({ at: 'note', jar, id: open.id })}>
+                    {text.openNote}
+                  </button>
+                )}
+                {count > 0 && (
+                  <button type="button" className="quiet" onClick={() => go({ at: 'jar', jar })}>
+                    {text.seeAll}
+                  </button>
+                )}
+                {!count && !open && (
+                  <button type="button" className="quiet" onClick={() => go({ at: 'add', jar, choose: false })}>
+                    {text.firstNote}
+                  </button>
+                )}
               </div>
             )
           })}
@@ -105,9 +136,16 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
   }
 
   if (note) {
+    const open = note.state === 'open'
     return (
-      <Screen jar={jar} notice={notice} busy={busy} back={text.jars[jar.id]} onBack={() => go(wall)}>
-        <NoteDetail text={text} language={language} note={note} onEdit={() => go({ at: 'edit', jar, id: note.id })} />
+      <Screen jar={jar} notice={notice} busy={busy} back={open ? text.toShelf : text.jars[jar.id]} onBack={() => go(open ? { at: 'shelf' } : wall)}>
+        <NoteDetail
+          text={text}
+          language={language}
+          note={note}
+          onEdit={() => go({ at: 'edit', jar, id: note.id })}
+          onSettle={(outcome) => onSettle(note.id, outcome, () => setPage({ at: 'shelf' }))}
+        />
       </Screen>
     )
   }
@@ -213,23 +251,48 @@ function webAddress(link: string): string | undefined {
   return address && ['http:', 'https:'].includes(address.protocol) ? address.href : undefined
 }
 
-function NoteDetail({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: () => void }) {
+const OUTCOMES: { outcome: Outcome; sign: string }[] = [
+  { outcome: 'done', sign: '✓' },
+  { outcome: 'jar', sign: '↩\uFE0E' },
+  { outcome: 'binned', sign: '×' },
+]
+
+function NoteDetail({ text, language, note, onEdit, onSettle }: {
+  text: Messages
+  language: Language
+  note: Note
+  onEdit: () => void
+  onSettle: (outcome: Outcome) => void
+}) {
   const address = webAddress(note.link)
-  const time = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' })
   return (
     <>
       <article className="sheet detail">
         <h1>{note.title}</h1>
         {note.text && <p className="written">{note.text}</p>}
         {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
-        <small>
-          {note.author}, {time.format(new Date(note.createdAt))}
-        </small>
+        <small>{signature(note, language)}</small>
       </article>
-      <button type="button" className="round" onClick={onEdit}>
-        <i aria-hidden="true">✎</i>
-        {text.edit}
-      </button>
+      {note.state === 'open' ? (
+        <>
+          <div className="outcomes">
+            {OUTCOMES.map(({ outcome, sign }) => (
+              <button type="button" className="round" key={outcome} onClick={() => onSettle(outcome)}>
+                <i aria-hidden="true">{sign}</i>
+                {text.outcomes[outcome]}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="quiet" onClick={onEdit}>
+            {text.edit}
+          </button>
+        </>
+      ) : (
+        <button type="button" className="round" onClick={onEdit}>
+          <i aria-hidden="true">✎</i>
+          {text.edit}
+        </button>
+      )}
     </>
   )
 }
