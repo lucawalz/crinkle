@@ -34,11 +34,21 @@ const (
 )
 
 var (
-	jars = map[string]bool{"movies": true}
+	jars = map[string]jarFeatures{
+		"movies":     {titleMatches: true},
+		"books":      {},
+		"activities": {},
+		"cooking":    {},
+		"food":       {},
+		"tours":      {},
+		"travel":     {},
+	}
 
 	errInvalidNote = errors.New("invalid note")
 	errNoteTooLong = errors.New("note too long")
 )
+
+type jarFeatures struct{ titleMatches bool }
 
 type note struct {
 	ID        pgtype.UUID `json:"id"`
@@ -74,7 +84,8 @@ type noteChange struct {
 }
 
 func (n newNote) validate() error {
-	if !n.ID.Valid || !jars[n.Jar] {
+	features, known := jars[n.Jar]
+	if !n.ID.Valid || !known || n.Match != nil && !features.titleMatches {
 		return errInvalidNote
 	}
 	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link, Match: n.Match}.validate()
@@ -198,6 +209,10 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		failRequest(w, r, "find the note to edit", err)
+		return
+	}
+	if change.Match != nil && !jars[stored.Jar].titleMatches {
+		refuseNote(w, errInvalidNote)
 		return
 	}
 	if change.Comment != nil && stored.State != stateDone {

@@ -51,7 +51,7 @@ type drawable struct {
 
 func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 	jar := r.PathValue("jar")
-	if !jars[jar] {
+	if _, known := jars[jar]; !known {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown jar"})
 		return
 	}

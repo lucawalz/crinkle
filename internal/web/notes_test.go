@@ -205,7 +205,6 @@ func TestInvalidNotesAreRefused(t *testing.T) {
 		"no identifier":         {valid(fields{"id": nil}), http.StatusBadRequest},
 		"broken identifier":     {valid(fields{"id": "one"}), http.StatusBadRequest},
 		"unknown jar":           {valid(fields{"jar": "secrets"}), http.StatusBadRequest},
-		"jar not built yet":     {valid(fields{"jar": "books"}), http.StatusBadRequest},
 		"blank title":           {valid(fields{"title": " \n\t"}), http.StatusBadRequest},
 		"null character":        {valid(fields{"text": "a\x00b"}), http.StatusBadRequest},
 		"title too long":        {valid(fields{"title": strings.Repeat("ä", 201)}), http.StatusRequestEntityTooLarge},
