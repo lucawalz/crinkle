@@ -11,7 +11,7 @@ function serviceWorker(): Plugin {
     apply: 'build',
     enforce: 'post',
     generateBundle(_, bundle) {
-      const files = ['/', '/icon.svg', ...Object.keys(bundle).filter((name) => name.startsWith('assets/') && !name.startsWith(MAP_FILES)).map((name) => `/${name}`)]
+      const files = ['/', '/favicon.ico', '/icon-192.png', ...Object.keys(bundle).filter((name) => name.startsWith('assets/') && !name.startsWith(MAP_FILES)).map((name) => `/${name}`)]
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const FILES = ${JSON.stringify(files)}\n${readFileSync('src/sw.js', 'utf8')}` })
     },
   }

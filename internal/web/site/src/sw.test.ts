@@ -5,7 +5,7 @@ type FetchEvent = { request: { url: string; method: string; mode: string }; resp
 
 const origin = 'https://crinkle.example'
 const SLOW_NETWORK_MS = 3000
-const files = ['/', '/icon.svg', '/assets/app.js']
+const files = ['/', '/icon-192.png', '/assets/app.js']
 
 function worker(network: () => Promise<Response>) {
   const listeners: Record<string, (event: FetchEvent) => void> = {}
