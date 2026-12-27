@@ -93,14 +93,18 @@ func (c Config) validate() error {
 }
 
 func waitForDatabase(ctx context.Context, pool *pgxpool.Pool) error {
+	var reason error
 	for {
 		err := pool.Ping(ctx)
 		if err == nil {
 			return nil
 		}
+		if ctx.Err() == nil || reason == nil {
+			reason = err
+		}
 		select {
 		case <-ctx.Done():
-			return err
+			return reason
 		case <-time.After(databaseRetryInterval):
 		}
 	}

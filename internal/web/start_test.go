@@ -17,7 +17,12 @@ import (
 
 func TestStartWaitsUntilPostgresAcceptsConnections(t *testing.T) {
 	var opened atomic.Bool
-	pool := guardedDatabase(t, &opened)
+	pool := guardedDatabase(t, func(context.Context) error {
+		if opened.Load() {
+			return nil
+		}
+		return syscall.ECONNREFUSED
+	})
 	time.AfterFunc(700*time.Millisecond, func() { opened.Store(true) })
 
 	if err := startWithin(t, pool, 20*time.Second); err != nil {
@@ -26,8 +31,15 @@ func TestStartWaitsUntilPostgresAcceptsConnections(t *testing.T) {
 }
 
 func TestStartReportsWhyPostgresStayedUnreachable(t *testing.T) {
-	var opened atomic.Bool
-	pool := guardedDatabase(t, &opened)
+	const refusing = 300 * time.Millisecond
+	started := time.Now()
+	pool := guardedDatabase(t, func(ctx context.Context) error {
+		if time.Since(started) < refusing {
+			return syscall.ECONNREFUSED
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
 
 	if err := startWithin(t, pool, time.Second); !errors.Is(err, syscall.ECONNREFUSED) {
 		t.Fatalf("start without a database: got %v, want a refused connection", err)
@@ -50,13 +62,13 @@ func startWithin(t *testing.T, pool *pgxpool.Pool, limit time.Duration) error {
 	return err
 }
 
-func guardedDatabase(t *testing.T, opened *atomic.Bool) *pgxpool.Pool {
+func guardedDatabase(t *testing.T, guard func(context.Context) error) *pgxpool.Pool {
 	t.Helper()
 	config := newDatabase(t).Config()
 	dial := config.ConnConfig.DialFunc
 	config.ConnConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if !opened.Load() {
-			return nil, syscall.ECONNREFUSED
+		if err := guard(ctx); err != nil {
+			return nil, err
 		}
 		return dial(ctx, network, address)
 	}
