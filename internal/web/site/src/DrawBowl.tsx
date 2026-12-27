@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { titleOf, type Note } from './api.ts'
 import { BowlBack, BowlFront, VIEW_BOX } from './Bowl.tsx'
 import { signature, type Language, type Messages } from './messages.ts'
@@ -40,7 +40,7 @@ export function DrawBowl({ text, language, color, label, notes, onDraw, onDrawEn
     if (drawn.current) onOpened(drawn.current)
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     pull.current = startPull(pile.current!, PILE.slice(0, balls), {
       draw: () => draw(),
       onOut: setOut,
