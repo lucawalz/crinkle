@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ const (
 	writeTimeout      = 30 * time.Second
 	idleTimeout       = 2 * time.Minute
 	refreshInterval   = time.Hour
+	defaultServices   = "Netflix=8,175,1796;Prime Video=9,2100;Disney+=337;Paramount+=531,582,1853"
 )
 
 func main() {
@@ -75,18 +77,19 @@ func run() error {
 		slog.Warn("TMDB_TOKEN is not set, so titles cannot be matched")
 	}
 	app, err := web.New(startCtx, pool, web.Config{
-		PublicURL:     os.Getenv("PUBLIC_URL"),
-		Issuer:        googleIssuer,
-		ClientID:      os.Getenv("GOOGLE_CLIENT_ID"),
-		ClientSecret:  os.Getenv("GOOGLE_CLIENT_SECRET"),
-		TMDBURL:       tmdbURL,
-		TMDBToken:     tmdbToken,
-		AllowedEmails: strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
-		IdleLimit:     idleLimit,
-		TotalLimit:    totalLimit,
-		Now:           time.Now,
-		Random:        rand.IntN,
-		Site:          files,
+		PublicURL:         os.Getenv("PUBLIC_URL"),
+		Issuer:            googleIssuer,
+		ClientID:          os.Getenv("GOOGLE_CLIENT_ID"),
+		ClientSecret:      os.Getenv("GOOGLE_CLIENT_SECRET"),
+		TMDBURL:           tmdbURL,
+		TMDBToken:         tmdbToken,
+		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
+		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultServices),
+		IdleLimit:         idleLimit,
+		TotalLimit:        totalLimit,
+		Now:               time.Now,
+		Random:            rand.IntN,
+		Site:              files,
 	})
 	if err != nil {
 		return err

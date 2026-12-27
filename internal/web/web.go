@@ -24,18 +24,19 @@ const databaseRetryInterval = 500 * time.Millisecond
 var migrations embed.FS
 
 type Config struct {
-	PublicURL     string
-	Issuer        string
-	ClientID      string
-	ClientSecret  string
-	TMDBURL       string
-	TMDBToken     string
-	AllowedEmails []string
-	IdleLimit     time.Duration
-	TotalLimit    time.Duration
-	Now           func() time.Time
-	Random        func(n int) int
-	Site          fs.FS
+	PublicURL         string
+	Issuer            string
+	ClientID          string
+	ClientSecret      string
+	TMDBURL           string
+	TMDBToken         string
+	AllowedEmails     []string
+	StreamingServices string
+	IdleLimit         time.Duration
+	TotalLimit        time.Duration
+	Now               func() time.Time
+	Random            func(n int) int
+	Site              fs.FS
 }
 
 type server struct {
@@ -55,13 +56,17 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
+	services, err := parseStreamingServices(config.StreamingServices)
+	if err != nil {
+		return nil, err
+	}
 	if err := waitForDatabase(ctx, pool); err != nil {
 		return nil, fmt.Errorf("reach the database: %w", err)
 	}
 	if err := migrate(ctx, pool); err != nil {
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
-	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken}}
+	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}}
 	if err := s.endRemovedSessions(ctx); err != nil {
 		return nil, fmt.Errorf("end the sessions of removed people: %w", err)
 	}

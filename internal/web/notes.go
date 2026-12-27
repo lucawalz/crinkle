@@ -26,7 +26,7 @@ const (
 
 	selectNotes = `
 		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
-			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about) END,
+			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about, 'checkedAt', refreshed_at) END,
 			` + isOpen + ` AND coalesce(NOT $2::bigint = ANY (unfolded_by), false), ` + isResting + `
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id

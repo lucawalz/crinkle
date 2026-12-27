@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -70,7 +71,7 @@ func (m *tmdb) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	answer := object{}
 	for name, value := range title {
-		if (name != "videos" && name != "credits") || strings.Contains(query.Get("append_to_response"), name) {
+		if !slices.Contains([]string{"videos", "credits", "watch/providers"}, name) || strings.Contains(query.Get("append_to_response"), name) {
 			answer[name] = value
 		}
 	}

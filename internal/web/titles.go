@@ -13,13 +13,15 @@ import (
 )
 
 const (
+	refreshHeldAfter   = 24 * time.Hour
 	refreshTitlesAfter = 150 * 24 * time.Hour
 	keepTitlesFor      = 180 * 24 * time.Hour
 )
 
 type match struct {
 	titleRef
-	About *titleDetails `json:"about"`
+	About     *titleDetails `json:"about"`
+	CheckedAt time.Time     `json:"checkedAt"`
 }
 
 func (r titleRef) validate() error {
@@ -66,13 +68,14 @@ func (s *server) knowTitle(ctx context.Context, ref *titleRef) error {
 	if ref == nil {
 		return nil
 	}
-	var known bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM titles WHERE kind = $1 AND id = $2)`, ref.Kind, ref.ID).Scan(&known)
-	if err != nil || known {
+	var fresh bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM titles WHERE kind = $1 AND id = $2 AND refreshed_at > $3)`,
+		ref.Kind, ref.ID, s.config.Now().Add(-refreshHeldAfter)).Scan(&fresh)
+	if err != nil || fresh {
 		return err
 	}
 	if err := s.fetchTitle(ctx, *ref); err != nil {
-		slog.WarnContext(ctx, "storing a title without its data for now", "error", err)
+		slog.WarnContext(ctx, "storing a title without fresh data for now", "error", err)
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO titles (kind, id, refreshed_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, ref.Kind, ref.ID, s.config.Now())
 	return err
@@ -98,7 +101,10 @@ func (s *server) refreshTitles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	rows, _ := s.pool.Query(ctx, `SELECT kind, id FROM titles WHERE refreshed_at <= $1 OR about IS NULL`, due)
+	rows, _ := s.pool.Query(ctx, `
+		SELECT kind, id FROM titles WHERE refreshed_at <= $1 OR about -> 'streaming' IS NULL
+		OR refreshed_at <= $2 AND EXISTS (SELECT FROM notes WHERE title_kind = titles.kind AND title_id = titles.id AND `+heldByJar+`)`,
+		due, s.config.Now().Add(-refreshHeldAfter))
 	refs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[titleRef])
 	if err != nil {
 		return err

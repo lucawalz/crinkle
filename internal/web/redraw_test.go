@@ -32,7 +32,12 @@ func (p *phone) putBackDrawn() note {
 
 func (p *phone) wantNoDraw(reason string) {
 	p.t.Helper()
-	response, body := p.send(http.MethodPost, drawMovies)
+	p.wantRefusal(drawMovies, reason)
+}
+
+func (p *phone) wantRefusal(path, reason string) {
+	p.t.Helper()
+	response, body := p.send(http.MethodPost, path)
 	var refusal struct{ Error string }
 	if err := json.Unmarshal([]byte(body), &refusal); err != nil || response.StatusCode != http.StatusConflict || refusal.Error != reason {
 		p.t.Errorf("got %d %q, want 409 %q", response.StatusCode, body, reason)

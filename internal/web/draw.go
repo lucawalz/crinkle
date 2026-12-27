@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 	_ "time/tzdata"
 
@@ -37,9 +38,15 @@ var (
 
 	berlin = loadZone("Europe/Berlin")
 
-	errEmptyJar = errors.New("empty jar")
-	errNoRedraw = errors.New("no redraw left")
+	errEmptyJar       = errors.New("empty jar")
+	errNoRedraw       = errors.New("no redraw left")
+	errNothingStreams = errors.New("nothing streams")
 )
+
+type drawable struct {
+	ID      pgtype.UUID
+	Streams bool
+}
 
 func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 	jar := r.PathValue("jar")
@@ -48,7 +55,7 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	drawn, err := s.openNote(r, jar)
-	if errors.Is(err, errEmptyJar) || errors.Is(err, errNoRedraw) {
+	if errors.Is(err, errEmptyJar) || errors.Is(err, errNoRedraw) || errors.Is(err, errNothingStreams) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
@@ -101,19 +108,27 @@ func (s *server) drawFrom(r *http.Request, jar string) error {
 		return err
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT id FROM notes WHERE jar = $2 AND `+isInJar+` AND NOT `+isResting+`
-		ORDER BY id`, evening, jar)
-	eligible, err := pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+		SELECT notes.id, coalesce(jsonb_array_length(about -> 'streaming' -> 'services') > 0, false)
+		FROM notes LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
+		WHERE jar = $2 AND `+isInJar+` AND NOT `+isResting+`
+		ORDER BY notes.id`, evening, jar)
+	eligible, err := pgx.CollectRows(rows, pgx.RowToStructByPos[drawable])
 	if err != nil {
 		return err
 	}
 	if len(eligible) == 0 {
 		return errEmptyJar
 	}
+	if r.URL.Query().Get("streaming") == "true" {
+		eligible = slices.DeleteFunc(eligible, func(each drawable) bool { return !each.Streams })
+	}
+	if len(eligible) == 0 {
+		return errNothingStreams
+	}
 	if redraw && spent {
 		return errNoRedraw
 	}
-	picked := eligible[s.config.Random(len(eligible))]
+	picked := eligible[s.config.Random(len(eligible))].ID
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		opened, err := tx.Exec(ctx, `UPDATE notes SET state = $2, unfolded_by = '{}' WHERE id = $1 AND `+isInJar, picked, stateOpen)
 		if err != nil || opened.RowsAffected() == 0 || !redraw {

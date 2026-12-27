@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type texts struct {
@@ -21,12 +22,16 @@ type title struct {
 	Runtime                            int
 	Rating                             float64
 	De, En                             texts
+	Streaming                          *streaming
 }
 
+type streaming struct{ Services, Others []string }
+
 type match struct {
-	Kind  string
-	ID    int
-	About *title
+	Kind      string
+	ID        int
+	About     *title
+	CheckedAt time.Time
 }
 
 type foundTitle struct {
@@ -154,8 +159,9 @@ func TestAMatchedNoteShowsWhatIsNeededToDecide(t *testing.T) {
 	w.tmdb.stock()
 	first.mustAddMatched(firstID, "papierm", moonMatch)
 	note := second.wantOnlyNote("papierm")
-	want := &match{"movie", 11, &title{
-		Title: "Papiermond", OriginalTitle: "Paper Moon", Year: "1973", Poster: "/moon.jpg", People: []string{"Peter Bogdanovich"}, Runtime: 102, Rating: 7.7,
+	want := &match{Kind: "movie", ID: 11, CheckedAt: note.Match.CheckedAt, About: &title{
+		Streaming: &streaming{Services: []string{}, Others: []string{}},
+		Title:     "Papiermond", OriginalTitle: "Paper Moon", Year: "1973", Poster: "/moon.jpg", People: []string{"Peter Bogdanovich"}, Runtime: 102, Rating: 7.7,
 		De: texts{Overview: "Ein Gauner und ein Kind.", Trailer: "deutsch", Genres: []string{"Komödie"}},
 		En: texts{Overview: "A con man and a child.", Trailer: "english", Genres: []string{"Comedy"}},
 	}}

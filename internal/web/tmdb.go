@@ -19,6 +19,8 @@ const (
 	kindMovie = "movie"
 	kindTV    = "tv"
 
+	streamingRegion = "DE"
+
 	german  = "de-DE"
 	english = "en-US"
 
@@ -62,18 +64,25 @@ type titleTexts struct {
 	Trailer  string   `json:"trailer"`
 }
 
+type titleStreaming struct {
+	Services []string `json:"services"`
+	Others   []string `json:"others"`
+}
+
 type titleDetails struct {
 	titleSummary
-	Runtime int        `json:"runtime"`
-	Rating  float64    `json:"rating"`
-	German  titleTexts `json:"de"`
-	English titleTexts `json:"en"`
+	Runtime   int            `json:"runtime"`
+	Rating    float64        `json:"rating"`
+	German    titleTexts     `json:"de"`
+	English   titleTexts     `json:"en"`
+	Streaming titleStreaming `json:"streaming"`
 }
 
 type tmdbClient struct {
-	url   string
-	token string
-	http  http.Client
+	url      string
+	token    string
+	services []streamingService
+	http     http.Client
 }
 
 type tmdbName struct {
@@ -106,6 +115,16 @@ type tmdbTitle struct {
 	Videos struct {
 		Results []tmdbVideo `json:"results"`
 	} `json:"videos"`
+	Providers struct {
+		Results map[string]struct {
+			Subscriptions []tmdbProvider `json:"flatrate"`
+		} `json:"results"`
+	} `json:"watch/providers"`
+}
+
+type tmdbProvider struct {
+	ID   int64  `json:"provider_id"`
+	Name string `json:"provider_name"`
 }
 
 type tmdbVideo struct {
@@ -204,9 +223,9 @@ func (c *tmdbClient) searchOnce(ctx context.Context, query string) ([]tmdbTitle,
 }
 
 func (c *tmdbClient) title(ctx context.Context, ref titleRef, language string) (tmdbTitle, error) {
-	extra := "videos"
+	extra := "videos,watch/providers"
 	if ref.Kind == kindMovie {
-		extra = "videos,credits"
+		extra += ",credits"
 	}
 	var title tmdbTitle
 	err := c.get(ctx, "/"+ref.Kind+"/"+strconv.FormatInt(ref.ID, 10), url.Values{"language": {language}, "append_to_response": {extra}}, &title)
@@ -228,6 +247,7 @@ func (c *tmdbClient) details(ctx context.Context, ref titleRef) (titleDetails, e
 		Rating:       inGerman.Rating,
 		German:       inGerman.texts(),
 		English:      inEnglish.texts(),
+		Streaming:    streamingOn(c.services, inGerman.Providers.Results[streamingRegion].Subscriptions),
 	}
 	about.People = inGerman.people()
 	about.German, about.English = about.German.or(about.English), about.English.or(about.German)
