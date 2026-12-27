@@ -250,10 +250,9 @@ function drawPin(color: string, visited: boolean): ImageData {
 }
 
 function nameInGerman(map: Map) {
-  for (const { id } of map.getStyle().layers) {
-    const label = map.getLayoutProperty(id, 'text-field')
-    if (JSON.stringify(label ?? '').includes(ENGLISH_NAME)) {
-      map.setLayoutProperty(id, 'text-field', GERMAN_LABEL)
+  for (const layer of map.getStyle().layers) {
+    if (layer.type === 'symbol' && JSON.stringify(layer.layout?.['text-field'] ?? '').includes(ENGLISH_NAME)) {
+      map.setLayoutProperty(layer.id, 'text-field', GERMAN_LABEL)
     }
   }
 }
