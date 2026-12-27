@@ -87,7 +87,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     color={jar.color}
                     label={label}
                     notes={ballsIn(jar)}
-                    onDraw={() => onDraw(jar, streamingOnly, folded)}
+                    onDraw={() => onDraw(jar, streamingOnly && Boolean(jar.titleMatches), folded)}
                     onDrawEnd={onDrawEnd}
                     onOpened={(note) => {
                       onOpened(note)
@@ -162,18 +162,20 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
 
   if (page.at === 'add') {
     const { origin } = page
-    const showAdded = () => {
+    const picked = page.jar && origin.at === 'shelf'
+    const showAdded = (into: Jar) => {
       setQuery('')
+      setFront(into)
       setPage(origin)
     }
     return (
-      <Screen jar={page.jar ?? front} notice={notice} busy={busy} back={text.cancel} onBack={() => go(origin)}>
+      <Screen jar={page.jar ?? front} notice={notice} busy={busy} back={picked ? text.back : text.cancel} onBack={() => go(picked ? { at: 'add', origin } : origin)}>
         <AddNote
           text={text}
           jar={page.jar}
           count={(each) => inJar(each).length}
           onJar={(jar) => go({ ...page, jar })}
-          onAdd={(note) => onAdd(note, showAdded)}
+          onAdd={(note, into) => onAdd(note, () => showAdded(into))}
         />
       </Screen>
     )
@@ -443,7 +445,7 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
   jar?: Jar
   count: (jar: Jar) => number
   onJar: (jar: Jar) => void
-  onAdd: (note: NewNote) => void
+  onAdd: (note: NewNote, into: Jar) => void
 }) {
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState<Details>({ text: '', link: '' })
@@ -459,7 +461,7 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
     const content = JSON.stringify(note)
     const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
     sent.current = { id, content }
-    onAdd({ id, ...note })
+    onAdd({ id, ...note }, into)
   }
 
   return (
@@ -482,6 +484,7 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
               <button type="button" key={each.id} onClick={() => (each.titleMatches && title.trim() ? onJar(each) : put(each))}>
                 <Bowl color={each.color} notes={count(each)} />
                 {text.jars[each.id]}
+                {text.jarHints[each.id] && <small>{text.jarHints[each.id]}</small>}
               </button>
             ))}
           </div>

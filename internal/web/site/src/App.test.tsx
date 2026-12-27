@@ -1124,3 +1124,37 @@ test.each([
     expect(screen.getByText(hint).closest('[inert]')).toBeNull()
   }
 })
+
+test('the streaming switch of the movies does not limit other jars', async () => {
+  holds(lighthouse, recipe)
+  answers['POST /api/jars/cooking/draw'] = { status: 200, body: { ...recipe, state: 'open' } }
+  render(<App />)
+  fireEvent.click(await screen.findByRole('switch'))
+  await press('Cooking')
+  holds(lighthouse, { ...recipe, state: 'open' })
+  await press('Open any note')
+  expect(await screen.findByRole('heading', { name: 'Omas Pfannkuchen' })).toBeTruthy()
+})
+
+test('after adding from the shelf the jar that got the note is in front', async () => {
+  answers['POST /api/notes'] = { status: 201, body: recipe }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Omas Pfannkuchen')
+  await press('Cooking')
+  await screen.findByRole('status')
+  expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
+})
+
+test('from the movies form the way back leads to the jars with the typed idea', async () => {
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Ramen')
+  await press('Movies & series')
+  await press(/Back/)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Ramen')
+  expect(screen.getByRole('button', { name: /Cooking/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Travel/ }).textContent).toContain('With at least one night away')
+  await press(/Cancel/)
+  expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
+})

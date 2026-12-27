@@ -405,6 +405,14 @@ textarea {
   font-size: 27px;
 }
 
+.detail:has(.written) {
+  transform: none;
+}
+
+.detail .written {
+  text-align: left;
+}
+
 .detail a {
   color: inherit;
   text-underline-offset: 4px;
@@ -503,6 +511,10 @@ textarea {
   align-self: start;
   font-size: 13px;
   line-height: 1.2;
+}
+
+.pick small {
+  font-size: 12px;
 }
 
 .pick .bowl {
