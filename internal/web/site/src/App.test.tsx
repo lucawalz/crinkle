@@ -15,10 +15,15 @@ const lighthouse = {
   text: 'Mit Untertiteln\nund Popcorn',
   link: 'https://example.com/leuchtturm',
   author: 'Alex',
+  comment: '',
   createdAt: '2026-10-05T18:30:00Z',
+  settledAt: null,
 }
 const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title: 'Papiermond', text: '', link: '', author: 'Robin' }
 const openMoon = { ...moon, state: 'open' }
+const doneMoon = { ...moon, state: 'done', settledAt: '2026-11-20T18:30:00Z' }
+const binnedMoon = { ...moon, state: 'binned', settledAt: '2026-11-20T18:30:00Z' }
+const settleMoon = `PUT /api/notes/${moon.id}/state`
 const drawMovies = 'POST /api/jars/movies/draw'
 const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
 
@@ -404,13 +409,12 @@ test('an open note is there for both people and blocks another draw', async () =
 })
 
 test.each([
-  ['Done', 'done', 'Done!', '1 note'],
-  ['Throw away', 'binned', 'Thrown away.', '1 note'],
-  ['Back in the jar', 'jar', 'It is back in the jar.', '2 notes'],
-])('an open note can be settled with %s', async (label, state, message, left) => {
-  const request = `PUT /api/notes/${moon.id}/state`
+  ['Throw away', 'binned', 'Thrown away.', '1 note', binnedMoon],
+  ['Back in the jar', 'jar', 'It is back in the jar.', '2 notes', moon],
+])('an open note can be settled with %s', async (label, state, message, left, settled) => {
+  const request = settleMoon
   holds(lighthouse, openMoon)
-  answers[request] = { status: 200, body: { ...moon, state } }
+  answers[request] = { status: 200, body: settled }
   render(<App />)
   await press('To the open note')
   await press(label)
@@ -420,15 +424,16 @@ test.each([
   expect(screen.getByRole('button', { name: 'Open any note' })).toBeTruthy()
 })
 
-test('a note the other person settled first is explained and disappears', async () => {
+test('a note the other person settled first is explained and shown as it is now', async () => {
   holds(lighthouse, openMoon)
-  answers[`PUT /api/notes/${moon.id}/state`] = { status: 409, body: { error: 'not open' } }
+  answers[settleMoon] = { status: 409, body: { error: 'already settled' } }
   render(<App />)
   await press('To the open note')
-  holds(lighthouse)
+  holds(lighthouse, binnedMoon)
   await press('Done')
   expect((await screen.findByRole('alert')).textContent).toBe('This has changed in the meantime.')
-  await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'Papiermond' })).toBeNull())
+  expect(await screen.findByText('Thrown away on November 20, 2026')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
 })
 
 test('drawing without a connection explains that it needs one', async () => {
@@ -481,4 +486,118 @@ test('an opened note receives the focus so that it is read out', async () => {
   render(<App />)
   await press('To the open note')
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Papiermond' }))
+})
+
+const listed = () => within(screen.getByRole('list')).queryAllByRole('button').map((note) => note.querySelector('b')?.textContent)
+
+test.each([
+  ['the open note', openMoon, ['To the open note']],
+  ['the list', moon, ['See all notes', /Papiermond/]],
+])('marking as done from %s shows the memory and asks for a comment', async (_, note, path) => {
+  holds(lighthouse, note)
+  answers[settleMoon] = { status: 200, body: doneMoon }
+  answers[`PATCH /api/notes/${moon.id}`] = { status: 200, body: { ...doneMoon, comment: 'Wunderbar' } }
+  render(<App />)
+  for (const step of path) await press(step)
+  await press('Done')
+  expect(await screen.findByText('Done on November 20, 2026')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('Done!')
+  await press('Add a comment')
+  await write('Comment', 'Wunderbar')
+  await press('Save')
+  expect(await screen.findByText('Wunderbar')).toBeTruthy()
+  expect(sent.map(({ content }) => content)).toEqual([{ state: 'done' }, { comment: 'Wunderbar' }])
+})
+
+test('a comment can be changed later and stays in the form when saving fails', async () => {
+  holds({ ...doneMoon, comment: 'Wunderbar' })
+  render(<App />)
+  await press('See all notes')
+  await press('Memories')
+  await press(/Papiermond/)
+  await press('Edit comment')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Comment').value).toBe('Wunderbar')
+  await write('Comment', 'Zu lang')
+  await press('Save')
+  await screen.findByRole('alert')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Comment').value).toBe('Zu lang')
+})
+
+test('a fresh copy goes into the jar and the memory stays', async () => {
+  const memory = { ...doneMoon, text: 'Im Freien', link: 'https://example.com/mond' }
+  holds(memory)
+  answers['POST /api/notes'] = 'offline'
+  render(<App />)
+  await press('See all notes')
+  await press('Memories')
+  await press(/Papiermond/)
+  await press('Again sometime?')
+  await screen.findByRole('alert')
+  answers['POST /api/notes'] = { status: 201, body: { ...memory, id: 'new', state: 'jar', settledAt: null } }
+  await press('Again sometime?')
+  expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Movies & series”.')
+  expect(listed()).toEqual(['Papiermond'])
+  const [first, second] = sent.map(({ content }) => content)
+  expect(second).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: 'Papiermond', text: 'Im Freien', link: 'https://example.com/mond' })
+  expect(second.id).toBe(first.id)
+  expect(second.id).not.toBe(moon.id)
+  await press(/Movies & series/)
+  expect(listed()).toEqual(['Papiermond'])
+})
+
+test('memories are listed by the day they were done, newest first', async () => {
+  const older = { ...doneMoon, id: 'older', title: 'Nachtzug', settledAt: '2026-11-20T09:00:00+01:00' }
+  const newer = { ...doneMoon, id: 'newer', title: 'Inselärztin', settledAt: '2026-11-20T08:30:00Z' }
+  holds(lighthouse, binnedMoon, older, newer)
+  render(<App />)
+  await screen.findByText('1 note')
+  await press('See all notes')
+  expect(listed()).toEqual(['Der Leuchtturm'])
+  await press('Memories')
+  expect(listed()).toEqual(['Inselärztin', 'Nachtzug'])
+})
+
+test('a note thrown away from the list can be recovered from the bin', async () => {
+  answers[settleMoon] = { status: 200, body: binnedMoon }
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  await press('Throw away')
+  expect((await screen.findByRole('status')).textContent).toBe('Thrown away.')
+  expect(listed()).toEqual(['Der Leuchtturm'])
+  await press('Bin')
+  expect(screen.getByText('Notes are deleted for good after 30 days.')).toBeTruthy()
+  await press(/Papiermond/)
+  answers[settleMoon] = { status: 200, body: moon }
+  await press('Back in the jar')
+  expect((await screen.findByRole('status')).textContent).toBe('It is back in the jar.')
+  expect(screen.getByText('The bin is empty.')).toBeTruthy()
+  await press(/Movies & series/)
+  expect(listed()).toEqual(['Der Leuchtturm', 'Papiermond'])
+})
+
+test('recovering a duplicate is refused and names who added it', async () => {
+  holds(binnedMoon)
+  answers[settleMoon] = duplicate
+  render(<App />)
+  await press('See all notes')
+  await press('Bin')
+  await press(/Papiermond/)
+  await press('Back in the jar')
+  expect((await screen.findByRole('alert')).textContent).toBe('This is already in the jar, added by Robin.')
+  expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+})
+
+test('a note that was deleted for good meanwhile is explained and disappears', async () => {
+  holds(lighthouse, binnedMoon)
+  answers[settleMoon] = { status: 404, body: { error: 'unknown note' } }
+  render(<App />)
+  await press('See all notes')
+  await press('Bin')
+  await press(/Papiermond/)
+  holds(lighthouse)
+  await press('Back in the jar')
+  expect((await screen.findByRole('alert')).textContent).toBe('This has changed in the meantime.')
+  await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'Papiermond' })).toBeNull())
+  expect(listed()).toEqual(['Der Leuchtturm'])
 })

@@ -1,6 +1,7 @@
 import type { Jar } from './jars.ts'
 
 const UNAUTHORIZED = 401
+const NOT_FOUND = 404
 const CONFLICT = 409
 const TOO_LONG = 413
 const REQUEST_TIMEOUT_MS = 15_000
@@ -22,6 +23,7 @@ async function request(method: string, path: string, content?: unknown): Promise
   const response = await fetch(path, { method, body: JSON.stringify(content), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   if (response.status === UNAUTHORIZED) throw new SignedOutError()
   if (response.status === TOO_LONG) throw new TooLongError()
+  if (response.status === NOT_FOUND) throw new ChangedError()
   if (response.status === CONFLICT) {
     const refusal: { error: string; author: string } = await response.json()
     throw refusal.error === 'duplicate' ? new DuplicateError(refusal.author) : new ChangedError()
@@ -41,13 +43,15 @@ export type Note = {
   title: string
   text: string
   link: string
+  comment: string
   author: string
   createdAt: string
+  settledAt: string | null
 }
 
-export type NewNote = Pick<Note, 'id' | 'jar' | 'title'>
+export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>>
 
-export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link'>>
+export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>>
 
 export async function me(): Promise<Person> {
   return (await request('GET', '/api/me')).json()

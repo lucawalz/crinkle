@@ -43,6 +43,16 @@ export const messages = {
     details: 'Details',
     link: 'Link',
     save: 'Save',
+    memories: 'Memories',
+    noMemories: 'No memories yet.',
+    bin: 'Bin',
+    binEmpty: 'The bin is empty.',
+    binLimit: 'Notes are deleted for good after 30 days.',
+    settledOn: { done: (date: string) => `Done on ${date}`, binned: (date: string) => `Thrown away on ${date}` },
+    again: 'Again sometime?',
+    comment: 'Comment',
+    addComment: 'Add a comment',
+    editComment: 'Edit comment',
   },
   de: {
     tagline: 'Ideen für zwei, zerknüllt im Glas.',
@@ -86,6 +96,16 @@ export const messages = {
     details: 'Details',
     link: 'Link',
     save: 'Speichern',
+    memories: 'Erinnerungen',
+    noMemories: 'Noch keine Erinnerungen.',
+    bin: 'Papierkorb',
+    binEmpty: 'Der Papierkorb ist leer.',
+    binLimit: 'Nach 30 Tagen werden Zettel endgültig gelöscht.',
+    settledOn: { done: (date: string) => `Gemacht am ${date}`, binned: (date: string) => `Weggeworfen am ${date}` },
+    again: 'Irgendwann noch mal?',
+    comment: 'Kommentar',
+    addComment: 'Kommentar schreiben',
+    editComment: 'Kommentar bearbeiten',
   },
 }
 
@@ -100,4 +120,9 @@ export function browserLanguage(): Language {
 export function signature(note: Note, language: Language): string {
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' })
   return `${note.author}, ${time.format(new Date(note.createdAt))}`
+}
+
+export function settledOn(note: Note, text: Messages, language: Language): string | undefined {
+  if (!note.settledAt || (note.state !== 'done' && note.state !== 'binned')) return
+  return text.settledOn[note.state](new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(note.settledAt)))
 }

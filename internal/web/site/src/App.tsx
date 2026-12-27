@@ -29,7 +29,6 @@ function signInNotice(text: Messages): Notice | null {
 }
 
 function keep(notes: Note[], saved: Note): Note[] {
-  if (saved.state === 'done' || saved.state === 'binned') return notes.filter(({ id }) => id !== saved.id)
   return notes.some(({ id }) => id === saved.id) ? notes.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...notes]
 }
 
