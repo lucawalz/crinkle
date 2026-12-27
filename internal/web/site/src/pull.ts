@@ -4,6 +4,8 @@ import { clamp, keepInside, tumble, type Body, type BowlSize } from './pile.ts'
 import { foldsOf, unfolder, type Folds } from './unfold.ts'
 
 const GRAB_REACH = 1.1
+const SIDEWAYS = 1.2
+const HAND_WEIGHT = 0.5
 const OUT_ABOVE_RIM = 1
 const LIFT_ABOVE_RIM = 1.1
 const FRAME_MS = 1000 / 60
@@ -21,7 +23,7 @@ const OPEN_WITHOUT_NOTE = 0.04
 
 export type BallLook = { id: string; color: PaperColor; author: string }
 type Ball = Body & { sprite: HTMLElement; look: BallLook }
-type Finger = { x: number; y: number; startX: number; startY: number; offsetX: number; offsetY: number }
+type Finger = { x: number; y: number; startX: number; startY: number; offsetX: number; offsetY: number; undecided?: boolean }
 type Mode = 'jar' | 'settle' | 'ball' | 'return' | 'open'
 
 export type Printed = { id: string; title: string; color: PaperColor }
@@ -76,11 +78,11 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
     if (sprite) painter?.hold(sprite)
   }
 
-  function printSheet({ id, title, color }: Printed) {
+  function printSheet({ id, title, color }: Printed, ball: Ball) {
     const sheet = document.createElement('canvas')
     drawSheet(sheet, seedOf(id), color, title, { width: innerWidth, height: innerHeight, fold: innerHeight })
     painter?.print(sheet)
-    folds = foldsOf(seedOf(id))
+    folds = foldsOf(seedOf(id), seedOf(ball.look.id))
   }
 
   function grab(ball: Ball) {
@@ -94,10 +96,6 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
   }
 
   function dropBack() {
-    if (active) {
-      active.oldX = active.x
-      active.oldY = active.y
-    }
     active = null
     auto = false
     out = false
@@ -121,7 +119,7 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
       note = drawn
       if (drawn) {
         if (drawn.color !== ball.look.color) hold(ball, drawn.color)
-        printSheet(drawn)
+        printSheet(drawn, ball)
       } else {
         auto = false
         startMove('return')
@@ -140,6 +138,8 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
 
   function moveInJar(ball: Ball, seconds: number) {
     const [finger] = fingers.values()
+    const before = { x: ball.x, y: ball.y }
+    if (finger?.undecided) return
     if (finger) {
       const spot = inBowl(finger.x, finger.y)
       ball.x = spot.x + finger.offsetX
@@ -153,6 +153,8 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
       if (!out && isOut(ball)) leaveJar(ball)
       if (ball.y < bowl.rim - LIFT_ABOVE_RIM * bowl.radius) startMove('settle')
     }
+    ball.vx = mix(ball.vx, (ball.x - before.x) / seconds, HAND_WEIGHT)
+    ball.vy = mix(ball.vy, (ball.y - before.y) / seconds, HAND_WEIGHT)
   }
 
   function unfold(seconds: number) {
@@ -178,7 +180,10 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
     radius = mix(from.radius, mode === 'settle' ? heldRadius : bowl.radius, t)
     if (mode === 'return') open *= 1 - t
     if (t < 1) return
-    if (mode === 'return') return dropBack()
+    if (mode === 'return') {
+      ball.vx = ball.vy = 0
+      return dropBack()
+    }
     fallSpeed = 0
     mode = 'ball'
   }
@@ -188,7 +193,7 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
     else if (active && mode === 'ball') unfold(seconds)
     else if (active && gliding()) glide(active, seconds)
     const solid = mode === 'jar' ? balls : balls.filter((ball) => ball !== active)
-    const tumbling = tumble(solid, bowl, active ?? undefined)
+    const tumbling = tumble(solid, bowl, active ?? undefined, seconds)
     return Boolean(fingers.size || auto || gliding() || (mode === 'ball' && open > 0) || tumbling)
   }
 
@@ -225,7 +230,7 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
 
   function press(event: PointerEvent) {
     if (!painter || auto) return
-    const finger = { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: 0, offsetY: 0 }
+    const finger: Finger = { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: 0, offsetY: 0, undecided: mode === 'jar' && event.pointerType === 'touch' }
     if (mode === 'jar' && !fingers.size && !out) {
       measure()
       const spot = inBowl(finger.x, finger.y)
@@ -249,6 +254,14 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
     if (!finger) return
     finger.x = event.clientX
     finger.y = event.clientY
+    if (!finger.undecided) return
+    const [sideways, upright] = [Math.abs(finger.x - finger.startX), Math.abs(finger.y - finger.startY)]
+    if (!sideways && !upright) return
+    finger.undecided = false
+    if (sideways <= SIDEWAYS * upright) return
+    fingers.delete(event.pointerId)
+    dropBack()
+    wake()
   }
 
   function release(event: PointerEvent) {
@@ -265,6 +278,9 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
 
   const listeners = new AbortController()
   const { signal } = listeners
+  pile.addEventListener('touchmove', (event) => {
+    if (active && event.cancelable) event.preventDefault()
+  }, { signal, passive: false })
   for (const surface of painter ? [pile, painter.canvas] : [pile]) {
     surface.addEventListener('pointerdown', press, { signal })
     surface.addEventListener('pointermove', drag, { signal })

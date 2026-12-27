@@ -203,7 +203,7 @@ function drawInk(title: string, sheet: Sheet, color: PaperColor): HTMLCanvasElem
   return canvas
 }
 
-const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+export const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
 
 function createPainter(image: HTMLImageElement): Painter | null {
   const canvas = document.createElement('canvas')

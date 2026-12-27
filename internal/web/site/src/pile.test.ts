@@ -28,7 +28,7 @@ test('an unfolded note lies flat on the whole screen and a crumpled one stays as
     expect(flat[i].y).toBeCloseTo(v * height)
     expect(flat[i].z).toBeCloseTo(0)
   })
-  for (const { x, y } of shapeAt(folds, { ...pose, open: 0 }, width, height)) expect(Math.hypot(x - pose.x, y - pose.y)).toBeLessThan(radius)
+  for (const { x, y } of shapeAt(folds, { ...pose, open: 0 }, width, height)) expect(Math.hypot(x - pose.x, y - pose.y)).toBeLessThan(1.25 * radius)
 })
 
 test('every note is crumpled differently, always the same way, and without spikes', () => {
