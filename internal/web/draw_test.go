@@ -3,6 +3,7 @@ package web_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"sync"
 	"testing"
 )
@@ -62,6 +63,27 @@ func TestEveryNoteInTheJarHasTheSameChance(t *testing.T) {
 	}
 	if len(drawn) != 3 {
 		t.Errorf("three equally likely choices gave %v, want each note once", drawn)
+	}
+}
+
+func TestADrawPrefersNotesOfTheWantedAuthor(t *testing.T) {
+	w, first, second := couple(t)
+	first.mustAdd(firstID, "Papiermond")
+	second.mustAdd(secondID, "Nachtzug")
+	author := first.noteWith(secondID).Author
+	w.random = func(n int) int {
+		if n != 1 {
+			t.Errorf("picked among %d notes, want only the one by %s", n, author)
+		}
+		return 0
+	}
+	for _, want := range []string{secondID, firstID} {
+		response, body := first.send(http.MethodPost, drawMovies+"?"+url.Values{"author": {author}}.Encode())
+		var drawn note
+		if err := json.Unmarshal([]byte(body), &drawn); err != nil || drawn.ID != want {
+			t.Fatalf("got %d %q, want note %s", response.StatusCode, body, want)
+		}
+		first.mustSettle(want, "done")
 	}
 }
 

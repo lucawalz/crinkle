@@ -47,6 +47,7 @@ type drawable struct {
 	ID      pgtype.UUID
 	Streams bool
 	Open    bool
+	Wanted  bool
 }
 
 func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +56,7 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown jar"})
 		return
 	}
-	drawn, err := s.openNote(r, jar, r.URL.Query().Get("streaming") == "true")
+	drawn, err := s.openNote(r, jar, r.URL.Query().Get("streaming") == "true", r.URL.Query().Get("author"))
 	if errors.Is(err, errEmptyJar) || errors.Is(err, errNoRedraw) || errors.Is(err, errNothingStreams) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
@@ -67,7 +68,7 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, drawn)
 }
 
-func (s *server) openNote(r *http.Request, jar string, streamingOnly bool) (note, error) {
+func (s *server) openNote(r *http.Request, jar string, streamingOnly bool, author string) (note, error) {
 	for {
 		var id pgtype.UUID
 		err := s.pool.QueryRow(r.Context(), `SELECT id FROM notes WHERE jar = $1 AND `+isOpen, jar).Scan(&id)
@@ -81,7 +82,7 @@ func (s *server) openNote(r *http.Request, jar string, streamingOnly bool) (note
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return note{}, err
 		}
-		err = s.drawFrom(r, jar, streamingOnly)
+		err = s.drawFrom(r, jar, streamingOnly, author)
 		if err != nil && !isUniqueViolation(err) {
 			return note{}, err
 		}
@@ -98,7 +99,7 @@ func (s *server) unfoldFor(r *http.Request, id pgtype.UUID) (note, error) {
 	return s.findNote(r, id)
 }
 
-func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool) error {
+func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool, author string) error {
 	ctx, person, evening := r.Context(), currentSession(r).personID, s.eveningStart()
 	var redraw, spent bool
 	err := s.pool.QueryRow(ctx, `
@@ -109,10 +110,11 @@ func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool) error
 		return err
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT notes.id, coalesce(jsonb_array_length(about -> 'streaming' -> 'services') > 0, false), `+isOpen+`
-		FROM notes LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
+		SELECT notes.id, coalesce(jsonb_array_length(about -> 'streaming' -> 'services') > 0, false), `+isOpen+`, people.name = $3
+		FROM notes JOIN people ON people.id = author_id
+			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		WHERE jar = $2 AND `+heldByJar+` AND NOT `+isResting+`
-		ORDER BY notes.id`, evening, jar)
+		ORDER BY notes.id`, evening, jar, author)
 	eligible, err := pgx.CollectRows(rows, pgx.RowToStructByPos[drawable])
 	if err != nil {
 		return err
@@ -131,6 +133,9 @@ func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool) error
 	}
 	if redraw && spent {
 		return errNoRedraw
+	}
+	if slices.ContainsFunc(eligible, func(each drawable) bool { return each.Wanted }) {
+		eligible = slices.DeleteFunc(eligible, func(each drawable) bool { return !each.Wanted })
 	}
 	picked := eligible[s.config.Random(len(eligible))].ID
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
