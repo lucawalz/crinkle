@@ -21,19 +21,19 @@ import (
 )
 
 const (
-	googleIssuer      = "https://accounts.google.com"
-	tmdbURL           = "https://api.themoviedb.org/3"
-	listenAddress     = ":8080"
-	day               = 24 * time.Hour
-	defaultIdleLimit  = 90 * day
-	defaultTotalLimit = 180 * day
-	startTimeout      = time.Minute
-	stopTimeout       = 10 * time.Second
-	readTimeout       = 15 * time.Second
-	writeTimeout      = 30 * time.Second
-	idleTimeout       = 2 * time.Minute
-	refreshInterval   = time.Hour
-	defaultServices   = "Netflix=8,175,1796;Prime Video=9,2100;Disney+=337;Paramount+=531,582,1853"
+	googleIssuer             = "https://accounts.google.com"
+	tmdbURL                  = "https://api.themoviedb.org/3"
+	listenAddress            = ":8080"
+	day                      = 24 * time.Hour
+	defaultIdleLimit         = 90 * day
+	defaultTotalLimit        = 180 * day
+	startTimeout             = time.Minute
+	stopTimeout              = 10 * time.Second
+	readTimeout              = 15 * time.Second
+	writeTimeout             = 30 * time.Second
+	idleTimeout              = 2 * time.Minute
+	refreshInterval          = time.Hour
+	defaultStreamingServices = "Netflix=8,175,1796;Prime Video=9,2100;Disney+=337;Paramount+=531,582,1853"
 )
 
 func main() {
@@ -84,7 +84,7 @@ func run() error {
 		TMDBURL:           tmdbURL,
 		TMDBToken:         tmdbToken,
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
-		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultServices),
+		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultStreamingServices),
 		IdleLimit:         idleLimit,
 		TotalLimit:        totalLimit,
 		Now:               time.Now,

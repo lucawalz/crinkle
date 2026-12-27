@@ -94,7 +94,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                   <Bowl color={jar.color} notes={count} />
                 )}
                 {drawable && (
-                  <label className="limit">
+                  <label className="streaming-only">
                     <input type="checkbox" role="switch" checked={streamingOnly} onChange={(event) => setStreamingOnly(event.target.checked)} />
                     {text.streamingOnly}
                   </label>
@@ -363,7 +363,7 @@ function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onCommen
         {note.settledAt && <small>{settledOn(note, text, language)}</small>}
       </article>
       {note.match?.about && <TitleFacts text={text} language={language} kind={note.match.kind} about={note.match.about} />}
-      {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} on={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
+      {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
           <button type="button" className="round" key={next} onClick={() => onSettle(next)}>

@@ -9,6 +9,7 @@ import {
   NoRedrawError,
   NoteOpenError,
   NothingStreamsError,
+  RefusedError,
   me,
   settleNote,
   signOut,
@@ -116,8 +117,7 @@ export function App() {
       return folded ?? (await drawNote(jar.id, streamingOnly))
     } catch (error) {
       drawing.current = false
-      const refused = [ChangedError, NoRedrawError, NothingStreamsError].some((refusal) => error instanceof refusal)
-      fail(error, refused ? explain(text, error) : text.drawOffline)
+      fail(error, error instanceof RefusedError ? explain(text, error) : text.drawOffline)
     }
   }
 

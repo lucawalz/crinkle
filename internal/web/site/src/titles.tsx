@@ -73,19 +73,28 @@ export function TitleFacts({ text, language, kind, about }: { text: Messages; la
   )
 }
 
-export function StreamingOn({ text, language, on, checkedAt }: { text: Messages; language: Language; on?: Streaming; checkedAt: string }) {
-  const [outdated] = useState(() => Date.now() - Date.parse(checkedAt) > OUTDATED_AFTER_MS)
-  if (!on?.services || !on.others) return
+export function StreamingOn({ text, language, streaming, checkedAt }: { text: Messages; language: Language; streaming: Streaming; checkedAt: string }) {
+  const { services, others } = streaming
+  const [now, setNow] = useState(Date.now)
+  const outdated = now - Date.parse(checkedAt) > OUTDATED_AFTER_MS
+
+  useEffect(() => {
+    const update = () => setNow(Date.now())
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+
+  if (!services || !others) return
   return (
     <section className="streaming">
-      {on.services.length + on.others.length > 0 ? (
+      {services.length + others.length > 0 ? (
         <ul aria-label={text.streaming}>
-          {on.services.map((name) => (
+          {services.map((name) => (
             <li key={name}>
               <strong>{name}</strong>
             </li>
           ))}
-          {on.others.map((name) => (
+          {others.map((name) => (
             <li key={name}>{name}</li>
           ))}
         </ul>
@@ -94,17 +103,20 @@ export function StreamingOn({ text, language, on, checkedAt }: { text: Messages;
       )}
       {outdated && <small>{text.asOf(longDate(checkedAt, language))}</small>}
       <small>
-        {text.streaming}: <JustWatch />
+        <JustWatch text={text} />
       </small>
     </section>
   )
 }
 
-function JustWatch() {
+function JustWatch({ text }: { text: Messages }) {
   return (
-    <a href={JUSTWATCH_SITE} target="_blank" rel="noreferrer">
-      JustWatch
-    </a>
+    <>
+      {text.streaming}:{' '}
+      <a href={JUSTWATCH_SITE} target="_blank" rel="noreferrer">
+        JustWatch
+      </a>
+    </>
   )
 }
 
@@ -118,7 +130,7 @@ export function Credits({ text }: { text: Messages }) {
       </a>
       <small lang="en">{TMDB_NOTICE}</small>
       <p>
-        {text.streaming}: <JustWatch />
+        <JustWatch text={text} />
       </p>
     </div>
   )

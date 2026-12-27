@@ -8,10 +8,11 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
-export class ChangedError extends Error {}
+export class RefusedError extends Error {}
+export class ChangedError extends RefusedError {}
 export class NoteOpenError extends ChangedError {}
-export class NoRedrawError extends Error {}
-export class NothingStreamsError extends Error {}
+export class NoRedrawError extends RefusedError {}
+export class NothingStreamsError extends RefusedError {}
 
 export class DuplicateError extends Error {
   readonly author: string

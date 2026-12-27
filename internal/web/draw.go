@@ -55,7 +55,7 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown jar"})
 		return
 	}
-	drawn, err := s.openNote(r, jar)
+	drawn, err := s.openNote(r, jar, r.URL.Query().Get("streaming") == "true")
 	if errors.Is(err, errEmptyJar) || errors.Is(err, errNoRedraw) || errors.Is(err, errNothingStreams) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
@@ -67,7 +67,7 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, drawn)
 }
 
-func (s *server) openNote(r *http.Request, jar string) (note, error) {
+func (s *server) openNote(r *http.Request, jar string, streamingOnly bool) (note, error) {
 	for {
 		var id pgtype.UUID
 		err := s.pool.QueryRow(r.Context(), `SELECT id FROM notes WHERE jar = $1 AND `+isOpen, jar).Scan(&id)
@@ -81,7 +81,7 @@ func (s *server) openNote(r *http.Request, jar string) (note, error) {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return note{}, err
 		}
-		err = s.drawFrom(r, jar)
+		err = s.drawFrom(r, jar, streamingOnly)
 		if err != nil && !isUniqueViolation(err) {
 			return note{}, err
 		}
@@ -98,7 +98,7 @@ func (s *server) unfoldFor(r *http.Request, id pgtype.UUID) (note, error) {
 	return s.findNote(r, id)
 }
 
-func (s *server) drawFrom(r *http.Request, jar string) error {
+func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool) error {
 	ctx, person, evening := r.Context(), currentSession(r).personID, s.eveningStart()
 	var redraw, spent bool
 	err := s.pool.QueryRow(ctx, `
@@ -123,7 +123,7 @@ func (s *server) drawFrom(r *http.Request, jar string) error {
 	if len(eligible) == 0 {
 		return errEmptyJar
 	}
-	if r.URL.Query().Get("streaming") == "true" {
+	if streamingOnly {
 		eligible = slices.DeleteFunc(eligible, func(each drawable) bool { return !each.Streams })
 	}
 	if len(eligible) == 0 {

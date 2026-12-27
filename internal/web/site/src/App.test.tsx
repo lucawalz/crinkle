@@ -612,12 +612,14 @@ const matchedMoon = {
   match: {
     kind: 'movie',
     id: 11,
+    checkedAt: '2026-11-20T12:00:00Z',
     about: {
       ...paperMoon,
       runtime: 102,
       rating: 7.7,
       de: { overview: 'Ein Gauner und ein Kind.', genres: ['Komödie'], trailer: 'deutsch' },
       en: { overview: 'A con man and a child.', genres: ['Comedy'], trailer: 'english' },
+      streaming: { services: [], others: [] },
     },
   },
 }
@@ -957,4 +959,15 @@ test('the about page credits JustWatch', async () => {
   await press('Account')
   await press('About Crinkle')
   expect(screen.getByRole('link', { name: 'JustWatch' })).toBeTruthy()
+})
+
+test('streaming information that becomes outdated while the app is in the background shows its age', async () => {
+  holds(streamed(['Netflix'], []))
+  render(<App />)
+  await openPapermoon()
+  expect(screen.queryByText(/^As of/)).toBeNull()
+  const later = Date.now() + 50 * 60 * 60 * 1000
+  vi.spyOn(Date, 'now').mockReturnValue(later)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(await screen.findByText(/^As of/)).toBeTruthy()
 })

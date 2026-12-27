@@ -28,6 +28,9 @@ func parseStreamingServices(setting string) ([]streamingService, error) {
 			if err != nil {
 				return nil, fmt.Errorf("the providers of the streaming service %q: %w", service.name, err)
 			}
+			if provider <= 0 {
+				return nil, fmt.Errorf("the streaming service %q has the invalid provider %d", service.name, provider)
+			}
 			service.providers = append(service.providers, provider)
 		}
 		services = append(services, service)

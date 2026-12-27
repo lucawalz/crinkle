@@ -121,7 +121,7 @@ func TestADrawCanBeLimitedToWhatStreamsOnTheServices(t *testing.T) {
 }
 
 func TestStartRefusesUnreadableStreamingServices(t *testing.T) {
-	for _, services := range []string{"Netflix", "Netflix=", "=8", "Netflix=eight", "Netflix=8;Prime Video"} {
+	for _, services := range []string{"Netflix", "Netflix=", "=8", "Netflix=eight", "Netflix=0", "Netflix=8;Prime Video"} {
 		_, err := web.New(t.Context(), newDatabase(t), web.Config{
 			PublicURL: "https://crinkle.example", ClientID: clientID, ClientSecret: clientSecret,
 			IdleLimit: day, TotalLimit: day, Now: time.Now, Site: fstest.MapFS{}, StreamingServices: services,
