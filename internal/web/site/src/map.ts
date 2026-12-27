@@ -1,7 +1,7 @@
-import { Map, Marker, setWorkerUrl, type LngLatLike } from 'maplibre-gl'
+import { Map, Marker, setWorkerUrl, type ExpressionSpecification, type LngLat, type LngLatLike } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { Place } from './api.ts'
+import type { Place, Position } from './api.ts'
 import type { Language, Messages } from './messages.ts'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -10,6 +10,7 @@ const COUNTRY_ZOOM = 4.5
 const PLACE_ZOOM = 14
 const PIN_COLOR = '#b34a1f'
 const ENGLISH_NAME = 'name_en'
+const GERMAN_LABEL: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']]
 
 export type ShownMap = { pin: (place: Place) => void; remove: () => void }
 
@@ -17,7 +18,7 @@ type Options = {
   text: Messages
   language: Language
   place?: Place
-  onPin?: (latitude: number, longitude: number) => void
+  onPin?: (at: Position) => void
   onFail: () => void
 }
 
@@ -34,7 +35,7 @@ export function showMap(container: HTMLElement, { text, language, place, onPin, 
     locale: { 'CooperativeGesturesHandler.MobileHelpText': text.twoFingers, 'Marker.Title': text.place, 'Map.Title': text.map },
   })
   const marker = new Marker({ color: PIN_COLOR, draggable: Boolean(onPin) })
-  const put = ({ latitude, longitude }: Place) => marker.setLngLat([longitude, latitude]).addTo(map)
+  const put = ({ latitude, longitude }: Position) => marker.setLngLat([longitude, latitude]).addTo(map)
   let loaded = false
 
   if (place) put(place)
@@ -47,12 +48,10 @@ export function showMap(container: HTMLElement, { text, language, place, onPin, 
   })
   if (onPin) {
     map.on('click', ({ lngLat }) => {
-      const { lat, lng } = lngLat.wrap()
-      onPin(lat, lng)
+      onPin(positionOf(lngLat))
     })
     marker.on('dragend', () => {
-      const { lat, lng } = marker.getLngLat().wrap()
-      onPin(lat, lng)
+      onPin(positionOf(marker.getLngLat()))
     })
   }
   return {
@@ -65,11 +64,16 @@ export function showMap(container: HTMLElement, { text, language, place, onPin, 
   }
 }
 
+function positionOf(point: LngLat): Position {
+  const { lat, lng } = point.wrap()
+  return { latitude: lat, longitude: lng }
+}
+
 function nameInGerman(map: Map) {
   for (const { id } of map.getStyle().layers) {
     const label = map.getLayoutProperty(id, 'text-field')
     if (JSON.stringify(label ?? '').includes(ENGLISH_NAME)) {
-      map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']])
+      map.setLayoutProperty(id, 'text-field', GERMAN_LABEL)
     }
   }
 }

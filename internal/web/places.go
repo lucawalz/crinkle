@@ -22,6 +22,7 @@ const (
 	maxFoundPlaces   = 6
 	maxPlaceSearches = 1000
 	placesTimeout    = 5 * time.Second
+	pointLength      = 2
 )
 
 var placeLanguages = []string{"de", "en"}
@@ -121,8 +122,8 @@ func (c *photonClient) search(ctx context.Context, query, language string) ([]fo
 	}
 	found := []foundPlace{}
 	for _, each := range answer.Places {
-		if place := each.found(); place.validate() == nil && place.Name != "" {
-			found = append(found, place)
+		if candidate := each.found(); candidate.validate() == nil && candidate.Name != "" {
+			found = append(found, candidate)
 		}
 	}
 	c.mu.Lock()
@@ -141,7 +142,7 @@ func (p photonPlace) found() foundPlace {
 		Town:    cmp.Or(about.City, about.County, about.State),
 		Country: about.Country,
 	}
-	if len(p.Geometry.Coordinates) == 2 {
+	if len(p.Geometry.Coordinates) == pointLength {
 		found.Longitude, found.Latitude = &p.Geometry.Coordinates[0], &p.Geometry.Coordinates[1]
 	}
 	return found

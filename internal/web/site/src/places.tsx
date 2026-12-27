@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { findPlaces, type FoundPlace, type Note, type NoteChange, type Place } from './api.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { findPlaces, type Note, type NoteChange, type Place, type Position } from './api.ts'
+import { TYPING_PAUSES_MS } from './jars.ts'
 import type { ShownMap } from './map.ts'
 import type { Language, Messages } from './messages.ts'
+import { useSearch } from './search.ts'
 
-const TYPING_PAUSE_MS = 300
 const APPLE_MAPS = 'https://maps.apple.com/place?'
 const GOOGLE_MAPS = 'https://www.google.com/maps/search/?'
 
@@ -11,7 +12,7 @@ function PlaceMap({ text, language, place, onPin }: {
   text: Messages
   language: Language
   place?: Place
-  onPin?: (latitude: number, longitude: number) => void
+  onPin?: (at: Position) => void
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const map = useRef<ShownMap>(null)
@@ -36,7 +37,7 @@ function PlaceMap({ text, language, place, onPin }: {
           text,
           language,
           place: first,
-          onPin: pinnable && ((latitude, longitude) => latest.current.onPin?.(latitude, longitude)),
+          onPin: pinnable && ((at) => latest.current.onPin?.(at)),
           onFail,
         })
       })
@@ -89,7 +90,7 @@ export function EditPlace({ text, language, note, onEdit }: { text: Messages; la
         text={text}
         language={language}
         place={place}
-        onPin={(latitude, longitude) => setPlace((current) => ({ name: current?.name ?? typed.trim(), latitude, longitude }))}
+        onPin={(at) => setPlace((current) => ({ name: current?.name ?? typed.trim(), ...at }))}
       />
       {place && (
         <button type="button" className="primary" onClick={() => onEdit({ place })}>
@@ -106,25 +107,12 @@ export function EditPlace({ text, language, note, onEdit }: { text: Messages; la
 }
 
 function FoundPlaces({ text, language, typed, onPick }: { text: Messages; language: Language; typed: string; onPick: (place: Place) => void }) {
-  const [answer, setAnswer] = useState<{ query: string; found?: FoundPlace[] }>()
-  const query = typed.trim()
+  const search = useCallback((query: string, cancel: AbortSignal) => findPlaces(query, language, cancel), [language])
+  const answer = useSearch(typed, search, TYPING_PAUSES_MS.places)
 
-  useEffect(() => {
-    if (!query) return
-    const search = new AbortController()
-    const show = (found?: FoundPlace[]) => {
-      if (!search.signal.aborted) setAnswer({ query, found })
-    }
-    const pause = setTimeout(() => findPlaces(query, language, search.signal).then(show, () => show()), TYPING_PAUSE_MS)
-    return () => {
-      clearTimeout(pause)
-      search.abort()
-    }
-  }, [query, language])
-
-  if (!query || !answer) return
+  if (!answer) return
   if (!answer.found) return <p className="hint">{text.placesUnavailable}</p>
-  if (!answer.found.length) return answer.query === query && <p className="hint">{text.noPlace}</p>
+  if (!answer.found.length) return answer.current && <p className="hint">{text.noPlace}</p>
   return (
     <ul className="places">
       {answer.found.map(({ name, latitude, longitude, town, country }) => (

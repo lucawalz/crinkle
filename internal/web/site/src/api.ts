@@ -54,7 +54,9 @@ type TitleTexts = { overview: string; genres: string[]; trailer: string }
 
 export type Streaming = { services: string[] | null; others: string[] | null }
 
-export type Place = { name: string; latitude: number; longitude: number }
+export type Position = { latitude: number; longitude: number }
+
+export type Place = Position & { name: string }
 
 export type FoundPlace = Place & { town: string; country: string }
 

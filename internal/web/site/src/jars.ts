@@ -1,6 +1,6 @@
 export type MatchSource = 'titles' | 'books'
 
-export const TYPING_PAUSES_MS: Record<MatchSource, number> = { titles: 300, books: 800 }
+export const TYPING_PAUSES_MS: Record<MatchSource | 'places', number> = { titles: 300, books: 800, places: 300 }
 
 export type Jar = {
   id: 'movies' | 'books' | 'activities' | 'cooking' | 'food' | 'tours' | 'travel'

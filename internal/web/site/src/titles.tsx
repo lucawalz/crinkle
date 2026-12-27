@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { findTitles, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
 import { TYPING_PAUSES_MS, type MatchSource } from './jars.ts'
 import { longDate, type Language, type Messages } from './messages.ts'
+import { useSearch, type Search } from './search.ts'
 import tmdbLogo from './tmdb.svg'
 
 const POSTERS = 'https://image.tmdb.org/t/p/w185'
@@ -16,32 +17,21 @@ const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
 const TMDB_SITE = 'https://www.themoviedb.org'
 const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
-type Answer = { query: string; found?: FoundTitle[] }
+const SEARCHES: Record<MatchSource, Search<FoundTitle>> = {
+  titles: (query, cancel) => findTitles('titles', query, cancel),
+  books: (query, cancel) => findTitles('books', query, cancel),
+}
 
 function imageOf(kind: TitleRef['kind'], poster: string): string {
   return kind === 'book' ? COVERS + poster + COVER_SIZE : POSTERS + poster
 }
 
 export function Matches({ text, source, typed, onPick }: { text: Messages; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
-  const [answer, setAnswer] = useState<Answer>()
-  const query = typed.trim()
+  const answer = useSearch(typed, SEARCHES[source], TYPING_PAUSES_MS[source])
 
-  useEffect(() => {
-    if (!query) return
-    const search = new AbortController()
-    const show = (found?: FoundTitle[]) => {
-      if (!search.signal.aborted) setAnswer({ query, found })
-    }
-    const pause = setTimeout(() => findTitles(source, query, search.signal).then(show, () => show()), TYPING_PAUSES_MS[source])
-    return () => {
-      clearTimeout(pause)
-      search.abort()
-    }
-  }, [source, query])
-
-  if (!query || !answer) return
+  if (!answer) return
   if (!answer.found) return <p className="hint">{text.matchesUnavailable}</p>
-  if (!answer.found.length) return answer.query === query && <p className="hint">{text.noMatch}</p>
+  if (!answer.found.length) return answer.current && <p className="hint">{text.noMatch}</p>
   return (
     <ul className="matches">
       {answer.found.map(({ kind, id, title, originalTitle, year, poster, people }) => (
