@@ -19,8 +19,9 @@ export class DuplicateError extends Error {
   }
 }
 
-async function request(method: string, path: string, content?: unknown): Promise<Response> {
-  const response = await fetch(path, { method, body: JSON.stringify(content), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+async function request(method: string, path: string, content?: unknown, cancel?: AbortSignal): Promise<Response> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const response = await fetch(path, { method, body: JSON.stringify(content), signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout })
   if (response.status === UNAUTHORIZED) throw new SignedOutError()
   if (response.status === TOO_LONG) throw new TooLongError()
   if (response.status === NOT_FOUND) throw new ChangedError()
@@ -36,6 +37,16 @@ export type Person = { name: string }
 
 export type Outcome = 'done' | 'jar' | 'binned'
 
+export type TitleRef = { kind: 'movie' | 'tv'; id: number }
+
+type TitleSummary = { title: string; originalTitle: string; year: string; poster: string; people: string[] }
+
+type TitleTexts = { overview: string; genres: string[]; trailer: string }
+
+export type FoundTitle = TitleRef & TitleSummary
+
+export type TitleAbout = TitleSummary & { runtime: number; rating: number; de: TitleTexts; en: TitleTexts }
+
 export type Note = {
   id: string
   jar: Jar['id']
@@ -47,11 +58,16 @@ export type Note = {
   author: string
   createdAt: string
   settledAt: string | null
+  match: (TitleRef & { about: TitleAbout | null }) | null
 }
 
-export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>>
+export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef }
 
-export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>>
+export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef }
+
+export function titleOf(note: Note): string {
+  return note.match?.about?.title ?? note.title
+}
 
 export async function me(): Promise<Person> {
   return (await request('GET', '/api/me')).json()
@@ -67,6 +83,10 @@ export async function signOutOthers(): Promise<void> {
 
 export async function listNotes(): Promise<Note[]> {
   return (await request('GET', '/api/notes')).json()
+}
+
+export async function findTitles(query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
+  return (await request('GET', `/api/titles?query=${encodeURIComponent(query)}`, undefined, cancel)).json()
 }
 
 export async function addNote(note: NewNote): Promise<Note> {

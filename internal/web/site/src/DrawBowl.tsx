@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { Note } from './api.ts'
+import { titleOf, type Note } from './api.ts'
 import { BowlBack, BowlFront, VIEW_BOX } from './Bowl.tsx'
 import { signature, type Language, type Messages } from './messages.ts'
 import { BALL_SIZE, BALLS, BOWL_VIEW, PILE } from './pile.ts'
@@ -33,7 +33,7 @@ export function DrawBowl({ text, language, color, notes, onDraw, onDrawEnd, onOp
   const draw = useEffectEvent(async () => {
     drawn.current = await onDraw()
     if (!pull.current) end()
-    return drawn.current && { title: drawn.current.title, author: signature(drawn.current, language) }
+    return drawn.current && { title: titleOf(drawn.current), author: signature(drawn.current, language) }
   })
   const opened = useEffectEvent(() => {
     if (drawn.current) onOpened(drawn.current)

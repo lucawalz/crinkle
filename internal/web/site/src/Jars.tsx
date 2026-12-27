@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { NewNote, Note, NoteChange, Outcome } from './api.ts'
+import { titleOf, type NewNote, type Note, type NoteChange, type Outcome, type TitleRef } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
-import { JARS, type Jar } from './jars.ts'
+import { JARS, MATCHING_JAR, type Jar } from './jars.ts'
 import { settledOn, signature, type Language, type Messages } from './messages.ts'
+import { Matches, TitleFacts } from './titles.tsx'
+import tmdbLogo from './tmdb.svg'
+
+const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
 type Page =
   | { at: 'shelf' }
   | { at: 'account' }
+  | { at: 'about' }
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar: Jar; choose: boolean }
   | { at: 'note'; jar: Jar; id: string }
-  | { at: 'edit' | 'comment'; jar: Jar; id: string }
+  | { at: 'edit' | 'comment' | 'match'; jar: Jar; id: string }
 
 type Props = {
   text: Messages
@@ -115,7 +120,27 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
   if (page.at === 'account') {
     return (
       <Screen jar={JARS[0]} notice={notice} busy={busy} back={text.toShelf} onBack={() => go({ at: 'shelf' })}>
-        <div className="account">{account}</div>
+        <div className="account">
+          {account}
+          <button type="button" className="quiet" onClick={() => go({ at: 'about' })}>
+            {text.about}
+          </button>
+        </div>
+      </Screen>
+    )
+  }
+
+  if (page.at === 'about') {
+    return (
+      <Screen jar={JARS[0]} notice={notice} busy={busy} back={text.account} onBack={() => go({ at: 'account' })}>
+        <div className="account">
+          <h1>{text.about}</h1>
+          <p>{text.titlesFrom}</p>
+          <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">
+            <img src={tmdbLogo} alt="TMDB" width="140" />
+          </a>
+          <small lang="en">{TMDB_NOTICE}</small>
+        </div>
       </Screen>
     )
   }
@@ -138,9 +163,9 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
 
   const note = 'id' in page ? notes.find(({ id }) => id === page.id) : undefined
 
-  if (note && (page.at === 'edit' || page.at === 'comment')) {
+  if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match')) {
     const detail: Page = { at: 'note', jar, id: note.id }
-    const Form = page.at === 'edit' ? EditNote : EditComment
+    const Form = { edit: EditNote, comment: EditComment, match: MatchNote }[page.at]
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(detail)}>
         <Form key={note.id} text={text} note={note} onEdit={(change) => onEdit(note.id, change, () => setPage(detail))} />
@@ -159,6 +184,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           language={language}
           note={note}
           onEdit={() => go({ at: 'edit', jar, id: note.id })}
+          onMatch={() => go({ at: 'match', jar, id: note.id })}
           onComment={() => go({ at: 'comment', jar, id: note.id })}
           onAgain={(copy) => onAdd(copy, () => setPage(origin))}
           onSettle={(outcome) =>
@@ -269,7 +295,7 @@ function Wall({ text, language, notes, query, onQuery, onOpen, empty }: {
 }) {
   if (!notes.length) return <div className="empty">{empty}</div>
   const wanted = query.trim().toLowerCase()
-  const found = notes.filter((note) => [note.title, note.text, note.comment, note.author].some((part) => part.toLowerCase().includes(wanted)))
+  const found = notes.filter((note) => [note.title, note.text, note.comment, note.author, titleOf(note), note.match?.about?.originalTitle ?? '', ...(note.match?.about?.people ?? [])].some((part) => part.toLowerCase().includes(wanted)))
   const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' })
   return (
     <>
@@ -278,7 +304,8 @@ function Wall({ text, language, notes, query, onQuery, onOpen, empty }: {
         {found.map((note) => (
           <li key={note.id}>
             <button type="button" className="sheet" onClick={() => onOpen(note.id)}>
-              <b>{note.title}</b>
+              <b>{titleOf(note)}</b>
+              {note.state === 'jar' && !note.match && <small className="mark">{text.whichOne}</small>}
               <small>{settledOn(note, text, language) ?? `${note.author}, ${month.format(new Date(note.createdAt))}`}</small>
             </button>
           </li>
@@ -305,11 +332,12 @@ const OUTCOMES: Record<Note['state'], Outcome[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, note, onEdit, onComment, onAgain, onSettle }: {
+function NoteDetail({ text, language, note, onEdit, onMatch, onComment, onAgain, onSettle }: {
   text: Messages
   language: Language
   note: Note
   onEdit: () => void
+  onMatch: () => void
   onComment: () => void
   onAgain: (copy: NewNote) => void
   onSettle: (outcome: Outcome) => void
@@ -323,7 +351,7 @@ function NoteDetail({ text, language, note, onEdit, onComment, onAgain, onSettle
     <>
       <article className="sheet detail">
         <h1 ref={title} tabIndex={-1}>
-          {note.title}
+          {titleOf(note)}
         </h1>
         {note.text && <p className="written">{note.text}</p>}
         {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
@@ -331,6 +359,7 @@ function NoteDetail({ text, language, note, onEdit, onComment, onAgain, onSettle
         <small>{signature(note, language)}</small>
         {note.settledAt && <small>{settledOn(note, text, language)}</small>}
       </article>
+      {note.match?.about && <TitleFacts text={text} language={language} kind={note.match.kind} about={note.match.about} />}
       <div className="outcomes">
         {OUTCOMES[note.state].map((outcome) => (
           <button type="button" className="round" key={outcome} onClick={() => onSettle(outcome)}>
@@ -339,7 +368,7 @@ function NoteDetail({ text, language, note, onEdit, onComment, onAgain, onSettle
           </button>
         ))}
         {note.state === 'done' && (
-          <button type="button" className="round" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link })}>
+          <button type="button" className="round" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link, match: refOf(note) })}>
             <i aria-hidden="true">↻</i>
             {text.again}
           </button>
@@ -351,12 +380,23 @@ function NoteDetail({ text, language, note, onEdit, onComment, onAgain, onSettle
         </button>
       )}
       {(note.state === 'open' || note.state === 'jar') && (
-        <button type="button" className="quiet" onClick={onEdit}>
-          {text.edit}
-        </button>
+        <nav>
+          {!note.match && (
+            <button type="button" className="quiet" onClick={onMatch}>
+              {text.whichOne}
+            </button>
+          )}
+          <button type="button" className="quiet" onClick={onEdit}>
+            {text.edit}
+          </button>
+        </nav>
       )}
     </>
   )
+}
+
+function refOf({ match }: Note): TitleRef | undefined {
+  return match ? { kind: match.kind, id: match.id } : undefined
 }
 
 function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count: (jar: Jar) => number; onAdd: (note: NewNote) => void }) {
@@ -364,13 +404,16 @@ function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count
   const field = useRef<HTMLTextAreaElement>(null)
   const sent = useRef<NewNote>(null)
 
-  function put(into: Jar) {
+  function put(into: Jar, match?: TitleRef) {
     if (!title.trim()) {
       field.current?.focus()
       return
     }
-    if (sent.current?.title !== title || sent.current.jar !== into.id) sent.current = { id: crypto.randomUUID(), jar: into.id, title }
-    onAdd(sent.current)
+    const before = sent.current
+    const same = before?.title === title && before.jar === into.id && before.match?.kind === match?.kind && before.match?.id === match?.id
+    const note = { id: same ? before.id : crypto.randomUUID(), jar: into.id, title, match }
+    sent.current = note
+    onAdd(note)
   }
 
   return (
@@ -378,9 +421,10 @@ function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count
       <div className="sheet writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => setTitle(event.target.value)} />
       </div>
+      <Matches text={text} typed={title} onPick={(match) => put(MATCHING_JAR, match)} />
       {jar ? (
         <button type="button" className="primary" onClick={() => put(jar)}>
-          {text.putInJar}
+          {text.saveAsTyped}
         </button>
       ) : (
         <>
@@ -412,9 +456,13 @@ function EditNote({ text, note, onEdit }: { text: Messages; note: Note; onEdit: 
 
   return (
     <>
-      <div className="sheet writing">
-        <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
-      </div>
+      {note.match?.about ? (
+        <h1>{note.match.about.title}</h1>
+      ) : (
+        <div className="sheet writing">
+          <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
+        </div>
+      )}
       <label>
         {text.details}
         <textarea rows={6} value={now.text} onChange={(event) => setChange({ ...change, text: event.target.value })} />
@@ -441,6 +489,17 @@ function EditComment({ text, note, onEdit }: { text: Messages; note: Note; onEdi
       <button type="button" className="primary" onClick={() => onEdit({ comment })}>
         {text.save}
       </button>
+    </>
+  )
+}
+
+function MatchNote({ text, note, onEdit }: { text: Messages; note: Note; onEdit: (change: NoteChange) => void }) {
+  const [typed, setTyped] = useState(note.title)
+  return (
+    <>
+      <h1>{text.whichOne}</h1>
+      <input type="search" aria-label={text.search} value={typed} onChange={(event) => setTyped(event.target.value)} />
+      <Matches text={text} typed={typed} onPick={(match) => onEdit({ match })} />
     </>
   )
 }

@@ -18,6 +18,7 @@ const lighthouse = {
   comment: '',
   createdAt: '2026-10-05T18:30:00Z',
   settledAt: null,
+  match: null,
 }
 const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title: 'Papiermond', text: '', link: '', author: 'Robin' }
 const openMoon = { ...moon, state: 'open' }
@@ -29,7 +30,7 @@ const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Ro
 
 let answers: Record<string, Answer | 'offline'>
 let held: Record<string, Promise<void>>
-let sent: { request: string; content: Record<string, string> }[]
+let sent: { request: string; content: Record<string, unknown> }[]
 
 function speak(...languages: string[]) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages)
@@ -44,14 +45,14 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('scrollTo', () => Promise.resolve())
-  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const request = `${init?.method ?? 'GET'} ${path}`
     if (init?.body) sent.push({ request, content: JSON.parse(String(init.body)) })
     const answer = answers[request]
     await held[request]
     if (answer === undefined || answer === 'offline') throw new TypeError('Load failed')
     return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status })
-  })
+  }))
 })
 
 afterEach(() => {
@@ -194,7 +195,7 @@ test('inside a jar the jar step is skipped', async () => {
   await press('New idea')
   await write('Idea', 'Nachtzug')
   expect(screen.queryByRole('button', { name: 'Movies & series' })).toBeNull()
-  await press('Put it in the jar')
+  await press('Save as typed')
   expect(await screen.findByRole('button', { name: /Nachtzug/ })).toBeTruthy()
   expect(sent[0].content.jar).toBe('movies')
 })
@@ -384,7 +385,7 @@ test('a new note is visible even after a search', async () => {
   await write('Search', 'xyz')
   await press('New idea')
   await write('Idea', 'Nachtzug')
-  await press('Put it in the jar')
+  await press('Save as typed')
   expect(await screen.findByRole('button', { name: /Nachtzug/ })).toBeTruthy()
 })
 
@@ -599,4 +600,156 @@ test('a note that was deleted for good meanwhile is explained and disappears', a
   expect((await screen.findByRole('alert')).textContent).toBe('This has changed in the meantime.')
   await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'Papiermond' })).toBeNull())
   expect(listed()).toEqual(['Der Leuchtturm'])
+})
+
+const paperMoon = { kind: 'movie', id: 11, title: 'Papiermond', originalTitle: 'Paper Moon', year: '1973', poster: '/moon.jpg', people: ['Peter Bogdanovich'] }
+const nightTrain = { kind: 'tv', id: 12, title: 'Nachtzug', originalTitle: 'Nachtzug', year: '2021', poster: '', people: [] }
+const matchedMoon = {
+  ...moon,
+  title: 'papierm',
+  match: {
+    kind: 'movie',
+    id: 11,
+    about: {
+      ...paperMoon,
+      runtime: 102,
+      rating: 7.7,
+      de: { overview: 'Ein Gauner und ein Kind.', genres: ['Komödie'], trailer: 'deutsch' },
+      en: { overview: 'A con man and a child.', genres: ['Comedy'], trailer: 'english' },
+    },
+  },
+}
+const search = (query: string) => `GET /api/titles?query=${encodeURIComponent(query)}`
+
+test('typing shows matches with what tells them apart, and a tap saves the right one', async () => {
+  answers[search('papierm')] = { status: 200, body: [paperMoon, nightTrain] }
+  answers['POST /api/notes'] = { status: 201, body: { ...matchedMoon, id: 'new' } }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', ' papierm')
+  const match = await screen.findByRole('button', { name: /Papiermond/ })
+  expect(match.textContent).toMatch(/Paper Moon.*Movie, 1973.*Peter Bogdanovich/)
+  expect(match.querySelector('img')?.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w185/moon.jpg')
+  const series = screen.getByRole('button', { name: /Nachtzug/ })
+  expect(series.textContent).toBe('NachtzugSeries, 2021')
+  expect(series.querySelector('img')).toBeNull()
+  fireEvent.click(match)
+  expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Movies & series”.')
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'movies', title: ' papierm', match: { kind: 'movie', id: 11 } })
+})
+
+test('one search is sent once typing pauses, and an old answer never replaces a newer one', async () => {
+  answers[search('papier')] = { status: 200, body: [nightTrain] }
+  answers[search('papiermond')] = { status: 200, body: [paperMoon] }
+  const release = hold(search('papier'))
+  render(<App />)
+  await press('New idea')
+  const asked = () => vi.mocked(fetch).mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('/api/titles'))
+  for (const typed of ['p', 'pa', 'papier']) await write('Idea', typed)
+  await vi.waitFor(() => expect(asked()).toEqual(['/api/titles?query=papier']))
+  await write('Idea', 'papiermond')
+  await screen.findByRole('button', { name: /Papiermond/ })
+  release()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(screen.queryByRole('button', { name: /Nachtzug/ })).toBeNull()
+  expect(asked()).toHaveLength(2)
+})
+
+test('without matches or without TMDB an idea is saved as typed', async () => {
+  answers[search('Nachtzug')] = { status: 502, body: { error: 'titles unavailable' } }
+  answers[search('Nachtzüge')] = { status: 200, body: [] }
+  answers['POST /api/notes'] = { status: 201, body: { ...moon, id: 'new', title: 'Nachtzüge' } }
+  render(<App />)
+  await press('See all notes')
+  await press('New idea')
+  await write('Idea', 'Nachtzug')
+  expect(await screen.findByText('Matches cannot be shown right now.')).toBeTruthy()
+  await write('Idea', 'Nachtzüge')
+  expect(await screen.findByText('No match found.')).toBeTruthy()
+  await press('Save as typed')
+  await screen.findByRole('status')
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'movies', title: 'Nachtzüge' })
+})
+
+test('an unmatched note asks which one it is and can be matched later', async () => {
+  const request = `PATCH /api/notes/${moon.id}`
+  holds({ ...moon, title: 'papierm' }, { ...matchedMoon, id: 'other', title: 'x' })
+  answers[search('papierm')] = { status: 200, body: [nightTrain] }
+  answers[search('paper moon')] = { status: 200, body: [paperMoon] }
+  answers[request] = { status: 200, body: matchedMoon }
+  render(<App />)
+  await press('See all notes')
+  expect(screen.getAllByText('Which one?')).toHaveLength(1)
+  await press(/papierm.*Which one/)
+  await press('Which one?')
+  await screen.findByRole('button', { name: /Nachtzug/ })
+  await write('Search', 'paper moon')
+  await press(/Papiermond/)
+  expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Which one?' })).toBeNull()
+  expect(sent).toEqual([{ request, content: { match: { kind: 'movie', id: 11 } } }])
+})
+
+test.each([
+  ['en', 'See all notes', ['Movie, 1973, 102 min, ★ 7.7', 'Original title: Paper Moon', 'Comedy', 'A con man and a child.'], 'Trailer', 'english'],
+  ['de', 'Alle Zettel ansehen', ['Film, 1973, 102 Min., ★ 7,7', 'Originaltitel: Paper Moon', 'Komödie', 'Ein Gauner und ein Kind.'], 'Trailer', 'deutsch'],
+])('a matched note shows what is needed to decide in %s', async (language, all, facts, trailer, key) => {
+  speak(language)
+  holds(matchedMoon)
+  render(<App />)
+  await press(all)
+  await press(/Papiermond/)
+  expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  for (const fact of [...facts, 'Peter Bogdanovich']) expect(screen.getByText(fact)).toBeTruthy()
+  expect(screen.getByRole('link', { name: trailer }).getAttribute('href')).toBe(`https://www.youtube.com/watch?v=${key}`)
+})
+
+test('a matched note whose data has run out still shows what was typed', async () => {
+  holds({ ...matchedMoon, match: { ...matchedMoon.match, about: null } })
+  render(<App />)
+  await press('See all notes')
+  await press(/papierm/)
+  expect(screen.getByRole('heading', { name: 'papierm' })).toBeTruthy()
+  expect(screen.queryByText('Which one?')).toBeNull()
+})
+
+test('notes are found by matched and by original title', async () => {
+  holds(lighthouse, matchedMoon)
+  render(<App />)
+  await press('See all notes')
+  for (const wanted of ['papiermond', 'paper moon', 'bogdan']) {
+    await write('Search', wanted)
+    expect(listed()).toEqual(['Papiermond'])
+  }
+})
+
+test('a fresh copy of a matched memory keeps its match', async () => {
+  holds({ ...matchedMoon, state: 'done', settledAt: doneMoon.settledAt })
+  answers['POST /api/notes'] = { status: 201, body: { ...matchedMoon, id: 'new' } }
+  render(<App />)
+  await press('See all notes')
+  await press('Memories')
+  await press(/Papiermond/)
+  await press('Again sometime?')
+  await screen.findByRole('status')
+  expect(sent[0].content).toMatchObject({ title: 'papierm', match: { kind: 'movie', id: 11 } })
+})
+
+test('editing a matched note leaves its title alone', async () => {
+  holds(matchedMoon)
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  await press('Edit')
+  expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  expect(screen.queryByLabelText('Idea')).toBeNull()
+  expect(screen.getByLabelText('Details')).toBeTruthy()
+})
+
+test('the about page credits TMDB', async () => {
+  render(<App />)
+  await press('Account')
+  await press('About Crinkle')
+  expect(screen.getByRole('img', { name: 'TMDB' })).toBeTruthy()
+  expect(screen.getByText(/uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB/)).toBeTruthy()
 })
