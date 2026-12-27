@@ -13,7 +13,7 @@ One Go program serves the JSON API and the embedded React site. State lives in P
 
 ## Installation
 
-Every push to `main` that passes all checks publishes `ghcr.io/lucawalz/crinkle:main-<timestamp>-<short SHA>`. The container listens on port 8080 and answers health checks at `/healthz`.
+Each release publishes the container image `ghcr.io/lucawalz/crinkle:<version>`, for example `v0.1.0`. The container listens on port 8080 and answers health checks at `/healthz`.
 
 | Variable | Meaning |
 |---|---|
