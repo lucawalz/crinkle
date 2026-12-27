@@ -471,6 +471,7 @@ textarea {
 }
 
 .sheet.blank {
+  transition: background-color 0.25s;
   background: var(--page) url('./paper/grain.svg');
 }
 

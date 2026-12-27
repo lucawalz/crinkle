@@ -66,7 +66,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
   const inJar = (jar: Jar) => notesIn(jar, 'jar')
   const openIn = (jar: Jar) => notes.find((note) => note.jar === jar.id && note.state === 'open')
   const authors = [...new Set([...notes.map(({ author }) => author), me])].sort()
-  const colorOf = (author: string): PaperColor => (authors.indexOf(author) % 2 ? 'blue' : 'red')
+  const colorOf = (author: string, jar: Jar['id']): PaperColor => `${jar} ${authors.indexOf(author) % 2 ? 'dark' : 'light'}`
 
   useEffect(() => {
     scrollTo(0, 0)
@@ -200,13 +200,16 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
       back(origin)
     }
     return (
-      <Screen paper={colorOf(me)} blank notice={notice} busy={busy} back={text.cancel} onBack={leave}>
-        <AddNote
-          text={text}
-          jar={page.jar}
-          onAdd={(note, into) => onAdd(note, () => showAdded(into))}
-        />
-      </Screen>
+      <AddNote
+        text={text}
+        jar={page.jar}
+        frame={(into, form) => (
+          <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={leave}>
+            {form}
+          </Screen>
+        )}
+        onAdd={(note, into) => onAdd(note, () => showAdded(into))}
+      />
     )
   }
 
@@ -262,8 +265,8 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
     )
     const open = (at: 'edit' | 'match' | 'place' | 'comment') => go({ at, jar, id: note.id, fromMap })
     return (
-      <Screen paper={note.state === 'open' ? colorOf(note.author) : undefined} notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
-        {note.state === 'open' && <Paper note={note} color={colorOf(note.author)} />}
+      <Screen paper={note.state === 'open' ? colorOf(note.author, jar.id) : undefined} notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
+        {note.state === 'open' && <Paper note={note} color={colorOf(note.author, jar.id)} />}
         <NoteDetail
           key={`${note.id} ${note.state}`}
           text={text}
@@ -564,7 +567,7 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
   )
 }
 
-function AddNote({ text, jar: first, onAdd }: { text: Messages; jar: Jar; onAdd: (note: NewNote, into: Jar) => void }) {
+function AddNote({ text, jar: first, frame, onAdd }: { text: Messages; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
   const [jar, setJar] = useState(first)
   const [{ title, ...details }, setContent] = useState(draft)
   const sent = useRef<{ id: string; content: string }>(null)
@@ -594,7 +597,8 @@ function AddNote({ text, jar: first, onAdd }: { text: Messages; jar: Jar; onAdd:
     onAdd({ id, ...note }, jar)
   }
 
-  return (
+  return frame(
+    jar,
     <div className="compose">
       <div className="pick" role="group" aria-label={text.allJars}>
         {JARS.map((each) => (
@@ -615,7 +619,7 @@ function AddNote({ text, jar: first, onAdd }: { text: Messages; jar: Jar; onAdd:
           {jar.matchSource ? text.saveAsTyped : text.save}
         </button>
       )}
-    </div>
+    </div>,
   )
 }
 

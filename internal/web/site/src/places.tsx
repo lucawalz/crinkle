@@ -116,12 +116,12 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
     <>
       <h1>{text.map}</h1>
       <div className="filter" role="group" aria-label={text.allJars}>
-        {JARS.filter(({ places }) => places).map(({ id, color }) => (
+        {JARS.filter(({ places }) => places).map(({ id, papers }) => (
           <button
             type="button"
             key={id}
             aria-pressed={!hidden.includes(id)}
-            style={{ '--jar': color } as CSSProperties}
+            style={{ '--jar': papers.light.fill } as CSSProperties}
             onClick={() => onSettings({ hidden: hidden.includes(id) ? hidden.filter((each) => each !== id) : [...hidden, id] })}
           >
             {text.jars[id]}

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { JARS } from './jars.ts'
 import { crumpleOf, seedOf } from './crumple.ts'
 import { bowlOf, MOST_BALLS, settle } from './pile.ts'
 import { foldsOf, shapeAt } from './unfold.ts'
@@ -41,4 +42,17 @@ test('every note is crumpled differently, always the same way, and without spike
       expect(Math.abs(reach - outline.at(i - 1)!)).toBeLessThan(0.12)
     }
   }
+})
+
+const luminance = (color: string) =>
+  [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255).reduce((sum, part, i) => sum + (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i], 0)
+const contrast = (one: string, other: string) => {
+  const [low, high] = [luminance(one), luminance(other)].sort((a, b) => a - b)
+  return (high + 0.05) / (low + 0.05)
+}
+
+test.each(JARS)('the two papers of $id differ in lightness and are easy to read', ({ papers: { light, dark } }) => {
+  expect(luminance(light.fill)).toBeGreaterThan(luminance(dark.fill))
+  expect(contrast(light.fill, dark.fill)).toBeGreaterThan(3)
+  for (const { fill, ink } of [light, dark]) expect(contrast(fill, ink)).toBeGreaterThan(5)
 })

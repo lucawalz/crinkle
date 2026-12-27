@@ -16,7 +16,7 @@ type Props = {
   loaded: boolean
   offline?: boolean
   notes: Note[]
-  colorOf: (author: string) => PaperColor
+  colorOf: (author: string, jar: Jar['id']) => PaperColor
   front: Jar
   streamingOnly: boolean
   onRetry: () => void
@@ -83,7 +83,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
       const note = await onDraw(jar, streamingOnly && jar.matchSource === 'titles', folded, author)
       drawn.current = note
       if (!pull.current && note) onDrawEnd()
-      return note && { id: note.id, title: titleOf(note), color: colorOf(note.author) }
+      return note && { id: note.id, title: titleOf(note), color: colorOf(note.author, jar.id) }
     },
     onOut: (now: boolean) => {
       setOut(now)
@@ -149,7 +149,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
           const shown = [...each.held, ...(each.folded ? [each.folded] : [])]
             .sort((a, b) => seedOf(a.id) - seedOf(b.id))
             .slice(0, MOST_BALLS)
-            .map(({ id, author }) => ({ id, author, color: colorOf(author) }))
+            .map(({ id, author }) => ({ id, author, color: colorOf(author, jar.id) }))
           return (
             <section key={jar.id} inert={jar !== front}>
               <h2 className="unseen">{text.jars[jar.id]}</h2>

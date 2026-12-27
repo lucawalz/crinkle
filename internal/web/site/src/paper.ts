@@ -1,14 +1,12 @@
 import { CREASES, crumpleOf, FACETS, LOBES, OUTLINE_STEPS, type Crumple, type Site } from './crumple.ts'
+import { JARS, type Jar, type Paper, type Tone } from './jars.ts'
 import folds from './paper/folds.webp'
 
-export type PaperColor = 'red' | 'blue'
+export type PaperColor = `${Jar['id']} ${Tone}`
 type Pose = { x: number; y: number; open: number; radius: number }
 export type Sheet = { width: number; height: number; fold: number }
 
-export const PAPERS: Record<PaperColor, { fill: string; deep: string; ink: string }> = {
-  red: { fill: '#f4452f', deep: '#8e1208', ink: '#1b0501' },
-  blue: { fill: '#3565f2', deep: '#142c96', ink: '#ffffff' },
-}
+export const PAPERS = Object.fromEntries(JARS.flatMap(({ id, papers }) => [[`${id} light`, papers.light], [`${id} dark`, papers.dark]])) as Record<PaperColor, Paper>
 
 const MAX_DENSITY = 2
 const LONGEST_SIDE = 4096

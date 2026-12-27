@@ -152,8 +152,8 @@ export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelec
   }
 
   map.on('style.load', () => {
-    for (const { id, color } of JARS) {
-      for (const visited of [true, false]) map.addImage(iconOf(id, visited), drawPin(color, visited), { pixelRatio: PIN_SHARPNESS })
+    for (const { id, papers } of JARS) {
+      for (const visited of [true, false]) map.addImage(iconOf(id, visited), drawPin(papers.light.fill, visited), { pixelRatio: PIN_SHARPNESS })
     }
     map.addSource(PLACES, { type: 'geojson', data: featuresOf(shown), cluster: true, clusterRadius: 2 * TAP_REACH, clusterMaxZoom: CLOSEST_ZOOM, maxzoom: CLOSEST_ZOOM + 1 })
     map.addLayer({
