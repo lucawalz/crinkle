@@ -188,13 +188,13 @@ func TestBooksWorkWhileOpenLibraryIsDown(t *testing.T) {
 		t.Fatalf("matching later: got %d %q, want 200", status, body)
 	}
 	w.books.set(func(l *library) { l.down = false })
-	w.refreshTitles()
+	w.refresh()
 	if about := first.wantOnlyNote("Flusskrebse").Match.About; about == nil || about.Title != "Der Gesang der Flusskrebse" {
 		t.Errorf("got %+v, want the data once Open Library answers", about)
 	}
 	w.books.set(func(l *library) { l.searches = nil })
 	w.wait(2 * day)
-	w.refreshTitles()
+	w.refresh()
 	w.books.set(func(l *library) {
 		if len(l.searches) > 0 {
 			t.Errorf("asked again for %q, although books do not change daily", l.searches)
@@ -203,7 +203,7 @@ func TestBooksWorkWhileOpenLibraryIsDown(t *testing.T) {
 	w.books.set(func(l *library) { l.down = true })
 	w.wait(200 * day)
 	first.signIn(alex)
-	if err := w.app.RefreshTitles(t.Context()); err == nil {
+	if err := w.app.Refresh(t.Context()); err == nil {
 		t.Error("refreshing without Open Library reported no error")
 	}
 	if about := first.wantOnlyNote("Flusskrebse").Match.About; about == nil {

@@ -147,13 +147,17 @@ func getJSON(ctx context.Context, timeout time.Duration, address, token string, 
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
+	return fetchJSON(request, into)
+}
+
+func fetchJSON(request *http.Request, into any) error {
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s answered %s to %s", request.URL.Host, response.Status, request.URL.Path)
+		return statusError{response.StatusCode, fmt.Sprintf("%s answered %s to %s", request.URL.Host, response.Status, request.URL.Path)}
 	}
 	return json.NewDecoder(response.Body).Decode(into)
 }

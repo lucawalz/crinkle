@@ -38,7 +38,7 @@ type world struct {
 	google *google
 	tmdb   *tmdb
 	books  *library
-	photon *photon
+	places *places
 	app    *web.App
 	offset atomic.Int64
 	server *httptest.Server
@@ -57,7 +57,7 @@ func newWorld(t *testing.T, allowed ...string) *world {
 	w.google.set(func(g *google) { g.account = alex })
 	w.tmdb = startTMDB(t)
 	w.books = startLibrary(t)
-	w.photon = startPhoton(t)
+	w.places = startPlaces(t)
 	w.start(allowed...)
 	return w
 }
@@ -76,7 +76,8 @@ func (w *world) start(allowed ...string) {
 		TMDBToken:         tmdbToken,
 		OpenLibraryURL:    w.books.url,
 		CoversURL:         w.books.url,
-		PhotonURL:         w.photon.url,
+		PlacesURL:         w.places.url,
+		PlacesKey:         placesKey,
 		AllowedEmails:     allowed,
 		StreamingServices: "Netflix=8,1796; Prime Video = 9 , 2100",
 		IdleLimit:         90 * day,
@@ -94,9 +95,9 @@ func (w *world) start(allowed ...string) {
 	w.app, w.server = app, server
 }
 
-func (w *world) refreshTitles() {
+func (w *world) refresh() {
 	w.t.Helper()
-	if err := w.app.RefreshTitles(w.t.Context()); err != nil {
+	if err := w.app.Refresh(w.t.Context()); err != nil {
 		w.t.Log(err)
 	}
 }

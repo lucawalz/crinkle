@@ -245,7 +245,7 @@ func TestAddingWorksWhileTMDBIsDown(t *testing.T) {
 		t.Errorf("got %+v, want the picked title without its data", got)
 	}
 	w.tmdb.set(func(m *tmdb) { m.down = false })
-	w.refreshTitles()
+	w.refresh()
 	if got := train(); got.About == nil || got.About.Title != "Nachtzug" {
 		t.Errorf("got %+v, want the data once TMDB answers", got)
 	}
@@ -301,13 +301,13 @@ func TestStoredTitlesAreRefreshedBeforeSixMonths(t *testing.T) {
 	about := func() *title { return first.wantOnlyNote("papierm").Match.About }
 	w.wait(100 * day)
 	first.signIn(alex)
-	w.refreshTitles()
+	w.refresh()
 	if got := about(); got.Title != "Papiermond" {
 		t.Errorf("after 100 days: got %q, want no refresh yet", got.Title)
 	}
 	w.wait(70 * day)
 	first.signIn(alex)
-	w.refreshTitles()
+	w.refresh()
 	if got := about(); got.Title != "Papiermond, neu" {
 		t.Errorf("after 170 days: got %q, want a refresh", got.Title)
 	}
@@ -315,17 +315,17 @@ func TestStoredTitlesAreRefreshedBeforeSixMonths(t *testing.T) {
 	w.tmdb.set(func(m *tmdb) { m.down = true })
 	w.wait(170 * day)
 	first.signIn(alex)
-	w.refreshTitles()
+	w.refresh()
 	if about() == nil {
 		t.Error("a failed refresh dropped data that may still be kept")
 	}
 	w.wait(11 * day)
-	w.refreshTitles()
+	w.refresh()
 	if got := about(); got != nil {
 		t.Errorf("after 181 days without a refresh: got %+v, want nothing", got)
 	}
 	w.tmdb.set(func(m *tmdb) { m.down = false })
-	w.refreshTitles()
+	w.refresh()
 	if about() == nil {
 		t.Error("the title did not come back once TMDB answered again")
 	}

@@ -25,7 +25,7 @@ const (
 	tmdbURL                  = "https://api.themoviedb.org/3"
 	openLibraryURL           = "https://openlibrary.org"
 	coversURL                = "https://covers.openlibrary.org"
-	photonURL                = "https://photon.komoot.io"
+	placesURL                = "https://places.googleapis.com"
 	listenAddress            = ":8080"
 	day                      = 24 * time.Hour
 	defaultIdleLimit         = 90 * day
@@ -79,6 +79,10 @@ func run() error {
 	if tmdbToken == "" {
 		slog.Warn("TMDB_TOKEN is not set, so titles cannot be matched")
 	}
+	placesKey := os.Getenv("GOOGLE_PLACES_KEY")
+	if placesKey == "" {
+		slog.Warn("GOOGLE_PLACES_KEY is not set, so places cannot be searched")
+	}
 	app, err := web.New(startCtx, pool, web.Config{
 		PublicURL:         os.Getenv("PUBLIC_URL"),
 		Issuer:            googleIssuer,
@@ -88,7 +92,8 @@ func run() error {
 		TMDBToken:         tmdbToken,
 		OpenLibraryURL:    openLibraryURL,
 		CoversURL:         coversURL,
-		PhotonURL:         photonURL,
+		PlacesURL:         placesURL,
+		PlacesKey:         placesKey,
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
 		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultStreamingServices),
 		IdleLimit:         idleLimit,
@@ -101,7 +106,7 @@ func run() error {
 		return err
 	}
 
-	go keepFresh(ctx, app.RefreshTitles)
+	go keepFresh(ctx, app.Refresh)
 	return serve(ctx, &http.Server{
 		Addr:         listenAddress,
 		Handler:      app,
@@ -130,7 +135,7 @@ func keepFresh(ctx context.Context, refresh func(context.Context) error) {
 	defer ticker.Stop()
 	for {
 		if err := refresh(ctx); err != nil {
-			slog.Warn("not every title could be refreshed", "error", err)
+			slog.Warn("not every title and place could be refreshed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

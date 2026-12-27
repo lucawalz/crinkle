@@ -594,7 +594,7 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
   }
 
   function pickPlace(found: Place) {
-    write({ title: found.name.toLowerCase().includes(title.trim().toLowerCase()) ? found.name : title, place: found })
+    write({ place: found })
   }
 
   function changeRoute(change: NoteChange) {

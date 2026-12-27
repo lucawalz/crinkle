@@ -61,13 +61,13 @@ export type Streaming = { services: string[] | null; others: string[] | null }
 
 export type Position = { latitude: number; longitude: number }
 
-export type Place = Position & { name: string }
+export type Place = Position & { name: string; googleId?: string }
 
 export type Point = [longitude: number, latitude: number]
 
 export type Route = Point[][]
 
-export type FoundPlace = Place & { town: string; country: string }
+export type FoundPlace = { id: string; name: string; area: string }
 
 export type FoundTitle = TitleRef & TitleSummary
 
@@ -139,6 +139,10 @@ export async function findTitles(source: MatchSource, query: string, cancel: Abo
 
 export async function findPlaces(query: string, language: string, cancel: AbortSignal): Promise<FoundPlace[]> {
   return (await request('GET', `/api/places?${new URLSearchParams({ query, language })}`, undefined, cancel)).json()
+}
+
+export async function locatePlace(id: string, cancel: AbortSignal): Promise<Position & { googleId: string }> {
+  return (await request('GET', `/api/places/${id}`, undefined, cancel)).json()
 }
 
 export async function addNote(note: NewNote): Promise<Note> {

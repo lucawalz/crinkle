@@ -11,6 +11,8 @@ import tmdbLogo from './tmdb.svg'
 
 const EXPECTED_MATCHES = 4
 const OPEN_LIBRARY_SITE = 'https://openlibrary.org'
+const GOOGLE_MAPS_TERMS = 'https://maps.google.com/help/terms_maps/'
+const GOOGLE_PRIVACY = 'https://policies.google.com/privacy'
 const OPEN_STREET_MAP_SITE = 'https://www.openstreetmap.org/copyright'
 const OPEN_FREE_MAP_SITE = 'https://openfreemap.org'
 const TRAILERS = 'https://www.youtube.com/watch?v='
@@ -158,6 +160,16 @@ export function Credits({ text }: { text: Messages }) {
         ,{' '}
         <a href={OPEN_FREE_MAP_SITE} target="_blank" rel="noreferrer">
           OpenFreeMap
+        </a>
+      </p>
+      <p>
+        {text.placesFrom}:{' '}
+        <a href={GOOGLE_MAPS_TERMS} target="_blank" rel="noreferrer" translate="no">
+          Google Maps
+        </a>
+        ,{' '}
+        <a href={GOOGLE_PRIVACY} target="_blank" rel="noreferrer">
+          {text.privacy}
         </a>
       </p>
     </div>

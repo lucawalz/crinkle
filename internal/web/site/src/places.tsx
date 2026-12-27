@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { findPlaces, isOnMap, titleOf, type Note, type NoteChange, type Place, type Position, type Route } from './api.ts'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { findPlaces, isOnMap, locatePlace, titleOf, type Note, type NoteChange, type Place, type Position, type Route } from './api.ts'
 import Skeleton from 'react-loading-skeleton'
 import { JARS, TYPING_PAUSES_MS, type Jar } from './jars.ts'
 import type { View } from './map.ts'
@@ -158,18 +158,18 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
 export function MapOfNote({ text, language, title, place, route }: { text: Messages; language: Language; title: string; place: Place | null; route: Route | null }) {
   return (
     <section className="place">
-      {place && <p>{place.name}</p>}
+      {place && !place.googleId && <p>{place.name}</p>}
       <PlaceMap key={JSON.stringify([place, route])} text={text} language={language} place={place ?? undefined} route={route ?? undefined} />
-      {place && <MapButtons place={place} />}
+      {place && <MapButtons place={place} title={title} />}
       {route && <ExportRoute text={text} title={title} route={route} />}
     </section>
   )
 }
 
-function MapButtons({ place }: { place: Place }) {
+function MapButtons({ place, title }: { place: Place; title: string }) {
   const position = `${place.latitude},${place.longitude}`
-  const apple = `coordinate=${position}&name=${encodeURIComponent(place.name)}`
-  const google = new URLSearchParams({ api: '1', query: position })
+  const apple = `coordinate=${position}&name=${encodeURIComponent(place.googleId ? title : place.name)}`
+  const google = new URLSearchParams({ api: '1', query: position, ...(place.googleId && { query_place_id: place.googleId }) })
   return (
     <nav>
       <a href={APPLE_MAPS + apple} target="_blank" rel="noreferrer">
@@ -199,22 +199,22 @@ export function PlaceFields({ text, language, title, start = '', place, route, o
     setTyped(value)
     setQuery(value)
     setName(value)
-    if (place) onPlace({ ...place, name: value })
+    if (place && !place.googleId) onPlace({ ...place, name: value })
   }
 
   function pick(found: Place) {
-    setTyped(found.name)
     setQuery('')
-    setName(found.name)
+    setName('')
     onPlace(found)
   }
 
   return (
     <>
       <input type="search" aria-label={text.searchPlace} placeholder={text.searchPlace} value={typed} onChange={(event) => type(event.target.value)} />
-      <FoundPlaces text={text} language={language} typed={query} unavailable={text.placesUnavailable} onPick={pick} />
-      <p className="hint">{place ? name.trim() || title : text.pinHint}</p>
-      <PlaceMap text={text} language={language} place={place} route={route} onPin={(position) => onPlace({ name, ...position })} />
+      <FoundPlaces text={text} language={language} typed={query} unavailable={text.placesUnavailable} onPick={pick} onPinInstead={() => setQuery('')}>
+        <p className="hint">{place ? name.trim() || title : text.pinHint}</p>
+        <PlaceMap text={text} language={language} place={place} route={route} onPin={(position) => onPlace({ name, ...position })} />
+      </FoundPlaces>
     </>
   )
 }
@@ -239,12 +239,37 @@ export function EditPlace({ text, language, note, onEdit }: { text: Messages; la
   )
 }
 
-export function FoundPlaces({ text, language, typed, unavailable, onPick }: { text: Messages; language: Language; typed: string; unavailable: string; onPick: (place: Place) => void }) {
+export function FoundPlaces({ text, language, typed, unavailable, onPick, onPinInstead, children }: {
+  text: Messages
+  language: Language
+  typed: string
+  unavailable: string
+  onPick: (place: Place) => void
+  onPinInstead?: () => void
+  children?: ReactNode
+}) {
   const search = useCallback((query: string, cancel: AbortSignal) => findPlaces(query, language, cancel), [language])
   const answer = useSearch(typed, search, TYPING_PAUSES_MS.places)
+  const locating = useRef<AbortController>(null)
+  const [failedFor, setFailedFor] = useState<string>()
+  const waits = answer?.searching && !answer.found?.length
+  const failed = answer && !waits && (!answer.found || failedFor === typed)
 
-  if (!answer) return
-  if (answer.searching && !answer.found?.length)
+  useEffect(() => () => locating.current?.abort(), [typed])
+
+  async function pick(id: string) {
+    locating.current?.abort()
+    const running = new AbortController()
+    locating.current = running
+    try {
+      const at = await locatePlace(id, running.signal)
+      if (!running.signal.aborted) onPick({ name: '', ...at })
+    } catch {
+      if (!running.signal.aborted) setFailedFor(typed)
+    }
+  }
+
+  if (waits)
     return (
       <ul className="places skeleton" aria-busy="true" aria-label={text.searchPlace}>
         {Array.from({ length: EXPECTED_PLACES }, (_, i) => (
@@ -255,18 +280,33 @@ export function FoundPlaces({ text, language, typed, unavailable, onPick }: { te
         ))}
       </ul>
     )
-  if (!answer.found) return <p className="hint">{unavailable}</p>
-  if (!answer.found.length) return <p className="hint">{text.noPlace}</p>
-  return (
-    <ul className="places" aria-busy={answer.searching}>
-      {answer.found.map(({ name, latitude, longitude, town, country }) => (
-        <li key={`${name} ${latitude} ${longitude}`}>
-          <button type="button" onClick={() => onPick({ name, latitude, longitude })}>
-            <b>{name}</b>
-            <small>{[town, country].filter(Boolean).join(', ')}</small>
+  if (answer?.found?.length && !failed)
+    return (
+      <>
+        <ul className="places" aria-busy={answer.searching}>
+          {answer.found.map(({ id, name, area }) => (
+            <li key={id}>
+              <button type="button" onClick={() => pick(id)}>
+                <b>{name}</b>
+                <small>{area}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="hint" translate="no">
+          Google Maps
+        </p>
+        {onPinInstead && (
+          <button type="button" className="quiet" onClick={onPinInstead}>
+            {text.pinInstead}
           </button>
-        </li>
-      ))}
-    </ul>
+        )}
+      </>
+    )
+  return (
+    <>
+      {answer && <p className="hint">{failed ? unavailable : text.noPlace}</p>}
+      {children}
+    </>
   )
 }

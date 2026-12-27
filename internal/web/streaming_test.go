@@ -71,19 +71,19 @@ func TestStreamingIsRefreshedDailyForHeldNotes(t *testing.T) {
 	netflix, nothing := streaming{Services: []string{"Netflix"}, Others: []string{}}, streaming{Services: []string{}, Others: []string{}}
 
 	w.wait(day - time.Hour)
-	w.refreshTitles()
+	w.refresh()
 	first.wantStreaming(firstID, nothing)
 
 	w.wait(2 * time.Hour)
 	w.tmdb.set(func(m *tmdb) { m.down = true })
-	w.refreshTitles()
+	w.refresh()
 	first.wantStreaming(firstID, nothing)
 	if got := first.noteWith(firstID).Match.CheckedAt; !got.Equal(checked) {
 		t.Errorf("a failed refresh changed the age from %v to %v", checked, got)
 	}
 
 	w.tmdb.set(func(m *tmdb) { m.down = false })
-	w.refreshTitles()
+	w.refresh()
 	first.wantStreaming(firstID, netflix)
 	first.wantStreaming(secondID, nothing)
 	if got := first.noteWith(firstID).Match.CheckedAt; got.Sub(checked) < day {

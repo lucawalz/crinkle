@@ -28,7 +28,7 @@ const (
 	selectNotes = `
 		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
 			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about, 'checkedAt', refreshed_at) END,
-			CASE WHEN latitude IS NOT NULL THEN jsonb_build_object('name', place_name, 'latitude', latitude, 'longitude', longitude) END, route,
+			CASE WHEN latitude IS NOT NULL THEN jsonb_build_object('name', place_name, 'latitude', latitude, 'longitude', longitude, 'googleId', google_place_id) END, route,
 			` + isOpen + ` AND coalesce(NOT $2::bigint = ANY (unfolded_by), false), ` + isResting + `,
 			array(SELECT photos.id FROM photos WHERE note_id = notes.id ORDER BY position)
 		FROM notes JOIN people ON people.id = author_id
@@ -210,12 +210,12 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		createdAt = content.CreatedAt
 	}
 	kind, titleID := content.Match.columns()
-	placeName, latitude, longitude := content.Place.columns()
+	placeName, latitude, longitude, googleID := content.Place.columns()
 	created, err := s.pool.Exec(r.Context(), `
-		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id, place_name, latitude, longitude, route)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT DO NOTHING`,
+		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id, place_name, latitude, longitude, route, google_place_id, located_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $15::text IS NOT NULL THEN $16::timestamptz END) ON CONFLICT DO NOTHING`,
 		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
-		currentSession(r).personID, createdAt, kind, titleID, placeName, latitude, longitude, content.Route)
+		currentSession(r).personID, createdAt, kind, titleID, placeName, latitude, longitude, content.Route, googleID, s.config.Now())
 	if err != nil {
 		failRequest(w, r, "add a note", err)
 		return
@@ -281,7 +281,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, titleID := change.Match.columns()
-	placeName, latitude, longitude := change.Place.columns()
+	placeName, latitude, longitude, googleID := change.Place.columns()
 	_, err = s.pool.Exec(r.Context(), `
 		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
 			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment),
@@ -289,9 +289,11 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 			place_name = CASE WHEN $9 THEN $10 ELSE place_name END,
 			latitude = CASE WHEN $9 THEN $11 ELSE latitude END,
 			longitude = CASE WHEN $9 THEN $12 ELSE longitude END,
-			route = CASE WHEN $13 THEN $14 ELSE route END
+			route = CASE WHEN $13 THEN $14 ELSE route END,
+			google_place_id = CASE WHEN $9 THEN $15 ELSE google_place_id END,
+			located_at = CASE WHEN NOT $9 OR google_place_id = $15 THEN located_at WHEN $15::text IS NOT NULL THEN $16::timestamptz END
 		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID,
-		change.NoPlace || change.Place != nil, placeName, latitude, longitude, change.NoRoute || change.Route != nil, change.Route)
+		change.NoPlace || change.Place != nil, placeName, latitude, longitude, change.NoRoute || change.Route != nil, change.Route, googleID, s.config.Now())
 	if isUniqueViolation(err) && s.refusedAsDuplicate(w, r, changed) {
 		return
 	}

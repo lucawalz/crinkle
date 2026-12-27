@@ -33,7 +33,8 @@ type Config struct {
 	TMDBToken         string
 	OpenLibraryURL    string
 	CoversURL         string
-	PhotonURL         string
+	PlacesURL         string
+	PlacesKey         string
 	AllowedEmails     []string
 	StreamingServices string
 	IdleLimit         time.Duration
@@ -50,7 +51,7 @@ type server struct {
 	google  googleProvider
 	tmdb    tmdbClient
 	library libraryClient
-	photon  photonClient
+	places  placesClient
 	covers  *coverStore
 
 	decoding sync.Mutex
@@ -58,7 +59,7 @@ type server struct {
 
 type App struct {
 	http.Handler
-	RefreshTitles func(context.Context) error
+	Refresh func(context.Context) error
 }
 
 func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
@@ -75,7 +76,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	if err := migrate(ctx, pool); err != nil {
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
-	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, photon: photonClient{url: config.PhotonURL}, covers: newCoverStore(config.CoversURL)}
+	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, places: placesClient{url: config.PlacesURL, key: config.PlacesKey}, covers: newCoverStore(config.CoversURL)}
 	if err := s.endRemovedSessions(ctx); err != nil {
 		return nil, fmt.Errorf("end the sessions of removed people: %w", err)
 	}
@@ -88,6 +89,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	api.HandleFunc("GET /api/books", searchTitles(s.searchBooks))
 	api.HandleFunc("GET /api/covers/{id}", s.showCover)
 	api.HandleFunc("GET /api/places", s.searchPlaces)
+	api.HandleFunc("GET /api/places/{id}", s.locatePlace)
 	api.HandleFunc("GET /api/notes", s.listNotes)
 	api.HandleFunc("POST /api/notes", s.addNote)
 	api.HandleFunc("PATCH /api/notes/{id}", s.editNote)
@@ -105,7 +107,11 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	mux.Handle("/api/", s.requireSession(api))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("/", s.site)
-	return &App{secure(http.NewCrossOriginProtection().Handler(mux)), s.refreshTitles}, nil
+	return &App{secure(http.NewCrossOriginProtection().Handler(mux)), s.refresh}, nil
+}
+
+func (s *server) refresh(ctx context.Context) error {
+	return errors.Join(s.refreshTitles(ctx), s.refreshPlaces(ctx))
 }
 
 func (c Config) validate() error {

@@ -1056,6 +1056,7 @@ test('the about page credits TMDB and Open Library', async () => {
   expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('https://openlibrary.org')
   expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'OpenFreeMap' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Google Maps' })).toBeTruthy()
 })
 
 test('a wrong match can be replaced', async () => {
@@ -1442,6 +1443,8 @@ test('choosing another jar keeps the typed idea and explains the jar', async () 
 
 const lakePlace = { name: 'Pragser Wildsee', latitude: 46.6947, longitude: 12.0858 }
 const trip = { ...recipe, jar: 'travel', title: 'Dolomiten', place: lakePlace }
+const lakeFound = { id: 'lake-id', name: 'Pragser Wildsee', area: 'Prags, Italien' }
+const lakeAt = { googleId: 'lake-id', latitude: lakePlace.latitude, longitude: lakePlace.longitude }
 const placeSearch = (query: string) => `GET /api/places?${new URLSearchParams({ query, language: 'en' })}`
 
 test('a note with a place shows it on a map with buttons for both map apps', async () => {
@@ -1457,6 +1460,16 @@ test('a note with a place shows it on a map with buttons for both map apps', asy
   expect(screen.getByRole('link', { name: 'Google Maps' }).getAttribute('href')).toBe('https://www.google.com/maps/search/?api=1&query=46.6947%2C12.0858')
   await press(/Travel/)
   expect(map.remove).toHaveBeenCalledOnce()
+})
+
+test('a place from Google leads to exactly this place and shows only the own title', async () => {
+  holds({ ...trip, place: { ...lakeAt, name: 'Alter Titel' } })
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  expect((await screen.findByRole('link', { name: 'Google Maps' })).getAttribute('href')).toBe('https://www.google.com/maps/search/?api=1&query=46.6947%2C12.0858&query_place_id=lake-id')
+  expect(screen.getByRole('link', { name: 'Apple Maps' }).getAttribute('href')).toContain('name=Dolomiten')
+  expect(screen.queryByText('Alter Titel')).toBeNull()
 })
 
 test('the map buttons stay when the map does not load', async () => {
@@ -1486,7 +1499,8 @@ test('a note without a place shows no map, and only some jars offer one', async 
 })
 
 test('a new travel idea shows that it searches, and a tapped place appears on a map before saving', async () => {
-  answers[placeSearch('pragser')] = { status: 200, body: [{ ...lakePlace, town: 'Prags', country: 'Italien' }] }
+  answers[placeSearch('pragser')] = { status: 200, body: [lakeFound] }
+  answers['GET /api/places/lake-id'] = { status: 200, body: lakeAt }
   answers['POST /api/notes'] = { status: 201, body: trip }
   const release = hold(placeSearch('pragser'))
   render(<App />)
@@ -1496,10 +1510,10 @@ test('a new travel idea shows that it searches, and a tapped place appears on a 
   expect(screen.getByRole('list', { name: 'Search for a place' }).getAttribute('aria-busy')).toBe('true')
   release()
   await press(/Pragser Wildsee/)
-  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1]).toMatchObject({ place: lakePlace }))
+  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1]).toMatchObject({ place: lakeAt }))
   await press('Save')
   await screen.findByRole('status')
-  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'travel', title: 'Pragser Wildsee', text: '', link: '', place: lakePlace })
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'travel', title: 'pragser', text: '', link: '', place: { ...lakeAt, name: 'pragser' } })
 })
 
 test('a new tour can get an address, details and a link, and the pin keeps the last typed name', async () => {
@@ -1511,7 +1525,8 @@ test('a new tour can get an address, details and a link, and the pin keeps the l
   await press('Add a place')
   await vi.waitFor(() => expect(map.showMap).toHaveBeenCalled())
   await write('Search for a place', 'Hauptstraße 1')
-  act(() => map.showMap.mock.calls[0][1].onPin({ latitude: 46.7, longitude: 12.1 }))
+  await screen.findByText(/place search is not available/)
+  act(() => map.showMap.mock.calls.at(-1)![1].onPin({ latitude: 46.7, longitude: 12.1 }))
   await press('Details')
   await write('Details', 'Badesachen')
   await write('Link', 'https://example.com')
@@ -1525,7 +1540,9 @@ test('a place is found by name, moved by hand and saved', async () => {
   const request = `PATCH /api/notes/${trip.id}`
   holds({ ...trip, place: null })
   answers[placeSearch('xyz')] = { status: 200, body: [] }
-  answers[placeSearch('Lago')] = { status: 200, body: [{ ...lakePlace, town: 'Prags', country: 'Italien' }] }
+  answers[placeSearch('Lago')] = { status: 200, body: [lakeFound] }
+  answers['GET /api/places/lake-id'] = { status: 200, body: lakeAt }
+  answers[placeSearch('Lago di')] = { status: 200, body: [lakeFound] }
   answers[request] = { status: 200, body: trip }
   render(<App />)
   await openJar('Travel')
@@ -1538,12 +1555,23 @@ test('a place is found by name, moved by hand and saved', async () => {
   await write('Search for a place', 'Lago')
   const found = await screen.findByRole('button', { name: /Pragser Wildsee/ })
   expect(found.textContent).toBe('Pragser WildseePrags, Italien')
-  fireEvent.click(found)
-  expect(map.pin).toHaveBeenLastCalledWith({ latitude: lakePlace.latitude, longitude: lakePlace.longitude })
+  expect(screen.getByText('Google Maps')).toBeTruthy()
+  map.showMap.mockClear()
+  await press('Set the pin yourself')
+  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1].place).toBeUndefined())
+  await write('Search for a place', 'Lago di')
+  answers['GET /api/places/lake-id'] = { status: 502, body: {} }
+  await press(/Pragser Wildsee/)
+  expect(await screen.findByText(/place search is not available/)).toBeTruthy()
+  answers['GET /api/places/lake-id'] = { status: 200, body: lakeAt }
+  map.showMap.mockClear()
+  await write('Search for a place', 'Lago')
+  await press(/Pragser Wildsee/)
+  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1].place).toMatchObject(lakeAt))
   act(() => map.showMap.mock.calls[0][1].onPin({ latitude: 46.7, longitude: 12.1 }))
   await press('Save')
   expect(await screen.findByRole('button', { name: 'Change the place' })).toBeTruthy()
-  expect(sent).toEqual([{ request, content: { place: { name: 'Pragser Wildsee', latitude: 46.7, longitude: 12.1 } } }])
+  expect(sent).toEqual([{ request, content: { place: { name: 'Dolomiten', latitude: 46.7, longitude: 12.1 } } }])
 })
 
 test('without the search the pin is set by hand and keeps what was typed', async () => {
