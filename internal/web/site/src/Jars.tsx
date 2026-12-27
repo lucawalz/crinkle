@@ -13,7 +13,7 @@ import { drawSheet, fitTitle, PAPERS, type PaperColor } from './paper.ts'
 import { Shelf } from './Shelf.tsx'
 import { usePaper } from './usePaper.ts'
 import { useTrail } from './trail.ts'
-import { draft, forgetDraft, keepDraft, type Draft } from './waiting.ts'
+import { draftOf, keepDraft, type Draft } from './waiting.ts'
 import { useUploads } from './uploads.ts'
 
 type Page =
@@ -191,13 +191,13 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
   if (page.at === 'add') {
     const { origin } = page
     const showAdded = (into: Jar) => {
-      forgetDraft()
+      keepDraft(into.id)
       setQuery('')
       setFront(into)
       goBack(origin)
     }
-    const leave = () => {
-      forgetDraft()
+    const leave = (from: Jar) => {
+      keepDraft(from.id)
       back(origin)
     }
     return (
@@ -206,7 +206,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
         language={language}
         jar={page.jar}
         frame={(into, form) => (
-          <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={leave}>
+          <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => leave(into)}>
             {form}
           </Screen>
         )}
@@ -571,15 +571,7 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
 
 function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages; language: Language; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
   const [jar, setJar] = useState(first)
-  const [{ title, place, ...details }, setContent] = useState(draft)
-  const [route, setRoute] = useState<Route>()
-  const [placing, setPlacing] = useState(false)
-  const [detailing, setDetailing] = useState(false)
-  const [mapVersion, setMapVersion] = useState(0)
-  const showsPlace = jar.places && Boolean(placing || place || (jar.routes && route))
-  const showsDetails = jar.recipe || (jar.places && Boolean(detailing || details.text || details.link))
-  const sent = useRef<{ id: string; content: string }>(null)
-  const field = useRef<HTMLTextAreaElement>(null)
+  const [routes, setRoutes] = useState<Partial<Record<Jar['id'], Route>>>({})
   const picked = useRef<HTMLButtonElement>(null)
 
   useLayoutEffect(() => {
@@ -587,10 +579,43 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
     row.scrollLeft = picked.current!.offsetLeft - (row.clientWidth - picked.current!.offsetWidth) / 2
   }, [jar])
 
+  return frame(
+    jar,
+    <div className="compose">
+      <div className="pick" role="group" aria-label={text.allJars}>
+        {JARS.map((each) => (
+          <button type="button" key={each.id} ref={each === jar ? picked : undefined} aria-pressed={each === jar} onClick={() => setJar(each)}>
+            <Icon shape={each.id} />
+            {text.jars[each.id]}
+          </button>
+        ))}
+      </div>
+      <NewSheet key={jar.id} text={text} language={language} jar={jar} route={routes[jar.id]} onRoute={(route) => setRoutes({ ...routes, [jar.id]: route })} onAdd={onAdd} />
+    </div>,
+  )
+}
+
+function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
+  text: Messages
+  language: Language
+  jar: Jar
+  route?: Route
+  onRoute: (route?: Route) => void
+  onAdd: (note: NewNote, into: Jar) => void
+}) {
+  const [{ title, place, ...details }, setContent] = useState(() => draftOf(jar.id))
+  const [placing, setPlacing] = useState(false)
+  const [detailing, setDetailing] = useState(false)
+  const [mapVersion, setMapVersion] = useState(0)
+  const showsPlace = jar.places && Boolean(placing || place || (jar.routes && route))
+  const showsDetails = jar.recipe || (jar.places && Boolean(detailing || details.text || details.link))
+  const sent = useRef<{ id: string; content: string }>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+
   function write(change: Partial<Draft>) {
     const content = { title, place, ...details, ...change }
     setContent(content)
-    keepDraft(content)
+    keepDraft(jar.id, content)
   }
 
   function pickPlace(found: Place) {
@@ -598,7 +623,7 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
   }
 
   function changeRoute(change: NoteChange) {
-    setRoute(change.route)
+    onRoute(change.route)
     if (change.place) write({ place: change.place })
     setMapVersion(mapVersion + 1)
   }
@@ -628,22 +653,13 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
     onAdd({ id, ...note }, jar)
   }
 
-  return frame(
-    jar,
-    <div className="compose">
-      <div className="pick" role="group" aria-label={text.allJars}>
-        {JARS.map((each) => (
-          <button type="button" key={each.id} ref={each === jar ? picked : undefined} aria-pressed={each === jar} onClick={() => setJar(each)}>
-            <Icon shape={each.id} />
-            {text.jars[each.id]}
-          </button>
-        ))}
-      </div>
+  return (
+    <>
       {text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
       <div className="writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
       </div>
-      {jar.matchSource && <Matches key={jar.id} text={text} source={jar.matchSource} typed={title} onPick={put} />}
+      {jar.matchSource && <Matches text={text} source={jar.matchSource} typed={title} onPick={put} />}
       {showsPlace && (
         <section className="placing">
           <PlaceFields key={mapVersion} text={text} language={language} title={title} start={title.trim()} place={place} route={jar.routes && route} onPlace={(chosen) => write({ place: chosen })} />
@@ -678,8 +694,8 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
           {jar.matchSource ? text.saveAsTyped : text.save}
         </button>
       )}
-      {jar.places && !showsPlace && <FoundPlaces key={jar.id} text={text} language={language} typed={title} unavailable={text.matchesUnavailable} onPick={pickPlace} />}
-    </div>,
+      {jar.places && !showsPlace && <FoundPlaces text={text} language={language} typed={title} unavailable={text.matchesUnavailable} onPick={pickPlace} />}
+    </>
   )
 }
 

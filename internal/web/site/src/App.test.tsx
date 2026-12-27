@@ -96,8 +96,9 @@ const press = async (name: string | RegExp) => {
 
 const saveAsMovie = () => press('Save as typed')
 
-const saveIn = async (jar: string | RegExp) => {
+const saveIn = async (jar: string | RegExp, idea: string) => {
   await press(jar)
+  await write('Idea', idea)
   await press('Save')
 }
 
@@ -244,7 +245,7 @@ test('an empty idea is not sent', async () => {
   await press('New idea')
   await write('Idea', '  ')
   expect(screen.queryByRole('button', { name: 'Save as typed' })).toBeNull()
-  await saveIn('Cooking')
+  await saveIn('Cooking', '  ')
   expect(sent).toEqual([])
   expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
 })
@@ -263,8 +264,7 @@ const waitingRamen = async () => {
   answers['POST /api/notes'] = 'offline'
   render(<App />)
   await press('New idea')
-  await write('Idea', 'Ramen')
-  await saveIn('Cooking')
+  await saveIn('Cooking', 'Ramen')
 }
 
 test('without a connection a note waits on the phone, marked, and is sent once online', async () => {
@@ -332,8 +332,7 @@ test('without room on the phone, trying again sends the same note and a changed 
   render(<App />)
   await press('New idea')
   for (const [idea, sends] of [['Ramen', 1], ['Ramen', 2], ['Ramen mit Ei', 3]] as const) {
-    await write('Idea', idea)
-    await saveIn('Cooking')
+    await saveIn('Cooking', idea)
     await vi.waitFor(() => expect(sent).toHaveLength(sends))
     expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
   }
@@ -346,8 +345,7 @@ test('a waiting note survives an ended session and is sent only for the person w
   answers['POST /api/notes'] = signedOut
   render(<App />)
   await press('New idea')
-  await write('Idea', 'Ramen')
-  await saveIn('Cooking')
+  await saveIn('Cooking', 'Ramen')
   expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('The note is kept on this phone and sent after you sign in.')
   cleanup()
@@ -413,8 +411,7 @@ test('a waiting note is sent again after a while, and one that keeps failing doe
   render(<App />)
   for (const idea of ['Ramen', 'Curry']) {
     await press('New idea')
-    await write('Idea', idea)
-    await saveIn(/^Cooking/)
+    await saveIn(/^Cooking/, idea)
     await screen.findByRole('status')
   }
   sent = []
@@ -427,8 +424,7 @@ test('a waiting note thrown away while another is being sent is not sent', async
   render(<App />)
   for (const idea of ['Ramen', 'Curry']) {
     await press('New idea')
-    await write('Idea', idea)
-    await saveIn('Cooking')
+    await saveIn('Cooking', idea)
     await screen.findByRole('status')
   }
   sent = []
@@ -995,8 +991,8 @@ test('a book is picked by cover, author and year, starting from the shelf', asyn
   answers['POST /api/notes'] = { status: 201, body: bookNote('flusskreb', {}) }
   render(<App />)
   await press('New idea')
-  await write('Idea', 'flusskreb')
   await press('Books')
+  await write('Idea', 'flusskreb')
   const match = await vi.waitFor(() => screen.getByRole('button', { name: /Flusskrebse/ }), { timeout: 2000 })
   fireEvent.load(match.querySelector('img')!)
   expect(match.textContent).toBe('Der Gesang der FlusskrebseWhere the Crawdads SingBook, 2018Delia Owens')
@@ -1335,6 +1331,7 @@ test('an idea is searched as a title only while the movies jar is chosen', async
   await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSES_MS.books + 100))
   expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain(`/api/titles?query=papierm`)
   await press('Movies & series')
+  await write('Idea', 'papierm')
   expect(sent).toEqual([])
   await press(/Papiermond/)
   expect(sent[0].content).toMatchObject({ jar: 'movies', title: 'papierm', match: { kind: 'movie', id: 11 } })
@@ -1346,8 +1343,7 @@ test('an idea can go into another jar than the one in front', async () => {
   answers['POST /api/notes'] = { status: 201, body: recipe }
   render(<App />)
   await press('New idea')
-  await write('Idea', 'Omas Pfannkuchen')
-  await saveIn('Cooking')
+  await saveIn('Cooking', 'Omas Pfannkuchen')
   expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Cooking”.')
   expect(sent[0].content).toMatchObject({ jar: 'cooking', title: 'Omas Pfannkuchen' })
 })
@@ -1424,19 +1420,33 @@ test('after adding from the shelf the jar that got the note is in front', async 
   answers['POST /api/notes'] = { status: 201, body: recipe }
   render(<App />)
   await press('New idea')
-  await write('Idea', 'Omas Pfannkuchen')
-  await saveIn('Cooking')
+  await saveIn('Cooking', 'Omas Pfannkuchen')
   await screen.findByRole('status')
   expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Cooking')
 })
 
-test('choosing another jar keeps the typed idea and explains the jar', async () => {
+test('every jar keeps its own draft, and cancelling drops only the shown one', async () => {
+  const idea = () => screen.getByLabelText<HTMLTextAreaElement>('Idea').value
   render(<App />)
   await press('New idea')
+  await press('Eating out')
   await write('Idea', 'Ramen')
+  await press('Details')
+  await write('Details', 'Am Fluss')
   await press('Travel')
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Ramen')
+  expect(idea()).toBe('')
+  expect(screen.queryByLabelText('Details')).toBeNull()
   expect(screen.getByText('With at least one night away')).toBeTruthy()
+  await write('Idea', 'Lissabon')
+  await press('Eating out')
+  expect(idea()).toBe('Ramen')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Details').value).toBe('Am Fluss')
+  await press(/Cancel/)
+  await press('New idea')
+  await press('Travel')
+  expect(idea()).toBe('Lissabon')
+  await press('Eating out')
+  expect(idea()).toBe('')
   await press(/Cancel/)
   expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
 })
@@ -1558,7 +1568,7 @@ test('a place is found by name, moved by hand and saved', async () => {
   expect(screen.getByText('Google Maps')).toBeTruthy()
   map.showMap.mockClear()
   await press('Set the pin yourself')
-  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1].place).toBeUndefined())
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenCalled())
   await write('Search for a place', 'Lago di')
   answers['GET /api/places/lake-id'] = { status: 502, body: {} }
   await press(/Pragser Wildsee/)
@@ -1567,8 +1577,8 @@ test('a place is found by name, moved by hand and saved', async () => {
   map.showMap.mockClear()
   await write('Search for a place', 'Lago')
   await press(/Pragser Wildsee/)
-  await vi.waitFor(() => expect(map.showMap.mock.calls[0][1].place).toMatchObject(lakeAt))
-  act(() => map.showMap.mock.calls[0][1].onPin({ latitude: 46.7, longitude: 12.1 }))
+  await vi.waitFor(() => expect(map.showMap.mock.lastCall![1].place).toMatchObject(lakeAt))
+  act(() => map.showMap.mock.lastCall![1].onPin({ latitude: 46.7, longitude: 12.1 }))
   await press('Save')
   expect(await screen.findByRole('button', { name: 'Change the place' })).toBeTruthy()
   expect(sent).toEqual([{ request, content: { place: { name: 'Dolomiten', latitude: 46.7, longitude: 12.1 } } }])

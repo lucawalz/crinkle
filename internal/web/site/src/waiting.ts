@@ -2,11 +2,13 @@ import type { NewNote, Note, Person, Refusal } from './api.ts'
 
 const WAITING = 'waiting-notes'
 const PERSON = 'person'
-const DRAFT = 'draft'
+const DRAFTS = 'draft'
 
 export type WaitingNote = { person: Person; createdAt: string; note: NewNote; refused?: Refusal }
 
 export type Draft = Pick<Note, 'title' | 'text' | 'link'> & Pick<NewNote, 'place'>
+
+type Drafts = Partial<Record<Note['jar'], Draft>>
 
 function read<Value>(key: string): Value | undefined {
   try {
@@ -45,16 +47,16 @@ export function forgetPerson() {
   forget(PERSON)
 }
 
-export function draft(): Draft {
-  return read(DRAFT) ?? { title: '', text: '', link: '' }
+export function draftOf(jar: Note['jar']): Draft {
+  return read<Drafts>(DRAFTS)?.[jar] ?? { title: '', text: '', link: '' }
 }
 
-export function keepDraft(draft: Draft) {
-  write(DRAFT, draft)
+export function keepDraft(jar: Note['jar'], draft?: Draft) {
+  write(DRAFTS, { ...read<Drafts>(DRAFTS), [jar]: draft })
 }
 
-export function forgetDraft() {
-  forget(DRAFT)
+export function forgetDrafts() {
+  forget(DRAFTS)
 }
 
 export function waitingNotes(): WaitingNote[] {

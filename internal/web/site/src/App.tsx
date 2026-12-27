@@ -27,7 +27,7 @@ import {
 import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
-import { asNote, forgetDraft, forgetPerson, keepWaiting, knownPerson, markRefused, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
+import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownPerson, markRefused, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 
 type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[]; loaded: boolean; unreachable?: boolean }
 
@@ -209,14 +209,14 @@ export function App() {
     } catch (error) {
       const refused = refusalOf(error)
       if (refused) stopWaiting(note.id)
-      if (kept && error instanceof SignedOutError) forgetDraft()
+      if (kept && error instanceof SignedOutError) forgetDrafts()
       if (!kept || refused || error instanceof SignedOutError) throw error
     }
   }
 
   function endSession() {
     saves.current += 1
-    forgetDraft()
+    forgetDrafts()
     setView({ at: 'signed-out' })
   }
 
