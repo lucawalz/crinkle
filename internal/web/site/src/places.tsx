@@ -3,6 +3,7 @@ import { findPlaces, isOnMap, titleOf, type Note, type NoteChange, type Place, t
 import { JARS, TYPING_PAUSES_MS, type Jar } from './jars.ts'
 import type { View } from './map.ts'
 import type { Language, Messages } from './messages.ts'
+import { ExportRoute } from './route.tsx'
 import { useSearch } from './search.ts'
 
 const EXPECTED_PLACES = 3
@@ -153,12 +154,13 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
   )
 }
 
-export function MapOfNote({ text, language, place, route }: { text: Messages; language: Language; place: Place | null; route: Route | null }) {
+export function MapOfNote({ text, language, title, place, route }: { text: Messages; language: Language; title: string; place: Place | null; route: Route | null }) {
   return (
     <section className="place">
       {place && <p>{place.name}</p>}
       <PlaceMap key={JSON.stringify([place, route])} text={text} language={language} place={place ?? undefined} route={route ?? undefined} />
       {place && <MapButtons place={place} />}
+      {route && <ExportRoute text={text} title={title} route={route} />}
     </section>
   )
 }

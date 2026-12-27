@@ -10,6 +10,10 @@ const TOLERANCE_GROWTH = 2
 const METERS_PER_DEGREE = 111_320
 const DECIMALS = 5
 
+const GPX = 'http://www.topografix.com/GPX/1/1'
+const GPX_TYPE = 'application/gpx+xml'
+const NOT_IN_FILE_NAMES = /[\s\\/:*?"<>|]+/g
+
 export class RouteTooBigError extends Error {}
 
 export async function readRoute(file: Blob): Promise<Route> {
@@ -71,4 +75,23 @@ function metersFromLine(point: Point, start: Point, end: Point): number {
 
 function round(degrees: number): number {
   return Number(degrees.toFixed(DECIMALS))
+}
+
+export function gpxFile(name: string, route: Route): File {
+  const gpx = document.implementation.createDocument(GPX, 'gpx')
+  const add = (parent: Element, tag: string) => parent.appendChild(gpx.createElementNS(GPX, tag))
+  const root = gpx.documentElement
+  root.setAttribute('version', '1.1')
+  root.setAttribute('creator', 'Crinkle')
+  const track = add(root, 'trk')
+  add(track, 'name').textContent = name
+  for (const line of route) {
+    const segment = add(track, 'trkseg')
+    for (const [longitude, latitude] of line) {
+      const point = add(segment, 'trkpt')
+      point.setAttribute('lat', String(latitude))
+      point.setAttribute('lon', String(longitude))
+    }
+  }
+  return new File([new XMLSerializer().serializeToString(gpx)], `${name.replace(NOT_IN_FILE_NAMES, ' ').trim() || 'Tour'}.gpx`, { type: GPX_TYPE })
 }

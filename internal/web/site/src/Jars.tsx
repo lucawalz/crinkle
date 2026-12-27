@@ -482,7 +482,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
       <NoteSheet text={text} language={language} note={note} />
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
-      {(note.place || note.route) && <MapOfNote text={text} language={language} place={note.place} route={note.route} />}
+      {(note.place || note.route) && <MapOfNote text={text} language={language} title={titleOf(note)} place={note.place} route={note.route} />}
       {note.state === 'done' && photos}
       {note.state === 'done' && (
         <button type="button" className="quiet" onClick={onComment}>
