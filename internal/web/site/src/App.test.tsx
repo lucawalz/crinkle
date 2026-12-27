@@ -879,3 +879,82 @@ test('a crumpled note the other person settled meanwhile is explained', async ()
   expect((await screen.findByRole('alert')).textContent).toBe('This has changed in the meantime.')
   expect(await screen.findByText('Done on November 20, 2026')).toBeTruthy()
 })
+
+const streamed = (services: string[] | null, others: string[] | null, checkedAt = new Date().toISOString()) => ({
+  ...matchedMoon,
+  match: { ...matchedMoon.match, checkedAt, about: { ...matchedMoon.match.about, streaming: { services, others } } },
+})
+
+const openPapermoon = async () => {
+  await press('See all notes')
+  await press(/Papiermond/)
+}
+
+test('a matched note highlights our streaming services and credits JustWatch', async () => {
+  holds(streamed(['Netflix', 'Disney+'], ['RTL+']))
+  render(<App />)
+  await openPapermoon()
+  const services = within(screen.getByRole('list', { name: 'Streaming in Germany' }))
+  expect(services.getAllByRole('listitem').map((item) => [item.textContent, item.querySelector('strong') !== null])).toEqual([
+    ['Netflix', true],
+    ['Disney+', true],
+    ['RTL+', false],
+  ])
+  expect(screen.getByRole('link', { name: 'JustWatch' }).getAttribute('href')).toBe('https://www.justwatch.com')
+  expect(screen.queryByText(/^As of/)).toBeNull()
+})
+
+test('a title without a subscription and outdated information are both said', async () => {
+  holds(streamed([], [], '2026-11-20T12:00:00Z'))
+  render(<App />)
+  await openPapermoon()
+  expect(screen.getByText('Not included in any subscription right now.')).toBeTruthy()
+  expect(screen.getByText('As of November 20, 2026')).toBeTruthy()
+})
+
+test('streaming is left out while it is unknown and on memories', async () => {
+  holds(streamed(null, null))
+  render(<App />)
+  await openPapermoon()
+  expect(screen.queryByRole('link', { name: 'JustWatch' })).toBeNull()
+  cleanup()
+  holds({ ...streamed(['Netflix'], []), state: 'done', settledAt: doneMoon.settledAt })
+  render(<App />)
+  await press('See all notes')
+  await press('Memories')
+  await press(/Papiermond/)
+  expect(screen.queryByText('Netflix')).toBeNull()
+})
+
+test('a draw is limited to our services only when the switch is on', async () => {
+  answers[drawMovies] = { status: 200, body: openMoon }
+  answers[`${drawMovies}?streaming=true`] = { status: 409, body: { error: 'nothing streams' } }
+  answers[`POST /api/notes/${moon.id}/unfold`] = { status: 200, body: openMoon }
+  render(<App />)
+  const limit = await screen.findByRole<HTMLInputElement>('switch', { name: 'Only what streams on our services' })
+  expect(limit.checked).toBe(false)
+  fireEvent.click(limit)
+  await press('Open any note')
+  expect((await screen.findByRole('alert')).textContent).toBe('There is nothing to draw that streams on your services right now.')
+  await press('See all notes')
+  await press(/To the jar/)
+  expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(true)
+  fireEvent.click(screen.getByRole('switch'))
+  holds(lighthouse, openMoon)
+  await press('Open any note')
+  expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+})
+
+test('the switch is only shown when there is something to draw', async () => {
+  holds({ ...openMoon, folded: true })
+  render(<App />)
+  await screen.findByRole('button', { name: 'Unfold it' })
+  expect(screen.queryByRole('switch')).toBeNull()
+})
+
+test('the about page credits JustWatch', async () => {
+  render(<App />)
+  await press('Account')
+  await press('About Crinkle')
+  expect(screen.getByRole('link', { name: 'JustWatch' })).toBeTruthy()
+})

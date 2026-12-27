@@ -8,6 +8,7 @@ import {
   listNotes,
   NoRedrawError,
   NoteOpenError,
+  NothingStreamsError,
   me,
   settleNote,
   signOut,
@@ -40,6 +41,7 @@ function explain(text: Messages, error: unknown): string {
   if (error instanceof DuplicateError) return text.duplicate(error.author)
   if (error instanceof NoteOpenError) return text.noteOpen
   if (error instanceof NoRedrawError) return text.noRedraw
+  if (error instanceof NothingStreamsError) return text.nothingStreams
   if (error instanceof ChangedError) return text.changed
   return error instanceof TooLongError ? text.tooLong : text.unreachable
 }
@@ -107,14 +109,15 @@ export function App() {
     if (error instanceof ChangedError) void load()
   }
 
-  async function draw(jar: Jar, folded?: Note): Promise<Note | undefined> {
+  async function draw(jar: Jar, streamingOnly: boolean, folded?: Note): Promise<Note | undefined> {
     setNotice(null)
     drawing.current = true
     try {
-      return folded ?? (await drawNote(jar.id))
+      return folded ?? (await drawNote(jar.id, streamingOnly))
     } catch (error) {
       drawing.current = false
-      fail(error, error instanceof ChangedError || error instanceof NoRedrawError ? explain(text, error) : text.drawOffline)
+      const refused = [ChangedError, NoRedrawError, NothingStreamsError].some((refusal) => error instanceof refusal)
+      fail(error, refused ? explain(text, error) : text.drawOffline)
     }
   }
 

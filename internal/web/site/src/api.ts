@@ -11,6 +11,7 @@ export class TooLongError extends Error {}
 export class ChangedError extends Error {}
 export class NoteOpenError extends ChangedError {}
 export class NoRedrawError extends Error {}
+export class NothingStreamsError extends Error {}
 
 export class DuplicateError extends Error {
   readonly author: string
@@ -31,6 +32,7 @@ async function request(method: string, path: string, content?: unknown, cancel?:
     const refusal: { error: string; author: string } = await response.json()
     if (refusal.error === 'duplicate') throw new DuplicateError(refusal.author)
     if (refusal.error === 'no redraw left') throw new NoRedrawError()
+    if (refusal.error === 'nothing streams') throw new NothingStreamsError()
     throw refusal.error === 'another note is open' ? new NoteOpenError() : new ChangedError()
   }
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`)
@@ -49,9 +51,11 @@ type TitleSummary = { title: string; originalTitle: string; year: string; poster
 
 type TitleTexts = { overview: string; genres: string[]; trailer: string }
 
+export type Streaming = { services: string[] | null; others: string[] | null }
+
 export type FoundTitle = TitleRef & TitleSummary
 
-export type TitleAbout = TitleSummary & { runtime: number; rating: number; de: TitleTexts; en: TitleTexts }
+export type TitleAbout = TitleSummary & { runtime: number; rating: number; de: TitleTexts; en: TitleTexts; streaming: Streaming }
 
 export type Note = {
   id: string
@@ -64,7 +68,7 @@ export type Note = {
   author: string
   createdAt: string
   settledAt: string | null
-  match: (TitleRef & { about: TitleAbout | null }) | null
+  match: (TitleRef & { about: TitleAbout | null; checkedAt: string }) | null
   folded: boolean
   resting: boolean
 }
@@ -118,8 +122,8 @@ export async function editNote(id: string, change: NoteChange): Promise<Note> {
   return (await request('PATCH', `/api/notes/${id}`, change)).json()
 }
 
-export async function drawNote(jar: Jar['id']): Promise<Note> {
-  return (await request('POST', `/api/jars/${jar}/draw`)).json()
+export async function drawNote(jar: Jar['id'], streamingOnly: boolean): Promise<Note> {
+  return (await request('POST', `/api/jars/${jar}/draw${streamingOnly ? '?streaming=true' : ''}`)).json()
 }
 
 export async function unfoldNote(id: string): Promise<Note> {

@@ -4,7 +4,7 @@ import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { settledOn, signature, type Language, type Messages } from './messages.ts'
-import { Credits, Matches, TitleFacts } from './titles.tsx'
+import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 
 type Page =
   | { at: 'shelf' }
@@ -23,7 +23,7 @@ type Props = {
   busy: boolean
   account: ReactNode
   clearNotice: () => void
-  onDraw: (jar: Jar, folded?: Note) => Promise<Note | undefined>
+  onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
   onSettle: (note: Note, next: State, done: () => void) => void
@@ -34,6 +34,7 @@ type Props = {
 export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
+  const [streamingOnly, setStreamingOnly] = useState(false)
   const notesIn = (jar: Jar, state: Outcome) =>
     notes
       .filter((note) => note.jar === jar.id && note.state === state)
@@ -82,7 +83,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     color={jar.color}
                     label={folded ? text.unfold : text.drawAny}
                     notes={folded ? count + 1 : count}
-                    onDraw={() => onDraw(jar, folded)}
+                    onDraw={() => onDraw(jar, streamingOnly, folded)}
                     onDrawEnd={onDrawEnd}
                     onOpened={(note) => {
                       onOpened(note)
@@ -91,6 +92,12 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                   />
                 ) : (
                   <Bowl color={jar.color} notes={count} />
+                )}
+                {drawable && (
+                  <label className="limit">
+                    <input type="checkbox" role="switch" checked={streamingOnly} onChange={(event) => setStreamingOnly(event.target.checked)} />
+                    {text.streamingOnly}
+                  </label>
                 )}
                 {count > 0 && !open && !drawable && <p className="hint">{text.onlyResting}</p>}
                 {open && !folded && (
@@ -356,6 +363,7 @@ function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onCommen
         {note.settledAt && <small>{settledOn(note, text, language)}</small>}
       </article>
       {note.match?.about && <TitleFacts text={text} language={language} kind={note.match.kind} about={note.match.about} />}
+      {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} on={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
           <button type="button" className="round" key={next} onClick={() => onSettle(next)}>

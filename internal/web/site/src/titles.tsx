@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { findTitles, type FoundTitle, type TitleAbout, type TitleRef } from './api.ts'
-import type { Language, Messages } from './messages.ts'
+import { findTitles, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import { longDate, type Language, type Messages } from './messages.ts'
 import tmdbLogo from './tmdb.svg'
 
 const POSTERS = 'https://image.tmdb.org/t/p/w185'
 const TRAILERS = 'https://www.youtube.com/watch?v='
 const TYPING_PAUSE_MS = 300
+const JUSTWATCH_SITE = 'https://www.justwatch.com'
+const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
 const TMDB_SITE = 'https://www.themoviedb.org'
 const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
@@ -71,6 +73,41 @@ export function TitleFacts({ text, language, kind, about }: { text: Messages; la
   )
 }
 
+export function StreamingOn({ text, language, on, checkedAt }: { text: Messages; language: Language; on?: Streaming; checkedAt: string }) {
+  const [outdated] = useState(() => Date.now() - Date.parse(checkedAt) > OUTDATED_AFTER_MS)
+  if (!on?.services || !on.others) return
+  return (
+    <section className="streaming">
+      {on.services.length + on.others.length > 0 ? (
+        <ul aria-label={text.streaming}>
+          {on.services.map((name) => (
+            <li key={name}>
+              <strong>{name}</strong>
+            </li>
+          ))}
+          {on.others.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>{text.noSubscription}</p>
+      )}
+      {outdated && <small>{text.asOf(longDate(checkedAt, language))}</small>}
+      <small>
+        {text.streaming}: <JustWatch />
+      </small>
+    </section>
+  )
+}
+
+function JustWatch() {
+  return (
+    <a href={JUSTWATCH_SITE} target="_blank" rel="noreferrer">
+      JustWatch
+    </a>
+  )
+}
+
 export function Credits({ text }: { text: Messages }) {
   return (
     <div className="account">
@@ -80,6 +117,9 @@ export function Credits({ text }: { text: Messages }) {
         <img src={tmdbLogo} alt="TMDB" width="140" />
       </a>
       <small lang="en">{TMDB_NOTICE}</small>
+      <p>
+        {text.streaming}: <JustWatch />
+      </p>
     </div>
   )
 }

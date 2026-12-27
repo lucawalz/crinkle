@@ -23,6 +23,11 @@ export const messages = {
     actions: { open: 'Choose this one', done: 'Done', jar: 'Back in the jar', binned: 'Throw away' },
     settled: { open: 'This is your open note now.', done: 'Done!', jar: 'It is back in the jar.', binned: 'Thrown away.' },
     noRedraw: 'That was it for today. You can still choose a note yourself.',
+    streamingOnly: 'Only what streams on our services',
+    nothingStreams: 'There is nothing to draw that streams on your services right now.',
+    streaming: 'Streaming in Germany',
+    noSubscription: 'Not included in any subscription right now.',
+    asOf: (date: string) => `As of ${date}`,
     onlyResting: 'There is no other note to draw today.',
     drawnForYou: 'A note was drawn for you two. Unfold it!',
     noteOpen: 'Another note is open already.',
@@ -88,6 +93,11 @@ export const messages = {
     actions: { open: 'Den nehmen wir', done: 'Gemacht', jar: 'Zurück ins Glas', binned: 'Wegwerfen' },
     settled: { open: 'Das ist jetzt euer offener Zettel.', done: 'Gemacht!', jar: 'Liegt wieder im Glas.', binned: 'Weggeworfen.' },
     noRedraw: 'Das war’s für heute. Du kannst dir aber selbst einen Zettel aussuchen.',
+    streamingOnly: 'Nur, was bei unseren Diensten läuft',
+    nothingStreams: 'Gerade gibt es nichts zu ziehen, was bei euren Diensten läuft.',
+    streaming: 'Streaming in Deutschland',
+    noSubscription: 'Gerade in keinem Abo enthalten.',
+    asOf: (date: string) => `Stand: ${date}`,
     onlyResting: 'Heute gibt es keinen anderen Zettel zum Ziehen.',
     drawnForYou: 'Für euch wurde ein Zettel gezogen. Klapp ihn auf!',
     noteOpen: 'Es ist schon ein anderer Zettel offen.',
@@ -146,7 +156,11 @@ export function signature(note: Note, language: Language): string {
   return `${note.author}, ${time.format(new Date(note.createdAt))}`
 }
 
+export function longDate(moment: string, language: Language): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(moment))
+}
+
 export function settledOn(note: Note, text: Messages, language: Language): string | undefined {
   if (!note.settledAt || (note.state !== 'done' && note.state !== 'binned')) return
-  return text.settledOn[note.state](new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(note.settledAt)))
+  return text.settledOn[note.state](longDate(note.settledAt, language))
 }
