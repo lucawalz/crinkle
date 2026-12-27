@@ -1,19 +1,29 @@
 import { useEffect, useState } from 'react'
 import { findTitles, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import type { Jar } from './jars.ts'
 import { longDate, type Language, type Messages } from './messages.ts'
 import tmdbLogo from './tmdb.svg'
 
 const POSTERS = 'https://image.tmdb.org/t/p/w185'
+const COVERS = 'https://covers.openlibrary.org/b/id/'
+const OPEN_LIBRARY_SITE = 'https://openlibrary.org'
 const TRAILERS = 'https://www.youtube.com/watch?v='
 export const TYPING_PAUSE_MS = 300
+const PAUSE_MS = { titles: TYPING_PAUSE_MS, books: 800 }
 const JUSTWATCH_SITE = 'https://www.justwatch.com'
 const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
 const TMDB_SITE = 'https://www.themoviedb.org'
 const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
+type Source = NonNullable<Jar['matches']>
+
 type Answer = { query: string; found?: FoundTitle[] }
 
-export function Matches({ text, typed, onPick }: { text: Messages; typed: string; onPick: (match: TitleRef) => void }) {
+function imageOf(kind: TitleRef['kind'], poster: string): string {
+  return kind === 'book' ? `${COVERS}${poster}-M.jpg` : POSTERS + poster
+}
+
+export function Matches({ text, source, typed, onPick }: { text: Messages; source: Source; typed: string; onPick: (match: TitleRef) => void }) {
   const [answer, setAnswer] = useState<Answer>()
   const query = typed.trim()
 
@@ -23,12 +33,12 @@ export function Matches({ text, typed, onPick }: { text: Messages; typed: string
     const show = (found?: FoundTitle[]) => {
       if (!search.signal.aborted) setAnswer({ query, found })
     }
-    const pause = setTimeout(() => findTitles(query, search.signal).then(show, () => show()), TYPING_PAUSE_MS)
+    const pause = setTimeout(() => findTitles(source, query, search.signal).then(show, () => show()), PAUSE_MS[source])
     return () => {
       clearTimeout(pause)
       search.abort()
     }
-  }, [query])
+  }, [source, query])
 
   if (!query || !answer) return
   if (!answer.found) return <p className="hint">{text.matchesUnavailable}</p>
@@ -38,9 +48,9 @@ export function Matches({ text, typed, onPick }: { text: Messages; typed: string
       {answer.found.map(({ kind, id, title, originalTitle, year, poster, people }) => (
         <li key={`${kind} ${id}`}>
           <button type="button" onClick={() => onPick({ kind, id })}>
-            {poster ? <img src={POSTERS + poster} alt="" /> : <i aria-hidden="true" />}
-            <b>{title}</b>
-            {originalTitle !== title && <small>{originalTitle}</small>}
+            {poster ? <img src={imageOf(kind, poster)} alt="" /> : <i aria-hidden="true" />}
+            <b>{title || originalTitle}</b>
+            {title && originalTitle !== title && <small>{originalTitle}</small>}
             <small>{[text.kinds[kind], year].filter(Boolean).join(', ')}</small>
             {people.length > 0 && <small>{people.join(', ')}</small>}
           </button>
@@ -50,16 +60,16 @@ export function Matches({ text, typed, onPick }: { text: Messages; typed: string
   )
 }
 
-export function TitleFacts({ text, language, kind, about }: { text: Messages; language: Language; kind: TitleRef['kind']; about: TitleAbout }) {
+export function TitleFacts({ text, language, title, kind, about }: { text: Messages; language: Language; title: string; kind: TitleRef['kind']; about: TitleAbout }) {
   const { overview, genres, trailer } = about[language]
   const rating = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const facts = [text.kinds[kind], about.year, about.runtime > 0 && text.minutes(about.runtime), about.rating > 0 && `★ ${rating.format(about.rating)}`]
   return (
     <section className="facts">
-      {about.poster && <img src={POSTERS + about.poster} alt="" />}
+      {about.poster && <img src={imageOf(kind, about.poster)} alt="" />}
       <div>
         <p>{facts.filter(Boolean).join(', ')}</p>
-        {about.originalTitle !== about.title && <p>{text.originalTitle(about.originalTitle)}</p>}
+        {about.originalTitle !== title && <p>{text.originalTitle(about.originalTitle)}</p>}
         {about.people.length > 0 && <p>{about.people.join(', ')}</p>}
         {genres.length > 0 && <p>{genres.join(', ')}</p>}
         {trailer && (
@@ -131,6 +141,12 @@ export function Credits({ text }: { text: Messages }) {
       <small lang="en">{TMDB_NOTICE}</small>
       <p>
         <JustWatch text={text} />
+      </p>
+      <p>
+        {text.booksFrom}:{' '}
+        <a href={OPEN_LIBRARY_SITE} target="_blank" rel="noreferrer">
+          Open Library
+        </a>
       </p>
     </div>
   )

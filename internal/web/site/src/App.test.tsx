@@ -930,12 +930,57 @@ test('editing a matched note leaves its title alone', async () => {
   expect(screen.getByLabelText('Details')).toBeTruthy()
 })
 
-test('the about page credits TMDB', async () => {
+const crawdads = { kind: 'book', id: 21, title: 'Der Gesang der Flusskrebse', originalTitle: 'Where the Crawdads Sing', year: '2018', poster: '200', people: ['Delia Owens'] }
+const noFacts = { runtime: 0, rating: 0, de: { overview: '', genres: [], trailer: '' }, en: { overview: '', genres: [], trailer: '' }, streaming: { services: null, others: null } }
+const bookNote = (title: string, about: object) => ({ ...recipe, jar: 'books', title, match: { kind: 'book', id: 21, checkedAt: recipe.createdAt, about: { ...crawdads, ...noFacts, ...about } } })
+
+test('a book is picked by cover, author and year, starting from the shelf', async () => {
+  answers['GET /api/books?query=flusskreb'] = { status: 200, body: [crawdads, { ...crawdads, id: 22, title: '', originalTitle: 'Maailman mittaajat', poster: '' }] }
+  answers['POST /api/notes'] = { status: 201, body: bookNote('flusskreb', {}) }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'flusskreb')
+  await press('Books')
+  const match = await vi.waitFor(() => screen.getByRole('button', { name: /Flusskrebse/ }), { timeout: 2000 })
+  expect(match.textContent).toBe('Der Gesang der FlusskrebseWhere the Crawdads SingBook, 2018Delia Owens')
+  expect(match.querySelector('img')?.getAttribute('src')).toBe('https://covers.openlibrary.org/b/id/200-M.jpg')
+  expect(screen.getByRole('button', { name: /Maailman mittaajat/ })).toBeTruthy()
+  fireEvent.click(match)
+  await screen.findByRole('status')
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'books', title: 'flusskreb', match: { kind: 'book', id: 21 } })
+})
+
+test.each([
+  ['a German title is shown', 'flusskreb', {}, 'Der Gesang der Flusskrebse', 'Original title: Where the Crawdads Sing'],
+  ['the typed title stays with a foreign one', 'Die Vermessung der Welt', { title: '', originalTitle: 'Maailman mittaajat' }, 'Die Vermessung der Welt', 'Original title: Maailman mittaajat'],
+  ['a half-typed foreign title is completed', ' maailman mit', { title: '', originalTitle: 'Maailman mittaajat' }, 'Maailman mittaajat', undefined],
+])('a matched book: %s', async (_, typed, about, heading, original) => {
+  holds(bookNote(typed, about))
+  render(<App />)
+  await openJar('Books')
+  await press(new RegExp(heading))
+  expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
+  expect(screen.queryByText(/Original title/)?.textContent).toBe(original)
+  expect(screen.getByText('Book, 2018')).toBeTruthy()
+  expect(screen.queryByText(/JustWatch/)).toBeNull()
+})
+
+test('an unmatched book asks which one it is, and the books offer no streaming switch', async () => {
+  holds({ ...recipe, jar: 'books' })
+  render(<App />)
+  await press('Books')
+  expect(screen.queryAllByRole('switch').filter((each) => !each.closest('[inert]'))).toEqual([])
+  await press('See all notes')
+  expect(screen.getByText('Which one?')).toBeTruthy()
+})
+
+test('the about page credits TMDB and Open Library', async () => {
   render(<App />)
   await press('Account')
   await press('About Crinkle')
   expect(screen.getByRole('img', { name: 'TMDB' })).toBeTruthy()
   expect(screen.getByText(/uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('https://openlibrary.org')
 })
 
 test('a wrong match can be replaced', async () => {
@@ -1255,9 +1300,9 @@ test('editing a recipe with a link alone suggests pasting the text and saves wit
 })
 
 test('fields of one kind of jar are not offered in the others', async () => {
-  holds(recipe, { ...lighthouse, jar: 'books', id: 'book' })
+  holds(recipe, { ...lighthouse, jar: 'activities', id: 'activity' })
   render(<App />)
-  await press('Books')
+  await press('Activities')
   expect(screen.queryByRole('switch')).toBeNull()
   await press('See all notes')
   expect(screen.queryByText('Which one?')).toBeNull()

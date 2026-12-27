@@ -46,7 +46,7 @@ export type Outcome = 'done' | 'jar' | 'binned'
 
 export type State = Outcome | 'open'
 
-export type TitleRef = { kind: 'movie' | 'tv'; id: number }
+export type TitleRef = { kind: 'movie' | 'tv' | 'book'; id: number }
 
 type TitleSummary = { title: string; originalTitle: string; year: string; poster: string; people: string[] }
 
@@ -82,7 +82,8 @@ export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 't
 export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef }
 
 export function titleOf(note: Note): string {
-  return note.match?.about?.title ?? note.title
+  const { title, originalTitle = '' } = note.match?.about ?? {}
+  return title || (originalTitle.toLowerCase().includes(note.title.trim().toLowerCase()) ? originalTitle : note.title)
 }
 
 export function refOf({ match }: Note): TitleRef | undefined {
@@ -110,8 +111,8 @@ export async function listNotes(): Promise<Note[]> {
   return (await request('GET', '/api/notes')).json()
 }
 
-export async function findTitles(query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
-  return (await request('GET', `/api/titles?query=${encodeURIComponent(query)}`, undefined, cancel)).json()
+export async function findTitles(source: NonNullable<Jar['matches']>, query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
+  return (await request('GET', `/api/${source}?query=${encodeURIComponent(query)}`, undefined, cancel)).json()
 }
 
 export async function addNote(note: NewNote): Promise<Note> {
