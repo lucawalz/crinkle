@@ -146,7 +146,7 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
   )
 }
 
-export function PlaceOfNote({ text, language, place, route }: { text: Messages; language: Language; place: Place | null; route: Route | null }) {
+export function MapOfNote({ text, language, place, route }: { text: Messages; language: Language; place: Place | null; route: Route | null }) {
   return (
     <section className="place">
       {place && <p>{place.name}</p>}

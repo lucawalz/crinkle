@@ -1,7 +1,12 @@
 import { useRef, useState } from 'react'
-import { titleOf, type Note, type NoteChange } from './api.ts'
+import { titleOf, type Note, type NoteChange, type Position, type Route } from './api.ts'
 import { readRoute, RouteTooBigError } from './gpx.ts'
 import type { Messages } from './messages.ts'
+
+function startsAt(route: Route | null, { latitude, longitude }: Position): boolean {
+  const start = route?.[0][0]
+  return start?.[0] === longitude && start[1] === latitude
+}
 
 export function RouteFile({ text, note, onEdit }: { text: Messages; note: Note; onEdit: (change: NoteChange) => void }) {
   const picker = useRef<HTMLInputElement>(null)
@@ -13,7 +18,8 @@ export function RouteFile({ text, note, onEdit }: { text: Messages; note: Note; 
     try {
       const route = await readRoute(file)
       const [longitude, latitude] = route[0][0]
-      onEdit(note.place ? { route } : { route, place: { name: titleOf(note), latitude, longitude } })
+      const place = { name: note.place?.name ?? titleOf(note), latitude, longitude }
+      onEdit(!note.place || startsAt(note.route, note.place) ? { route, place } : { route })
     } catch (error) {
       setProblem(error instanceof RouteTooBigError ? text.routeTooBig : text.routeUnreadable)
     }

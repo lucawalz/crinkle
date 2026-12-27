@@ -6,6 +6,7 @@ const MIN_LINE_POINTS = 2
 const MAX_LATITUDE = 90
 const MAX_LONGITUDE = 180
 const FINEST_TOLERANCE_METERS = 5
+const TOLERANCE_GROWTH = 2
 const METERS_PER_DEGREE = 111_320
 const DECIMALS = 5
 
@@ -22,7 +23,7 @@ export async function readRoute(file: Blob): Promise<Route> {
   let tolerance = FINEST_TOLERANCE_METERS
   do {
     route = route.map((line) => simplify(line, tolerance))
-    tolerance *= 2
+    tolerance *= TOLERANCE_GROWTH
   } while (route.flat().length > MAX_POINTS)
   return route.map((line) => line.map(([longitude, latitude]) => [round(longitude), round(latitude)]))
 }
@@ -48,7 +49,7 @@ function simplify(line: Point[], tolerance: number): Point[] {
     let farthest = 0
     let distance = tolerance
     for (let index = from + 1; index < to; index += 1) {
-      const candidate = metersBetween(line[index], line[from], line[to])
+      const candidate = metersFromLine(line[index], line[from], line[to])
       if (candidate > distance) [farthest, distance] = [index, candidate]
     }
     if (farthest) {
@@ -59,7 +60,7 @@ function simplify(line: Point[], tolerance: number): Point[] {
   return line.filter((_, index) => kept.has(index))
 }
 
-function metersBetween(point: Point, start: Point, end: Point): number {
+function metersFromLine(point: Point, start: Point, end: Point): number {
   const shrinking = Math.cos((start[1] * Math.PI) / 180)
   const [x, y] = [(point[0] - start[0]) * shrinking, point[1] - start[1]]
   const [endX, endY] = [(end[0] - start[0]) * shrinking, end[1] - start[1]]

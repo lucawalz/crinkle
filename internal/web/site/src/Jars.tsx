@@ -4,7 +4,7 @@ import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
-import { BigMap, EditPlace, PlaceOfNote, type MapSettings } from './places.tsx'
+import { BigMap, EditPlace, MapOfNote, type MapSettings } from './places.tsx'
 import { FullPhoto, Photos } from './photos.tsx'
 import { RouteFile } from './route.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
@@ -487,7 +487,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
       <NoteSheet text={text} language={language} note={note} />
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
-      {(note.place || note.route) && <PlaceOfNote text={text} language={language} place={note.place} route={note.route} />}
+      {(note.place || note.route) && <MapOfNote text={text} language={language} place={note.place} route={note.route} />}
       {note.state === 'done' && photos}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (

@@ -1795,3 +1795,11 @@ test('a fresh copy of a tour keeps its route', async () => {
   await press('Again sometime?')
   await vi.waitFor(() => expect(sent).toMatchObject([{ request: 'POST /api/notes', content: { route: oldRoute } }]))
 })
+
+test('replacing a wrong file moves the place along when it is still the old start', async () => {
+  const place = { name: 'Parkplatz', latitude: 47, longitude: 11 }
+  answers[editLakeLoop] = { status: 200, body: lakeLoop }
+  await openTour({ ...lakeLoop, route: oldRoute, place })
+  await chooseGpx('Replace the GPX file', gpx(`<trk><trkseg>${point('trkpt', 12, 46)}${point('trkpt', 12.1, 46.1)}</trkseg></trk>`))
+  expect(await sentRoute()).toEqual({ route: [[[12, 46], [12.1, 46.1]]], place: { name: 'Parkplatz', latitude: 46, longitude: 12 } })
+})
