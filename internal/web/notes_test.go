@@ -19,8 +19,9 @@ const (
 type fields map[string]any
 
 type note struct {
-	ID, Jar, State, Title, Text, Link, Author string
-	CreatedAt                                 time.Time
+	ID, Jar, State, Title, Text, Link, Author, Comment string
+	CreatedAt                                          time.Time
+	SettledAt                                          *time.Time
 }
 
 func (p *phone) sendJSON(method, path string, content fields) (int, string) {

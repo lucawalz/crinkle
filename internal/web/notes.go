@@ -15,14 +15,17 @@ import (
 )
 
 const (
-	maxTitleLength = 200
-	maxTextLength  = 20_000
-	maxLinkLength  = 2_000
-	maxNoteBytes   = 256 << 10
-	nullCharacter  = "\x00"
+	maxTitleLength   = 200
+	maxTextLength    = 20_000
+	maxLinkLength    = 2_000
+	maxCommentLength = 1_000
+	maxNoteBytes     = 256 << 10
+	nullCharacter    = "\x00"
+
+	binLimit = 30 * 24 * time.Hour
 
 	selectNotes = `
-		SELECT notes.id, jar, state, title, text, link, name, created_at
+		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at
 		FROM notes JOIN people ON people.id = author_id
 		`
 )
@@ -41,8 +44,10 @@ type note struct {
 	Title     string      `json:"title"`
 	Text      string      `json:"text"`
 	Link      string      `json:"link"`
+	Comment   string      `json:"comment"`
 	Author    string      `json:"author"`
 	CreatedAt time.Time   `json:"createdAt"`
+	SettledAt *time.Time  `json:"settledAt"`
 }
 
 type newNote struct {
@@ -54,16 +59,17 @@ type newNote struct {
 }
 
 type noteChange struct {
-	Title *string `json:"title"`
-	Text  *string `json:"text"`
-	Link  *string `json:"link"`
+	Title   *string `json:"title"`
+	Text    *string `json:"text"`
+	Link    *string `json:"link"`
+	Comment *string `json:"comment"`
 }
 
 func (n newNote) validate() error {
 	if !n.ID.Valid || !jars[n.Jar] {
 		return errInvalidNote
 	}
-	return noteChange{&n.Title, &n.Text, &n.Link}.validate()
+	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link}.validate()
 }
 
 func (c noteChange) validate() error {
@@ -73,7 +79,7 @@ func (c noteChange) validate() error {
 	for _, field := range []struct {
 		value *string
 		limit int
-	}{{c.Title, maxTitleLength}, {c.Text, maxTextLength}, {c.Link, maxLinkLength}} {
+	}{{c.Title, maxTitleLength}, {c.Text, maxTextLength}, {c.Link, maxLinkLength}, {c.Comment, maxCommentLength}} {
 		if field.value == nil {
 			continue
 		}
@@ -92,7 +98,11 @@ func wording(title string) string {
 }
 
 func (s *server) listNotes(w http.ResponseWriter, r *http.Request) {
-	rows, _ := s.pool.Query(r.Context(), selectNotes+`WHERE `+heldByJar+` ORDER BY created_at DESC, notes.id`)
+	if err := s.emptyBin(r.Context()); err != nil {
+		failRequest(w, r, "empty the bin", err)
+		return
+	}
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`)
 	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[note])
 	if err != nil {
 		failRequest(w, r, "list the notes", err)
@@ -152,6 +162,10 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "find the note to edit", err)
 		return
 	}
+	if change.Comment != nil && stored.State != stateDone {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "not done"})
+		return
+	}
 	var newWording *string
 	if change.Title != nil {
 		changed := wording(*change.Title)
@@ -159,8 +173,8 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err = s.pool.Exec(r.Context(), `
 		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
-			text = coalesce($4, text), link = coalesce($5, link)
-		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link)
+			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment)
+		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment)
 	var conflict *pgconn.PgError
 	if errors.As(err, &conflict) && conflict.Code == uniqueViolation {
 		s.refuseDuplicate(w, r, stored.Jar, *change.Title)
@@ -175,6 +189,11 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, stored)
+}
+
+func (s *server) emptyBin(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM notes WHERE state = $1 AND settled_at <= $2`, stateBinned, s.config.Now().Add(-binLimit))
+	return err
 }
 
 func (s *server) findNote(ctx context.Context, id pgtype.UUID) (note, error) {

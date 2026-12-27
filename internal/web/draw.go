@@ -23,7 +23,11 @@ const (
 )
 
 var (
-	outcomes = map[string]bool{stateInJar: true, stateDone: true, stateBinned: true}
+	allowedBefore = map[string][]string{
+		stateInJar:  {stateOpen, stateBinned},
+		stateDone:   {stateInJar, stateOpen},
+		stateBinned: {stateInJar, stateOpen},
+	}
 
 	errEmptyJar = errors.New("empty jar")
 )
@@ -91,15 +95,21 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 	var wanted struct {
 		State string `json:"state"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxStateBytes)).Decode(&wanted); err != nil || !outcomes[wanted.State] {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxStateBytes)).Decode(&wanted); err != nil || allowedBefore[wanted.State] == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid state"})
 		return
 	}
-	_, err := s.pool.Exec(r.Context(), `
+	if err := s.emptyBin(r.Context()); err != nil {
+		failRequest(w, r, "empty the bin", err)
+		return
+	}
+	_, settleErr := s.pool.Exec(r.Context(), `
 		UPDATE notes SET state = $2, settled_at = CASE WHEN $2 = $4 THEN NULL ELSE $5::timestamptz END
-		WHERE id = $1 AND state = $3`, id, wanted.State, stateOpen, stateInJar, s.config.Now())
-	if err != nil {
-		failRequest(w, r, "settle a note", err)
+		WHERE id = $1 AND state = ANY ($3)`, id, wanted.State, allowedBefore[wanted.State], stateInJar, s.config.Now())
+	var conflict *pgconn.PgError
+	duplicate := errors.As(settleErr, &conflict) && conflict.Code == uniqueViolation
+	if settleErr != nil && !duplicate {
+		failRequest(w, r, "settle a note", settleErr)
 		return
 	}
 	stored, err := s.findNote(r.Context(), id)
@@ -111,8 +121,12 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "read the settled note", err)
 		return
 	}
+	if duplicate {
+		s.refuseDuplicate(w, r, stored.Jar, stored.Title)
+		return
+	}
 	if stored.State != wanted.State {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "not open"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "already settled"})
 		return
 	}
 	writeJSON(w, http.StatusOK, stored)

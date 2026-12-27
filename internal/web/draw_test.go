@@ -134,9 +134,7 @@ func TestSettledNotesLeaveTheJarAndFreeTheirWording(t *testing.T) {
 		status, body := second.add(secondID, "papiermond")
 		wantDuplicateOf(t, "Alex", status, body)
 		second.mustSettle(firstID, outcome)
-		if notes := first.notes(); len(notes) != 0 {
-			t.Errorf("%s: got %+v, want an empty jar", outcome, notes)
-		}
+		first.wantOnlyNoteIs(outcome)
 		second.mustAdd(secondID, "papiermond")
 		status, body = first.add(thirdID, "Papiermond")
 		wantDuplicateOf(t, "Robin", status, body)
@@ -146,11 +144,11 @@ func TestSettledNotesLeaveTheJarAndFreeTheirWording(t *testing.T) {
 func TestOtherChangesOfStateAreRefused(t *testing.T) {
 	_, first, _ := couple(t)
 	first.mustAdd(firstID, "Papiermond")
-	for _, state := range []string{"done", "binned"} {
-		if status, body := first.settle(firstID, state); status != http.StatusConflict {
-			t.Errorf("from the jar to %s: got %d %q, want 409", state, status, body)
-		}
+	first.mustSettle(firstID, "binned")
+	if status, body := first.settle(firstID, "done"); status != http.StatusConflict {
+		t.Errorf("from the bin to done: got %d %q, want 409", status, body)
 	}
+	first.mustSettle(firstID, "jar")
 	first.draw()
 	for _, state := range []string{"open", "", "lost"} {
 		if status, body := first.settle(firstID, state); status != http.StatusBadRequest {
