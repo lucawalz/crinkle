@@ -111,7 +111,7 @@ export function App() {
     setNotice(null)
     drawing.current = true
     try {
-      return await (folded ? unfoldNote(folded.id) : drawNote(jar.id))
+      return folded ?? (await drawNote(jar.id))
     } catch (error) {
       drawing.current = false
       fail(error, error instanceof ChangedError || error instanceof NoRedrawError ? explain(text, error) : text.drawOffline)
@@ -126,6 +126,13 @@ export function App() {
   function store(saved: Note) {
     saves.current += 1
     setView((current) => (current.at === 'signed-in' ? { ...current, notes: keep(current.notes, saved) } : current))
+  }
+
+  function markUnfolded(opened: Note) {
+    store({ ...opened, folded: false })
+    unfoldNote(opened.id).then(store, (error: unknown) => {
+      if (error instanceof ChangedError || error instanceof SignedOutError) fail(error, text.changed)
+    })
   }
 
   const shownNotice = notice && (
@@ -145,13 +152,13 @@ export function App() {
         clearNotice={() => setNotice(null)}
         onDraw={draw}
         onDrawEnd={endDraw}
-        onOpened={store}
-        onSettle={(note, outcome, done) =>
+        onOpened={markUnfolded}
+        onSettle={(note, next, done) =>
           run(
-            () => settleNote(note, outcome),
+            () => settleNote(note, next),
             (saved) => {
               store(saved)
-              setNotice({ role: 'status', text: text.settled[outcome] })
+              setNotice({ role: 'status', text: text.settled[next] })
               done()
             },
           )

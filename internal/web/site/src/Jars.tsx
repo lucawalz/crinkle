@@ -26,7 +26,7 @@ type Props = {
   onDraw: (jar: Jar, folded?: Note) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onSettle: (note: Note, outcome: State, done: () => void) => void
+  onSettle: (note: Note, next: State, done: () => void) => void
   onAdd: (note: NewNote, done: () => void) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
@@ -183,10 +183,10 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           onMatch={() => go({ at: 'match', jar, id: note.id })}
           onComment={() => go({ at: 'comment', jar, id: note.id })}
           onAgain={(copy) => onAdd(copy, () => setPage(origin))}
-          onSettle={(outcome) =>
-            onSettle(note, outcome, () => {
-              if (outcome === 'done') setQuery('')
-              else if (outcome !== 'open') setPage(origin)
+          onSettle={(next) =>
+            onSettle(note, next, () => {
+              if (next === 'done') setQuery('')
+              else if (next !== 'open') setPage(origin)
             })
           }
         />
@@ -320,7 +320,7 @@ function webAddress(link: string): string | undefined {
 
 const SIGNS: Record<State, string> = { open: '↑\uFE0E', done: '✓', jar: '↩\uFE0E', binned: '×' }
 
-const OUTCOMES: Record<State, State[]> = {
+const NEXT_STATES: Record<State, State[]> = {
   open: ['done', 'jar', 'binned'],
   jar: ['open', 'done', 'binned'],
   binned: ['jar'],
@@ -336,7 +336,7 @@ function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onCommen
   onMatch: () => void
   onComment: () => void
   onAgain: (copy: NewNote) => void
-  onSettle: (outcome: State) => void
+  onSettle: (next: State) => void
 }) {
   const [copyId] = useState(() => crypto.randomUUID())
   const address = webAddress(note.link)
@@ -357,10 +357,10 @@ function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onCommen
       </article>
       {note.match?.about && <TitleFacts text={text} language={language} kind={note.match.kind} about={note.match.about} />}
       <div className="outcomes">
-        {OUTCOMES[note.state].filter((outcome) => outcome !== 'open' || choosable).map((outcome) => (
-          <button type="button" className="round" key={outcome} onClick={() => onSettle(outcome)}>
-            <i aria-hidden="true">{SIGNS[outcome]}</i>
-            {text.outcomes[outcome]}
+        {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
+          <button type="button" className="round" key={next} onClick={() => onSettle(next)}>
+            <i aria-hidden="true">{SIGNS[next]}</i>
+            {text.actions[next]}
           </button>
         ))}
         {note.state === 'done' && (

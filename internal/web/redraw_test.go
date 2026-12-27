@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func evening(t *testing.T, w *world, local string, phones map[*phone]account) {
+func signInOnEvening(t *testing.T, w *world, local string, phones map[*phone]account) {
 	t.Helper()
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
@@ -39,6 +39,11 @@ func (p *phone) wantNoDraw(reason string) {
 	}
 }
 
+func (p *phone) wantNoRedraw() {
+	p.t.Helper()
+	p.wantNoDraw("no redraw left")
+}
+
 func (p *phone) noteWith(id string) note {
 	p.t.Helper()
 	for _, note := range p.notes() {
@@ -61,40 +66,40 @@ func fullJar(t *testing.T) (*world, *phone, *phone) {
 
 func TestEachPersonRedrawsOncePerEvening(t *testing.T) {
 	w, first, second := fullJar(t)
-	evening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
+	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
 	first.putBackDrawn()
 	first.putBackDrawn()
-	first.wantNoDraw("no redraw left")
+	first.wantNoRedraw()
 	second.putBackDrawn()
-	second.wantNoDraw("no redraw left")
+	second.wantNoRedraw()
 
-	evening(t, w, "2027-02-11 03:59", nil)
-	first.wantNoDraw("no redraw left")
-	evening(t, w, "2027-02-11 04:00", nil)
+	signInOnEvening(t, w, "2027-02-11 03:59", nil)
+	first.wantNoRedraw()
+	signInOnEvening(t, w, "2027-02-11 04:00", nil)
 	first.putBackDrawn()
 	first.putBackDrawn()
-	first.wantNoDraw("no redraw left")
+	first.wantNoRedraw()
 }
 
 func TestTheEveningEndsAtFourAcrossClockChanges(t *testing.T) {
-	for _, day := range []struct{ before, last, next string }{
+	for _, night := range []struct{ before, last, next string }{
 		{"2027-03-27 21:00", "2027-03-28 03:59", "2027-03-28 04:00"},
 		{"2027-10-30 21:00", "2027-10-31 03:59", "2027-10-31 04:00"},
 	} {
 		w, first, _ := fullJar(t)
-		evening(t, w, day.before, map[*phone]account{first: alex})
+		signInOnEvening(t, w, night.before, map[*phone]account{first: alex})
 		first.putBackDrawn()
 		first.putBackDrawn()
-		evening(t, w, day.last, nil)
-		first.wantNoDraw("no redraw left")
-		evening(t, w, day.next, nil)
+		signInOnEvening(t, w, night.last, nil)
+		first.wantNoRedraw()
+		signInOnEvening(t, w, night.next, nil)
 		first.draw()
 	}
 }
 
 func TestDrawingAfterDoingOrBinningIsNoRedraw(t *testing.T) {
 	w, first, _ := fullJar(t)
-	evening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex})
+	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex})
 	first.mustSettle(first.draw().ID, "done")
 	first.mustSettle(first.draw().ID, "binned")
 	first.putBackDrawn()
@@ -105,7 +110,7 @@ func TestARedrawLeavesOutTheNoteJustPutBack(t *testing.T) {
 	w, first, second := couple(t)
 	first.mustAdd(firstID, "Papiermond")
 	first.mustAdd(secondID, "Nachtzug")
-	evening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
+	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
 	back := first.putBackDrawn()
 	if !second.noteWith(back.ID).Resting {
 		t.Error("the note just put back is not marked")
@@ -132,10 +137,10 @@ func TestARedrawLeavesOutTheNoteJustPutBack(t *testing.T) {
 func TestTheOnlyNoteCannotBeRedrawnUntilTheNextEvening(t *testing.T) {
 	w, first, _ := couple(t)
 	first.mustAdd(firstID, "Papiermond")
-	evening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex})
+	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex})
 	first.putBackDrawn()
 	first.wantNoDraw("empty jar")
-	evening(t, w, "2027-02-11 20:00", nil)
+	signInOnEvening(t, w, "2027-02-11 20:00", nil)
 	if first.noteWith(firstID).Resting {
 		t.Error("the note is still marked on the next evening")
 	}
@@ -144,7 +149,7 @@ func TestTheOnlyNoteCannotBeRedrawnUntilTheNextEvening(t *testing.T) {
 
 func TestSeeingTheOpenNoteAgainCostsNoRedraw(t *testing.T) {
 	w, first, second := fullJar(t)
-	evening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
+	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
 	first.putBackDrawn()
 	drawn := first.draw()
 	if again := first.draw(); again.ID != drawn.ID {
@@ -159,10 +164,10 @@ func TestSeeingTheOpenNoteAgainCostsNoRedraw(t *testing.T) {
 
 func TestChoosingOnPurposeIsNeverLimited(t *testing.T) {
 	w, first, second := fullJar(t)
-	evening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
+	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
 	first.putBackDrawn()
 	first.putBackDrawn()
-	first.wantNoDraw("no redraw left")
+	first.wantNoRedraw()
 	for range 3 {
 		first.mustSettle(firstID, "open")
 		if seen := second.noteWith(firstID); seen.State != "open" || seen.Folded {
@@ -179,25 +184,43 @@ func TestChoosingOnPurposeIsNeverLimited(t *testing.T) {
 	}
 }
 
-func TestTheOtherPersonUnfoldsADrawnNoteThemselves(t *testing.T) {
+func (p *phone) unfold(id string) note {
+	p.t.Helper()
+	response, body := p.send(http.MethodPost, "/api/notes/"+id+"/unfold")
+	var seen note
+	if err := json.Unmarshal([]byte(body), &seen); err != nil || response.StatusCode != http.StatusOK || seen.ID != id || seen.Folded {
+		p.t.Fatalf("got %d %q, want the unfolded note", response.StatusCode, body)
+	}
+	return seen
+}
+
+func TestADrawnNoteStaysFoldedUntilEachPersonUnfoldsIt(t *testing.T) {
 	_, first, second := fullJar(t)
 	drawn := first.draw()
-	if drawn.Folded || first.noteWith(drawn.ID).Folded {
-		t.Error("the note is crumpled for the person who drew it")
+	second.draw()
+	if !drawn.Folded || !first.noteWith(drawn.ID).Folded || !second.noteWith(drawn.ID).Folded {
+		t.Error("the note is unfolded although nobody unfolded it")
 	}
-	if !second.noteWith(drawn.ID).Folded {
-		t.Error("the note is not crumpled for the other person")
+	first.unfold(drawn.ID)
+	first.unfold(drawn.ID)
+	if first.noteWith(drawn.ID).Folded || !second.noteWith(drawn.ID).Folded {
+		t.Error("want the note unfolded for one person only")
 	}
-	unfold := "/api/notes/" + drawn.ID + "/unfold"
-	for range 2 {
-		response, body := second.send(http.MethodPost, unfold)
-		var seen note
-		if err := json.Unmarshal([]byte(body), &seen); err != nil || response.StatusCode != http.StatusOK || seen.ID != drawn.ID || seen.Folded {
-			t.Errorf("got %d %q, want the unfolded note", response.StatusCode, body)
-		}
-	}
+	second.unfold(drawn.ID)
 	if second.noteWith(drawn.ID).Folded {
-		t.Error("the note is crumpled again")
+		t.Error("the note is folded again")
+	}
+}
+
+func TestChoosingTheNoteTheOtherPersonJustDrewUnfoldsIt(t *testing.T) {
+	_, first, second := couple(t)
+	first.mustAdd(firstID, "Papiermond")
+	first.draw()
+	if status, body := second.settleFrom(firstID, "jar", "open"); status != http.StatusOK {
+		t.Errorf("got %d %q, want 200", status, body)
+	}
+	if second.noteWith(firstID).Folded || !first.noteWith(firstID).Folded {
+		t.Error("want the note unfolded for the person who chose it")
 	}
 }
 

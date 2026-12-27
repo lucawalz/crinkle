@@ -851,3 +851,31 @@ test('a crumpled note can be unfolded even when it was the last one in the jar',
   expect(await screen.findByRole('button', { name: 'Unfold it' })).toBeTruthy()
   expect(screen.getByRole('main').querySelectorAll('.pile img')).toHaveLength(1)
 })
+
+test('a note is only marked as unfolded once it lies open', async () => {
+  const unfold = `POST /api/notes/${moon.id}/unfold`
+  answers[drawMovies] = { status: 200, body: { ...openMoon, folded: true } }
+  answers[unfold] = { status: 200, body: openMoon }
+  const release = hold(drawMovies)
+  render(<App />)
+  await press('Open any note')
+  const asked = () => vi.mocked(fetch).mock.calls.map(([path, init]) => `${init?.method} ${String(path)}`)
+  expect(asked()).not.toContain(unfold)
+  holds(lighthouse, openMoon)
+  release()
+  await screen.findByRole('heading', { name: 'Papiermond' })
+  await vi.waitFor(() => expect(asked()).toContain(unfold))
+  await press(/Shelf/)
+  expect(await screen.findByRole('button', { name: 'To the open note' })).toBeTruthy()
+})
+
+test('a crumpled note the other person settled meanwhile is explained', async () => {
+  holds(lighthouse, { ...openMoon, folded: true })
+  answers[`POST /api/notes/${moon.id}/unfold`] = { status: 409, body: { error: 'already settled' } }
+  render(<App />)
+  const button = await screen.findByRole('button', { name: 'Unfold it' })
+  holds(lighthouse, doneMoon)
+  fireEvent.click(button)
+  expect((await screen.findByRole('alert')).textContent).toBe('This has changed in the meantime.')
+  expect(await screen.findByText('Done on November 20, 2026')).toBeTruthy()
+})
