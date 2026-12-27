@@ -81,6 +81,7 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
   const pins = shown.map(({ id, jar, state, place }) => ({ id, jar, visited: state === 'done', latitude: place!.latitude, longitude: place!.longitude }))
   const content = JSON.stringify(pins)
   const stack = shown.filter(({ id }) => chosen.includes(id))
+  const list = useRef<HTMLUListElement>(null)
   const select = useRef<(ids: string[]) => void>(undefined)
   const { frame, map, failed } = useMap((maps, container, onFail) =>
     maps.showPlaces(container, {
@@ -93,6 +94,10 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
       onFail,
     }),
   )
+
+  useEffect(() => {
+    if (chosen.length) list.current?.scrollIntoView({ block: 'nearest' })
+  }, [chosen])
 
   useEffect(() => {
     select.current = (ids) => {
@@ -125,7 +130,7 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
       <MapFrame text={text} frame={frame} failed={failed} large />
       <p className="hint">{text.visitedMark}</p>
       {stack.length > 0 && (
-        <ul className="places">
+        <ul className="places" ref={list}>
           {stack.map((note) => (
             <li key={note.id}>
               <button type="button" onClick={() => onOpen(note)}>

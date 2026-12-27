@@ -1541,7 +1541,10 @@ test('several notes at the same place are listed to choose from', async () => {
   render(<App />)
   await press('Map')
   await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledOnce())
+  const scrollIntoView = vi.fn()
+  Element.prototype.scrollIntoView = scrollIntoView
   act(() => map.showPlaces.mock.calls[0][1].onSelect(['dinner', 'second']))
+  expect(scrollIntoView).toHaveBeenCalledOnce()
   await press(/Biergarten/)
   expect(screen.getByRole('heading', { name: 'Biergarten' })).toBeTruthy()
 })

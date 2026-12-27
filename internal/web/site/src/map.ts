@@ -1,4 +1,4 @@
-import type { FeatureCollection } from 'geojson'
+import type { Feature, FeatureCollection } from 'geojson'
 import {
   LngLatBounds,
   Map,
@@ -32,6 +32,8 @@ const RING_WIDTH = 4
 const CHECK_WIDTH = 3
 const CHECK_MARK = [[0.32, 0.52], [0.45, 0.66], [0.69, 0.36]]
 const EDGE = 50
+const CREDIT_HEIGHT = 40
+const CLOSEST_ZOOM = 20
 const TAP_REACH = 14
 const PLACES = 'places'
 const PINS = 'pins'
@@ -128,19 +130,20 @@ export function showMap(container: HTMLElement, { place, onPin, ...base }: Place
 }
 
 export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelect, ...base }: PlacesOptions): ShownPlaces {
-  const map = openMap(container, base, { center: GERMANY, zoom: COUNTRY_ZOOM, ...view })
+  const map = openMap(container, base, { center: GERMANY, zoom: COUNTRY_ZOOM, maxZoom: CLOSEST_ZOOM, ...view })
   let shown = pins
+  let removed = false
   if (!view && pins.length) {
     const bounds = new LngLatBounds()
     for (const { longitude, latitude } of pins) bounds.extend([longitude, latitude])
-    map.fitBounds(bounds, { padding: EDGE, maxZoom: PLACE_ZOOM, animate: false })
+    map.fitBounds(bounds, { padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE + CREDIT_HEIGHT }, maxZoom: PLACE_ZOOM, animate: false })
   }
 
   map.on('style.load', () => {
     for (const { id, color } of JARS) {
       for (const visited of [true, false]) map.addImage(iconOf(id, visited), drawPin(color, visited), { pixelRatio: PIN_SHARPNESS })
     }
-    map.addSource(PLACES, { type: 'geojson', data: featuresOf(shown), cluster: true, clusterRadius: 2 * TAP_REACH })
+    map.addSource(PLACES, { type: 'geojson', data: featuresOf(shown), cluster: true, clusterRadius: 2 * TAP_REACH, clusterMaxZoom: CLOSEST_ZOOM, maxzoom: CLOSEST_ZOOM + 1 })
     map.addLayer({
       id: GROUPS, type: 'circle', source: PLACES, filter: ['has', 'point_count'],
       paint: { 'circle-radius': GROUP_RADIUS, 'circle-color': INK, 'circle-stroke-width': OUTLINE_WIDTH, 'circle-stroke-color': PAPER },
@@ -156,25 +159,40 @@ export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelec
     })
   })
   map.on('moveend', () => onMove({ center: map.getCenter(), zoom: map.getZoom() }))
-  map.on('click', async ({ point }) => {
+  async function openGroup(group: number, size: number, center: LngLatLike) {
+    const source = map.getSource<GeoJSONSource>(PLACES)!
+    const [zoom, members] = await Promise.all([source.getClusterExpansionZoom(group), source.getClusterLeaves(group, size, 0)])
+    if (removed) return
+    if (zoom > CLOSEST_ZOOM) onSelect(idsOf(members))
+    else map.easeTo({ center, zoom })
+  }
+
+  map.on('click', ({ point }) => {
     if (!map.getLayer(PINS)) return
     const reach: [PointLike, PointLike] = [[point.x - TAP_REACH, point.y - TAP_REACH], [point.x + TAP_REACH, point.y + TAP_REACH]]
     const [group] = map.queryRenderedFeatures(point, { layers: [GROUPS] })
     if (group?.geometry.type === 'Point') {
       const [longitude, latitude] = group.geometry.coordinates
-      const zoom = await map.getSource<GeoJSONSource>(PLACES)!.getClusterExpansionZoom(group.properties.cluster_id)
-      map.easeTo({ center: [longitude, latitude], zoom })
+      const { cluster_id, point_count } = group.properties
+      openGroup(cluster_id, point_count, [longitude, latitude]).catch(() => onSelect([]))
       return
     }
-    onSelect([...new Set(map.queryRenderedFeatures(reach, { layers: [PINS] }).map(({ properties }) => String(properties.id)))])
+    onSelect(idsOf(map.queryRenderedFeatures(reach, { layers: [PINS] })))
   })
   return {
     show(next) {
       shown = next
       map.getSource<GeoJSONSource>(PLACES)?.setData(featuresOf(next))
     },
-    remove: () => map.remove(),
+    remove() {
+      removed = true
+      map.remove()
+    },
   }
+}
+
+function idsOf(features: Feature[]): string[] {
+  return [...new Set(features.map(({ properties }) => String(properties?.id)))]
 }
 
 function iconOf(jar: Jar['id'], visited: boolean): string {
