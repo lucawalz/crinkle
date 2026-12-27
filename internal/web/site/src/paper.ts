@@ -205,7 +205,7 @@ export const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.s
 
 function createPainter(image: HTMLImageElement): Painter | null {
   const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false })
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, preserveDrawingBuffer: true })
   if (!gl) return null
   const program = gl.createProgram()
   for (const [type, source] of [
