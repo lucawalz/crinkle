@@ -7,7 +7,7 @@ Shared idea jars for two people, with a random draw
 
 ## Description
 
-Crinkle is a private web app for the home screen. Two people collect ideas for movies, meals, places and trips in jars, and draw one at random when they cannot decide. At this stage it contains the sign-in and the first jar, movies and series, where both people add, search and edit notes, draw one at random, keep what they did as memories with a comment, and recover thrown-away notes for 30 days.
+Crinkle is a private web app for the home screen. Two people collect ideas for movies, meals, places and trips in jars, and draw one at random when they cannot decide. At this stage it contains the sign-in and the first jar, movies and series, where both people add, search and edit notes, match them to the exact title, draw one at random, keep what they did as memories with a comment, and recover thrown-away notes for 30 days.
 
 One Go program serves the JSON API and the embedded React site. State lives in Postgres, and database migrations run at start. Sign-in goes through Google and is limited to an allowlist of email addresses.
 
@@ -21,6 +21,7 @@ Each release publishes the container image `ghcr.io/lucawalz/crinkle:<version>`,
 | `PUBLIC_URL` | Public https address without a path |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client; its redirect address is `<PUBLIC_URL>/auth/callback` |
 | `ALLOWED_EMAILS` | Comma-separated addresses that may sign in; empty admits nobody |
+| `TMDB_TOKEN` | TMDB API read access token; without it, titles cannot be matched |
 | `SESSION_IDLE_LIMIT`, `SESSION_TOTAL_LIMIT` | Optional session limits, by default `2160h` and `4320h` |
 
 ## Usage
