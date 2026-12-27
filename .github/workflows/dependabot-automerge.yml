@@ -1,0 +1,20 @@
+name: dependabot-automerge
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automerge:
+    uses: lucawalz/.github/.github/workflows/dependabot-automerge.yml@5333f0435a0fb40f435a63ad17ef894e14ec5b54 # v0.4.0
+    permissions:
+      contents: write
+      pull-requests: write
