@@ -46,6 +46,7 @@ var (
 type drawable struct {
 	ID      pgtype.UUID
 	Streams bool
+	Open    bool
 }
 
 func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
@@ -108,13 +109,16 @@ func (s *server) drawFrom(r *http.Request, jar string) error {
 		return err
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT notes.id, coalesce(jsonb_array_length(about -> 'streaming' -> 'services') > 0, false)
+		SELECT notes.id, coalesce(jsonb_array_length(about -> 'streaming' -> 'services') > 0, false), `+isOpen+`
 		FROM notes LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
-		WHERE jar = $2 AND `+isInJar+` AND NOT `+isResting+`
+		WHERE jar = $2 AND `+heldByJar+` AND NOT `+isResting+`
 		ORDER BY notes.id`, evening, jar)
 	eligible, err := pgx.CollectRows(rows, pgx.RowToStructByPos[drawable])
 	if err != nil {
 		return err
+	}
+	if slices.ContainsFunc(eligible, func(each drawable) bool { return each.Open }) {
+		return nil
 	}
 	if len(eligible) == 0 {
 		return errEmptyJar
