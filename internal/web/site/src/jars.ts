@@ -1,13 +1,17 @@
+export type MatchSource = 'titles' | 'books'
+
+export const TYPING_PAUSES_MS: Record<MatchSource, number> = { titles: 300, books: 800 }
+
 export type Jar = {
   id: 'movies' | 'books' | 'activities' | 'cooking' | 'food' | 'tours' | 'travel'
   color: string
-  matches?: 'titles' | 'books'
+  matchSource?: MatchSource
   recipe?: true
 }
 
 export const JARS: Jar[] = [
-  { id: 'movies', color: '#d98457', matches: 'titles' },
-  { id: 'books', color: '#8daab8', matches: 'books' },
+  { id: 'movies', color: '#d98457', matchSource: 'titles' },
+  { id: 'books', color: '#8daab8', matchSource: 'books' },
   { id: 'activities', color: '#e0b04a' },
   { id: 'cooking', color: '#c96f62', recipe: true },
   { id: 'food', color: '#a06a92' },

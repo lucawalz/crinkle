@@ -1,4 +1,4 @@
-import type { Jar } from './jars.ts'
+import type { Jar, MatchSource } from './jars.ts'
 
 const UNAUTHORIZED = 401
 const NOT_FOUND = 404
@@ -111,7 +111,7 @@ export async function listNotes(): Promise<Note[]> {
   return (await request('GET', '/api/notes')).json()
 }
 
-export async function findTitles(source: NonNullable<Jar['matches']>, query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
+export async function findTitles(source: MatchSource, query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
   return (await request('GET', `/api/${source}?query=${encodeURIComponent(query)}`, undefined, cancel)).json()
 }
 

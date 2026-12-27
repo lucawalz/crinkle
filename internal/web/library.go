@@ -14,16 +14,14 @@ import (
 const (
 	kindBook = "book"
 
-	workPrefix        = "/works/OL"
-	workSuffix        = "W"
-	germanEdition     = "ger"
-	germanFirst       = "de"
-	bookFields        = "key,title,author_name,first_publish_year,cover_i,editions,editions.title,editions.language,editions.cover_i"
-	maxFoundBooks     = 8
-	bookSearchTimeout = 8 * time.Second
-	bookTimeout       = 5 * time.Second
-	anyWordEnding     = "*"
-	anyOfSpellings    = ") OR ("
+	workPrefix     = "/works/OL"
+	workSuffix     = "W"
+	germanEditions = "ger"
+	preferGerman   = "de"
+	bookFields     = "key,title,author_name,first_publish_year,cover_i,editions,editions.title,editions.language,editions.cover_i"
+	maxFoundBooks  = 8
+	libraryTimeout = 5 * time.Second
+	anyWordEnding  = "*"
 )
 
 var errUnknownBook = errors.New("open library does not know the book")
@@ -52,16 +50,16 @@ func (c *libraryClient) search(ctx context.Context, query string) ([]foundTitle,
 	if len(spellings) == 0 {
 		return []foundTitle{}, nil
 	}
-	found, err := c.find(ctx, "("+strings.Join(spellings, anyOfSpellings)+")", bookSearchTimeout)
+	found, err := c.find(ctx, anyOf(spellings, ""))
 	if err != nil || len(found) > 0 {
 		return found, err
 	}
-	return c.find(ctx, "("+strings.Join(spellings, anyWordEnding+anyOfSpellings)+anyWordEnding+")", bookTimeout)
+	return c.find(ctx, anyOf(spellings, anyWordEnding))
 }
 
 func (c *libraryClient) details(ctx context.Context, ref titleRef) (titleDetails, error) {
 	key := workPrefix + strconv.FormatInt(ref.ID, 10) + workSuffix
-	found, err := c.find(ctx, "key:"+key, bookTimeout)
+	found, err := c.find(ctx, "key:"+key)
 	if err != nil {
 		return titleDetails{}, err
 	}
@@ -72,12 +70,12 @@ func (c *libraryClient) details(ctx context.Context, ref titleRef) (titleDetails
 	return titleDetails{titleSummary: found[0].titleSummary, German: noTexts, English: noTexts}, nil
 }
 
-func (c *libraryClient) find(ctx context.Context, terms string, timeout time.Duration) ([]foundTitle, error) {
+func (c *libraryClient) find(ctx context.Context, terms string) ([]foundTitle, error) {
 	var page struct {
 		Books []libraryBook `json:"docs"`
 	}
-	query := url.Values{"q": {terms}, "lang": {germanFirst}, "limit": {strconv.Itoa(maxFoundBooks)}, "fields": {bookFields}}
-	if err := getJSON(ctx, timeout, c.url+"/search.json?"+query.Encode(), "", &page); err != nil {
+	query := url.Values{"q": {terms}, "lang": {preferGerman}, "limit": {strconv.Itoa(maxFoundBooks)}, "fields": {bookFields}}
+	if err := getJSON(ctx, libraryTimeout, c.url+"/search.json?"+query.Encode(), "", &page); err != nil {
 		return nil, err
 	}
 	found := []foundTitle{}
@@ -106,7 +104,7 @@ func (b libraryBook) summary() titleSummary {
 	cover := b.Cover
 	if len(b.Editions.Best) > 0 {
 		edition := b.Editions.Best[0]
-		if slices.Contains(edition.Languages, germanEdition) {
+		if slices.Contains(edition.Languages, germanEditions) {
 			summary.Title = edition.Title
 		}
 		if edition.Cover > 0 {
@@ -127,4 +125,12 @@ func bookSpellings(query string) []string {
 		return nil
 	}
 	return slices.Compact([]string{words, withUmlauts(words)})
+}
+
+func anyOf(spellings []string, ending string) string {
+	terms := make([]string, len(spellings))
+	for i, spelling := range spellings {
+		terms[i] = "(" + spelling + ending + ")"
+	}
+	return strings.Join(terms, " OR ")
 }

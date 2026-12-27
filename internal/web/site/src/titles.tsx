@@ -1,29 +1,26 @@
 import { useEffect, useState } from 'react'
 import { findTitles, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
-import type { Jar } from './jars.ts'
+import { TYPING_PAUSES_MS, type MatchSource } from './jars.ts'
 import { longDate, type Language, type Messages } from './messages.ts'
 import tmdbLogo from './tmdb.svg'
 
 const POSTERS = 'https://image.tmdb.org/t/p/w185'
 const COVERS = 'https://covers.openlibrary.org/b/id/'
+const COVER_SIZE = '-M.jpg'
 const OPEN_LIBRARY_SITE = 'https://openlibrary.org'
 const TRAILERS = 'https://www.youtube.com/watch?v='
-export const TYPING_PAUSE_MS = 300
-const PAUSE_MS = { titles: TYPING_PAUSE_MS, books: 800 }
 const JUSTWATCH_SITE = 'https://www.justwatch.com'
 const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
 const TMDB_SITE = 'https://www.themoviedb.org'
 const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
-type Source = NonNullable<Jar['matches']>
-
 type Answer = { query: string; found?: FoundTitle[] }
 
 function imageOf(kind: TitleRef['kind'], poster: string): string {
-  return kind === 'book' ? `${COVERS}${poster}-M.jpg` : POSTERS + poster
+  return kind === 'book' ? COVERS + poster + COVER_SIZE : POSTERS + poster
 }
 
-export function Matches({ text, source, typed, onPick }: { text: Messages; source: Source; typed: string; onPick: (match: TitleRef) => void }) {
+export function Matches({ text, source, typed, onPick }: { text: Messages; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
   const [answer, setAnswer] = useState<Answer>()
   const query = typed.trim()
 
@@ -33,7 +30,7 @@ export function Matches({ text, source, typed, onPick }: { text: Messages; sourc
     const show = (found?: FoundTitle[]) => {
       if (!search.signal.aborted) setAnswer({ query, found })
     }
-    const pause = setTimeout(() => findTitles(source, query, search.signal).then(show, () => show()), PAUSE_MS[source])
+    const pause = setTimeout(() => findTitles(source, query, search.signal).then(show, () => show()), TYPING_PAUSES_MS[source])
     return () => {
       clearTimeout(pause)
       search.abort()

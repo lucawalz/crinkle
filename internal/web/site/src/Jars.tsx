@@ -90,7 +90,7 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
                     color={jar.color}
                     label={label}
                     notes={ballsIn(jar)}
-                    onDraw={() => onDraw(jar, streamingOnly && jar.matches === 'titles', folded)}
+                    onDraw={() => onDraw(jar, streamingOnly && jar.matchSource === 'titles', folded)}
                     onDrawEnd={onDrawEnd}
                     onOpened={(note) => {
                       onOpened(note)
@@ -101,7 +101,7 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
                   <Bowl color={jar.color} notes={ballsIn(jar)} />
                 )}
                 {offersDraw && jar !== front && <span className="plain draw">{label}</span>}
-                {drawable && jar.matches === 'titles' && (
+                {drawable && jar.matchSource === 'titles' && (
                   <label className="streaming-only">
                     <input type="checkbox" role="switch" checked={streamingOnly} onChange={(event) => setStreamingOnly(event.target.checked)} />
                     {text.streamingOnly}
@@ -375,7 +375,7 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
             <button type="button" className="sheet" onClick={() => onOpen(note.id)}>
               <b>{titleOf(note)}</b>
               {note.waiting && <small className="mark">{note.waiting.refused ? text.notAdded : text.waiting}</small>}
-              {note.state === 'jar' && jar.matches && !note.match && !note.waiting && <small className="mark">{text.whichOne[jar.matches]}</small>}
+              {note.state === 'jar' && jar.matchSource && !note.match && !note.waiting && <small className="mark">{text.whichOne[jar.matchSource]}</small>}
               <small>{settledOn(note, text, language) ?? `${note.author}, ${month.format(new Date(note.createdAt))}`}</small>
             </button>
           </li>
@@ -441,9 +441,9 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onC
       )}
       {(note.state === 'open' || note.state === 'jar') && (
         <nav>
-          {jar.matches && (
+          {jar.matchSource && (
             <button type="button" className="quiet" onClick={onMatch}>
-              {note.match ? text.otherMatch : text.whichOne[jar.matches]}
+              {note.match ? text.otherMatch : text.whichOne[jar.matchSource]}
             </button>
           )}
           <button type="button" className="quiet" onClick={onEdit}>
@@ -509,18 +509,18 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
       </div>
       {jar && text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
-      {jar?.matches && <Matches text={text} source={jar.matches} typed={title} onPick={(match) => put(jar, match)} />}
+      {jar?.matchSource && <Matches text={text} source={jar.matchSource} typed={title} onPick={(match) => put(jar, match)} />}
       {jar?.recipe && <DetailFields text={text} jar={jar} details={details} onChange={write} />}
       {jar ? (
         <button type="button" className="primary" onClick={() => put(jar)}>
-          {jar.matches ? text.saveAsTyped : text.save}
+          {jar.matchSource ? text.saveAsTyped : text.save}
         </button>
       ) : (
         <>
           <p className="hint">{text.tapJar}</p>
           <div className="pick">
             {JARS.map((each) => (
-              <button type="button" key={each.id} onClick={() => (each.matches && title.trim() ? onJar(each) : put(each))}>
+              <button type="button" key={each.id} onClick={() => (each.matchSource && title.trim() ? onJar(each) : put(each))}>
                 <Bowl color={each.color} notes={count(each)} />
                 {text.jars[each.id]}
                 {text.jarHints[each.id] && <small>{text.jarHints[each.id]}</small>}
@@ -598,9 +598,9 @@ function MatchNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note
   const [typed, setTyped] = useState(note.title)
   return (
     <>
-      <h1>{jar.matches && text.whichOne[jar.matches]}</h1>
+      <h1>{jar.matchSource && text.whichOne[jar.matchSource]}</h1>
       <input type="search" aria-label={text.search} value={typed} onChange={(event) => setTyped(event.target.value)} />
-      {jar.matches && <Matches text={text} source={jar.matches} typed={typed} onPick={(match) => onEdit({ match })} />}
+      {jar.matchSource && <Matches text={text} source={jar.matchSource} typed={typed} onPick={(match) => onEdit({ match })} />}
     </>
   )
 }

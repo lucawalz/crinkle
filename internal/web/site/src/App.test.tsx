@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, RETRY_AFTER_MS } from './App.tsx'
-import { TYPING_PAUSE_MS } from './titles.tsx'
+import { TYPING_PAUSES_MS } from './jars.ts'
 
 type Answer = { status: number; body?: unknown }
 
@@ -1249,7 +1249,7 @@ test('an idea from the shelf is searched as a title only after the movies jar wa
   render(<App />)
   await press('New idea')
   await write('Idea', 'papierm')
-  await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSE_MS + 100))
+  await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSES_MS.books + 100))
   expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain(`/api/titles?query=papierm`)
   await press('Movies & series')
   expect(sent).toEqual([])

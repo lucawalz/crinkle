@@ -36,8 +36,8 @@ const (
 
 var (
 	jars = map[string]jarFeatures{
-		"movies":     {matches: []string{kindMovie, kindTV}},
-		"books":      {matches: []string{kindBook}},
+		"movies":     {matchKinds: []string{kindMovie, kindTV}},
+		"books":      {matchKinds: []string{kindBook}},
 		"activities": {},
 		"cooking":    {},
 		"food":       {},
@@ -49,10 +49,10 @@ var (
 	errNoteTooLong = errors.New("note too long")
 )
 
-type jarFeatures struct{ matches []string }
+type jarFeatures struct{ matchKinds []string }
 
 func (f jarFeatures) accepts(ref *titleRef) bool {
-	return ref == nil || slices.Contains(f.matches, ref.Kind)
+	return ref == nil || slices.Contains(f.matchKinds, ref.Kind)
 }
 
 type note struct {
