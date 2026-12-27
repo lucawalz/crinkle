@@ -26,7 +26,10 @@ const (
 
 	selectNotes = `
 		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
-			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about) END
+			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about) END,
+			state = 'open' AND coalesce(NOT $2::bigint = ANY (unfolded_by), false),
+			state = 'jar' AND coalesce(put_back_at >= $1::timestamptz
+				AND put_back_at = (SELECT max(put_back_at) FROM notes AS others WHERE others.jar = notes.jar), false)
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		`
@@ -51,6 +54,8 @@ type note struct {
 	CreatedAt time.Time   `json:"createdAt"`
 	SettledAt *time.Time  `json:"settledAt"`
 	Match     *match      `json:"match"`
+	Folded    bool        `json:"folded"`
+	Resting   bool        `json:"resting"`
 }
 
 type newNote struct {
@@ -117,7 +122,7 @@ func (s *server) listNotes(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "delete expired notes", err)
 		return
 	}
-	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`)
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`, s.eveningStart(), currentSession(r).personID)
 	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[note])
 	if err != nil {
 		failRequest(w, r, "list the notes", err)
@@ -132,7 +137,7 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		refuseNote(w, err)
 		return
 	}
-	stored, err := s.findNote(r.Context(), content.ID)
+	stored, err := s.findNote(r, content.ID)
 	if err == nil {
 		writeJSON(w, http.StatusOK, stored)
 		return
@@ -162,7 +167,7 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "add a note", err)
 		return
 	}
-	stored, err = s.findNote(r.Context(), content.ID)
+	stored, err = s.findNote(r, content.ID)
 	if errors.Is(err, pgx.ErrNoRows) && s.refusedAsDuplicate(w, r, added) {
 		return
 	}
@@ -188,7 +193,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		refuseNote(w, err)
 		return
 	}
-	stored, err := s.findNote(r.Context(), id)
+	stored, err := s.findNote(r, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		refuseUnknownNote(w)
 		return
@@ -231,7 +236,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "edit a note", err)
 		return
 	}
-	if stored, err = s.findNote(r.Context(), id); err != nil {
+	if stored, err = s.findNote(r, id); err != nil {
 		failRequest(w, r, "read the edited note", err)
 		return
 	}
@@ -243,8 +248,8 @@ func (s *server) deleteExpired(ctx context.Context) error {
 	return err
 }
 
-func (s *server) findNote(ctx context.Context, id pgtype.UUID) (note, error) {
-	rows, _ := s.pool.Query(ctx, selectNotes+`WHERE notes.id = $1`, id)
+func (s *server) findNote(r *http.Request, id pgtype.UUID) (note, error) {
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`WHERE notes.id = $3`, s.eveningStart(), currentSession(r).personID, id)
 	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[note])
 }
 

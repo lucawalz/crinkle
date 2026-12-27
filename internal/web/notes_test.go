@@ -23,6 +23,7 @@ type note struct {
 	CreatedAt                                          time.Time
 	SettledAt                                          *time.Time
 	Match                                              *match
+	Folded, Resting                                    bool
 }
 
 func (p *phone) sendJSON(method, path string, content fields) (int, string) {

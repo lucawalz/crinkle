@@ -75,6 +75,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	api.HandleFunc("POST /api/notes", s.addNote)
 	api.HandleFunc("PATCH /api/notes/{id}", s.editNote)
 	api.HandleFunc("PUT /api/notes/{id}/state", s.settleNote)
+	api.HandleFunc("POST /api/notes/{id}/unfold", s.unfoldNote)
 	api.HandleFunc("POST /api/jars/{jar}/draw", s.drawNote)
 
 	mux := http.NewServeMux()

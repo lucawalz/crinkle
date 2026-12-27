@@ -58,6 +58,7 @@ func TestEveryNoteInTheJarHasTheSameChance(t *testing.T) {
 		picked := first.draw()
 		drawn[picked.ID]++
 		first.mustSettle(picked.ID, "jar")
+		w.wait(day)
 	}
 	if len(drawn) != 3 {
 		t.Errorf("three equally likely choices gave %v, want each note once", drawn)
@@ -161,7 +162,7 @@ func TestOtherChangesOfStateAreRefused(t *testing.T) {
 	}
 	first.mustSettle(firstID, "jar")
 	first.draw()
-	for _, state := range []string{"open", "", "lost"} {
+	for _, state := range []string{"", "lost"} {
 		if status, body := first.settle(firstID, state); status != http.StatusBadRequest {
 			t.Errorf("to %q: got %d %q, want 400", state, status, body)
 		}
@@ -185,7 +186,7 @@ func TestOtherChangesOfStateAreRefused(t *testing.T) {
 
 func TestSimultaneousDrawsOfTheLastNoteBothGetIt(t *testing.T) {
 	const rounds = 40
-	_, first, second := couple(t)
+	w, first, second := couple(t)
 	first.mustAdd(firstID, "Papiermond")
 	for range rounds {
 		var group sync.WaitGroup
@@ -201,6 +202,7 @@ func TestSimultaneousDrawsOfTheLastNoteBothGetIt(t *testing.T) {
 			t.Fatalf("got %v, want the note twice", statuses)
 		}
 		first.mustSettle(firstID, "jar")
+		w.wait(day)
 	}
 }
 
