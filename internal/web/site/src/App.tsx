@@ -319,8 +319,8 @@ export function App() {
   }
 
   return (
-    <main className="cover">
-      {view.at !== 'loading' && <img src="/icon.svg" alt="" width="240" height="240" />}
+    <main className="welcome">
+      {view.at !== 'loading' && <img src="/icon-512.png" alt="" width="160" height="160" />}
       {view.at === 'signed-out' && (
         <>
           <h1>Crinkle</h1>

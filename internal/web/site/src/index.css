@@ -147,7 +147,7 @@ h1:focus-visible,
   outline: none;
 }
 
-.cover {
+.welcome {
   align-items: center;
   justify-content: center;
   gap: 16px;
@@ -155,7 +155,7 @@ h1:focus-visible,
   text-align: center;
 }
 
-.cover img {
+.welcome img {
   width: 160px;
   height: 160px;
   border-radius: 36px;
