@@ -14,16 +14,16 @@ import (
 const (
 	kindBook = "book"
 
-	workPrefix     = "/works/OL"
-	workSuffix     = "W"
-	germanEdition  = "ger"
-	germanFirst    = "de"
-	bookFields     = "key,title,author_name,first_publish_year,cover_i,editions,editions.title,editions.language,editions.cover_i"
-	maxFoundBooks  = 8
-	booksTimeout   = 10 * time.Second
-	bookTimeout    = 5 * time.Second
-	anyWordEnding  = "*"
-	anyOfSpellings = " OR "
+	workPrefix        = "/works/OL"
+	workSuffix        = "W"
+	germanEdition     = "ger"
+	germanFirst       = "de"
+	bookFields        = "key,title,author_name,first_publish_year,cover_i,editions,editions.title,editions.language,editions.cover_i"
+	maxFoundBooks     = 8
+	bookSearchTimeout = 8 * time.Second
+	bookTimeout       = 5 * time.Second
+	anyWordEnding     = "*"
+	anyOfSpellings    = ") OR ("
 )
 
 var errUnknownBook = errors.New("open library does not know the book")
@@ -48,11 +48,15 @@ type libraryBook struct {
 }
 
 func (c *libraryClient) search(ctx context.Context, query string) ([]foundTitle, error) {
-	terms := bookTerms(query)
-	if terms == "" {
+	spellings := bookSpellings(query)
+	if len(spellings) == 0 {
 		return []foundTitle{}, nil
 	}
-	return c.find(ctx, terms, booksTimeout)
+	found, err := c.find(ctx, "("+strings.Join(spellings, anyOfSpellings)+")", bookSearchTimeout)
+	if err != nil || len(found) > 0 {
+		return found, err
+	}
+	return c.find(ctx, "("+strings.Join(spellings, anyWordEnding+anyOfSpellings)+anyWordEnding+")", bookTimeout)
 }
 
 func (c *libraryClient) details(ctx context.Context, ref titleRef) (titleDetails, error) {
@@ -115,17 +119,12 @@ func (b libraryBook) summary() titleSummary {
 	return summary
 }
 
-func bookTerms(query string) string {
+func bookSpellings(query string) []string {
 	words := strings.Join(strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsNumber(r)
 	}), " ")
 	if words == "" {
-		return ""
+		return nil
 	}
-	spellings := slices.Compact([]string{words, withUmlauts(words)})
-	var terms []string
-	for _, spelling := range spellings {
-		terms = append(terms, "("+spelling+")", "("+spelling+anyWordEnding+")")
-	}
-	return strings.Join(terms, anyOfSpellings)
+	return slices.Compact([]string{words, withUmlauts(words)})
 }

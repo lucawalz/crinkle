@@ -74,7 +74,7 @@ func (p *phone) addBook(id, title string, match fields) int {
 func TestBookSearchPrefersTheGermanEdition(t *testing.T) {
 	w, first, _ := couple(t)
 	w.books.set(func(l *library) {
-		l.found["(flusskrebse) OR (flusskrebse*)"] = []object{crawdads(), foreignBook(), {"key": "/books/OL9M", "title": "Kein Werk"}}
+		l.found["(flusskrebse*)"] = []object{crawdads(), foreignBook(), {"key": "/books/OL9M", "title": "Kein Werk"}}
 	})
 	want := []foundTitle{
 		{"book", 21, title{Title: "Der Gesang der Flusskrebse", OriginalTitle: "Where the Crawdads Sing", Year: "2018", Poster: "200", People: []string{"Delia Owens"}}},
@@ -87,12 +87,13 @@ func TestBookSearchPrefersTheGermanEdition(t *testing.T) {
 
 func TestBookSearchTakesTypedTextLiterally(t *testing.T) {
 	for typed, want := range map[string][]string{
-		"Tschick":                {"(tschick) OR (tschick*)"},
-		"Die Bruecke":            {"(die bruecke) OR (die bruecke*) OR (die brücke) OR (die brücke*)"},
-		`Was? NOT title:(x) "a*`: {"(was not title x a) OR (was not title x a*)"},
+		"Tschick":                {"(tschick)"},
+		"Die Bruecke":            {"(die bruecke) OR (die brücke)", "(die bruecke*) OR (die brücke*)"},
+		`Was? NOT title:(x) "a*`: {"(was not title x a)", "(was not title x a*)"},
 		"?!":                     nil,
 	} {
 		w, first, _ := couple(t)
+		w.books.set(func(l *library) { l.found["(tschick)"] = []object{foreignBook()} })
 		first.searchAt("/api/books", typed)
 		w.books.set(func(l *library) {
 			if !reflect.DeepEqual(l.searches, want) {
