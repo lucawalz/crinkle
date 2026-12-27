@@ -286,6 +286,37 @@ test('a waiting note cannot be drawn, chosen or edited, but thrown away', async 
   expect(sent).toHaveLength(1)
 })
 
+test.each<[string, Answer, string]>([
+  ['a duplicate', duplicate, 'This is already in the jar, added by Robin.'],
+  ['a note that is too long', { status: 413, body: { error: 'note too long' } }, 'That is too long. Please shorten it.'],
+])('%s is explained and the text stays', async (_, answer, message) => {
+  answers['POST /api/notes'] = answer
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'papiermond')
+  await saveAsMovie()
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('papiermond')
+})
+
+test('without room on the phone, trying again sends the same note and a changed idea a new one', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  answers['POST /api/notes'] = 'offline'
+  render(<App />)
+  await press('New idea')
+  for (const [idea, sends] of [['Ramen', 1], ['Ramen', 2], ['Ramen mit Ei', 3]] as const) {
+    await write('Idea', idea)
+    await press('Cooking')
+    await vi.waitFor(() => expect(sent).toHaveLength(sends))
+    expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
+  }
+  const [first, second, third] = sent.map(({ content }) => content.id)
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
+})
+
 test('a waiting note survives an ended session and is sent only for the person who wrote it', async () => {
   answers['POST /api/notes'] = signedOut
   render(<App />)

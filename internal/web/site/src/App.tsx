@@ -42,12 +42,12 @@ function keep(notes: Note[], saved: Note): Note[] {
 }
 
 function explain(text: Messages, error: unknown): string {
-  if (error instanceof DuplicateError) return text.duplicate(error.author)
+  const refused = refusalOf(error)
+  if (refused) return explainRefusal(refused, text)
   if (error instanceof NoteOpenError) return text.noteOpen
   if (error instanceof NoRedrawError) return text.noRedraw
   if (error instanceof NothingStreamsError) return text.nothingStreams
-  if (error instanceof ChangedError) return text.changed
-  return error instanceof TooLongError ? text.tooLong : text.unreachable
+  return error instanceof ChangedError ? text.changed : text.unreachable
 }
 
 function refusalOf(error: unknown): Refusal | undefined {
@@ -87,7 +87,7 @@ export function App() {
     async (person: Person) => {
       if (sending.current) return
       sending.current = true
-      const unsent = waitingNotes().filter((each) => each.person === person.id && !each.refused)
+      const unsent = waitingNotes().filter((each) => each.person.id === person.id && !each.refused)
       try {
         for (const each of unsent.reverse()) {
           try {
@@ -186,14 +186,15 @@ export function App() {
   }
 
   async function add(person: Person, note: NewNote): Promise<Note | undefined> {
-    const kept = keepWaiting({ person: person.id, author: person.name, createdAt: new Date().toISOString(), note })
+    const kept = keepWaiting({ person, createdAt: new Date().toISOString(), note })
     try {
       const saved = await addNote(note)
       stopWaiting(note.id)
       return saved
     } catch (error) {
-      if (refusalOf(error)) stopWaiting(note.id)
-      if (!kept || refusalOf(error) || error instanceof SignedOutError) throw error
+      const refused = refusalOf(error)
+      if (refused) stopWaiting(note.id)
+      if (!kept || refused || error instanceof SignedOutError) throw error
     }
   }
 
@@ -211,12 +212,12 @@ export function App() {
   )
 
   if (view.at === 'signed-in') {
-    const unsent = waiting.filter(({ person, note }) => person === view.person.id && !view.notes.some(({ id }) => id === note.id)).map(asNote)
+    const ownWaiting = waiting.filter(({ person, note }) => person.id === view.person.id && !view.notes.some(({ id }) => id === note.id)).map(asNote)
     return (
       <Jars
         text={text}
         language={language}
-        notes={[...unsent, ...view.notes]}
+        notes={[...ownWaiting, ...view.notes]}
         notice={shownNotice}
         busy={busy}
         clearNotice={() => setNotice(null)}

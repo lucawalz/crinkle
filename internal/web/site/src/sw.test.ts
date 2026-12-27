@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 type FetchEvent = { request: { url: string; method: string; mode: string }; respondWith: (answer: Promise<Response>) => void }
 
 const origin = 'https://crinkle.example'
+const SLOW_NETWORK_MS = 3000
 const files = ['/', '/icon.svg', '/assets/app.js']
 
 function worker(network: () => Promise<Response>) {
@@ -39,7 +40,7 @@ test('a failing server or a hanging connection does not keep the app from openin
   expect(await worker(async () => new Response('bad gateway', { status: 502 }))('/', 'navigate')).toBe('stored')
   vi.useFakeTimers()
   const opened = worker(() => new Promise(() => {}))('/', 'navigate')
-  await vi.advanceTimersByTimeAsync(3000)
+  await vi.advanceTimersByTimeAsync(SLOW_NETWORK_MS)
   expect(await opened).toBe('stored')
   vi.useRealTimers()
 })

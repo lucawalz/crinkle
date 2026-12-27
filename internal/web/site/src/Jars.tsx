@@ -476,6 +476,7 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
 }) {
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState<Details>({ text: '', link: '' })
+  const sent = useRef<{ id: string; content: string }>(null)
   const field = useRef<HTMLTextAreaElement>(null)
 
   function put(into: Jar, match?: TitleRef) {
@@ -484,7 +485,10 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
       return
     }
     const note = { jar: into.id, title, match, ...(into.recipe ? details : {}) }
-    onAdd({ id: crypto.randomUUID(), ...note }, into)
+    const content = JSON.stringify(note)
+    const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
+    sent.current = { id, content }
+    onAdd({ id, ...note }, into)
   }
 
   return (

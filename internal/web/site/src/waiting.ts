@@ -3,7 +3,7 @@ import type { NewNote, Note, Person, Refusal } from './api.ts'
 const WAITING = 'waiting-notes'
 const LAST_SEEN = 'last-seen'
 
-export type WaitingNote = { person: number; author: string; createdAt: string; note: NewNote; refused?: Refusal }
+export type WaitingNote = { person: Person; createdAt: string; note: NewNote; refused?: Refusal }
 
 export type LastSeen = { person: Person; notes: Note[] }
 
@@ -55,14 +55,14 @@ export function stopWaiting(id: string) {
   write(WAITING, waitingNotes().filter(({ note }) => note.id !== id))
 }
 
-export function asNote({ author, createdAt, note, refused }: WaitingNote): Note {
+export function asNote({ person, createdAt, note, refused }: WaitingNote): Note {
   return {
     text: '',
     link: '',
     ...note,
     state: 'jar',
     comment: '',
-    author,
+    author: person.name,
     createdAt,
     settledAt: null,
     match: note.match ? { ...note.match, about: null, checkedAt: createdAt } : null,
