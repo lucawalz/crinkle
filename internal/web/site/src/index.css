@@ -331,6 +331,11 @@ label textarea {
   margin-top: 4px;
 }
 
+label textarea {
+  min-height: 7lh;
+  field-sizing: content;
+}
+
 textarea {
   resize: none;
 }
@@ -468,6 +473,23 @@ textarea {
 
 .swipe .hint {
   padding: 8px 18px 0;
+}
+
+.strip {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin: 8px -12px 0;
+}
+
+.strip button {
+  flex: 0 1 50px;
+  padding: 5px 3px;
+  border-radius: 10px;
+}
+
+.strip button[aria-pressed='true'] {
+  background: rgb(255 250 240 / 0.85);
 }
 
 .pick {

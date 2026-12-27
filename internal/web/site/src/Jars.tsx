@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { mentions, refOf, sameTitle, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
@@ -11,7 +11,7 @@ type Page =
   | { at: 'account' }
   | { at: 'about' }
   | { at: Outcome; jar: Jar }
-  | { at: 'add'; jar: Jar; choose: boolean }
+  | { at: 'add'; jar?: Jar; origin: Page }
   | { at: 'note'; jar: Jar; id: string }
   | { at: 'edit' | 'comment' | 'match'; jar: Jar; id: string }
 
@@ -34,6 +34,7 @@ type Props = {
 export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
+  const [front, setFront] = useState(JARS[0])
   const [streamingOnly, setStreamingOnly] = useState(false)
   const notesIn = (jar: Jar, state: Outcome) =>
     notes
@@ -59,29 +60,30 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
 
   if (page.at === 'shelf') {
     return (
-      <Screen jar={JARS[0]} notice={notice} busy={busy}>
+      <Screen jar={front} notice={notice} busy={busy}>
         <header>
           <h1>Crinkle</h1>
-          <AddButton label={text.newIdea} onClick={() => go({ at: 'add', jar: JARS[0], choose: true })} />
+          <AddButton label={text.newIdea} onClick={() => go({ at: 'add', origin: page })} />
         </header>
-        <div className="swipe">
+        <Swipe front={front} onFront={setFront}>
           {JARS.map((jar) => {
             const count = inJar(jar).length
             const open = openIn(jar)
             const folded = open?.folded ? open : undefined
             const drawable = !open && inJar(jar).some((note) => !note.resting)
+            const label = folded ? text.unfold : text.drawAny
             const settled = notes.some((note) => note.jar === jar.id && note.settledAt)
             return (
-              <div key={jar.id}>
+              <div key={jar.id} inert={jar !== front}>
                 <h2>{text.jars[jar.id]}</h2>
                 <small>{text.count(count)}</small>
                 {folded && <p className="hint">{text.drawnForYou}</p>}
-                {folded || drawable ? (
+                {(folded || drawable) && jar === front ? (
                   <DrawBowl
                     text={text}
                     language={language}
                     color={jar.color}
-                    label={folded ? text.unfold : text.drawAny}
+                    label={label}
                     notes={folded ? count + 1 : count}
                     onDraw={() => onDraw(jar, streamingOnly, folded)}
                     onDrawEnd={onDrawEnd}
@@ -91,9 +93,10 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     }}
                   />
                 ) : (
-                  <Bowl color={jar.color} notes={count} />
+                  <Bowl color={jar.color} notes={folded ? count + 1 : count} />
                 )}
-                {drawable && (
+                {(folded || drawable) && jar !== front && <span className="plain draw">{label}</span>}
+                {drawable && jar.titleMatches && (
                   <label className="streaming-only">
                     <input type="checkbox" role="switch" checked={streamingOnly} onChange={(event) => setStreamingOnly(event.target.checked)} />
                     {text.streamingOnly}
@@ -110,14 +113,22 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     {text.seeAll}
                   </button>
                 )}
+                {text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
                 {!count && !open && (
-                  <button type="button" className="quiet" onClick={() => go({ at: 'add', jar, choose: false })}>
+                  <button type="button" className="quiet" onClick={() => go({ at: 'add', jar, origin: { at: 'jar', jar } })}>
                     {text.firstNote}
                   </button>
                 )}
               </div>
             )
           })}
+        </Swipe>
+        <div className="strip" role="group" aria-label={text.allJars}>
+          {JARS.map((jar) => (
+            <button type="button" key={jar.id} aria-label={text.jars[jar.id]} aria-pressed={jar === front} onClick={() => setFront(jar)}>
+              <Bowl color={jar.color} notes={inJar(jar).length} />
+            </button>
+          ))}
         </div>
         <button type="button" className="quiet" onClick={() => go({ at: 'account' })}>
           {text.account}
@@ -128,7 +139,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
 
   if (page.at === 'account') {
     return (
-      <Screen jar={JARS[0]} notice={notice} busy={busy} back={text.toShelf} onBack={() => go({ at: 'shelf' })}>
+      <Screen jar={front} notice={notice} busy={busy} back={text.toShelf} onBack={() => go({ at: 'shelf' })}>
         <div className="account">
           {account}
           <button type="button" className="quiet" onClick={() => go({ at: 'about' })}>
@@ -141,27 +152,33 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
 
   if (page.at === 'about') {
     return (
-      <Screen jar={JARS[0]} notice={notice} busy={busy} back={text.account} onBack={() => go({ at: 'account' })}>
+      <Screen jar={front} notice={notice} busy={busy} back={text.account} onBack={() => go({ at: 'account' })}>
         <Credits text={text} />
+      </Screen>
+    )
+  }
+
+  if (page.at === 'add') {
+    const { origin } = page
+    const showAdded = () => {
+      setQuery('')
+      setPage(origin)
+    }
+    return (
+      <Screen jar={page.jar ?? front} notice={notice} busy={busy} back={text.cancel} onBack={() => go(origin)}>
+        <AddNote
+          text={text}
+          jar={page.jar}
+          count={(each) => inJar(each).length}
+          onJar={(jar) => go({ ...page, jar })}
+          onAdd={(note) => onAdd(note, showAdded)}
+        />
       </Screen>
     )
   }
 
   const { jar } = page
   const wall: Page = { at: 'jar', jar }
-
-  if (page.at === 'add') {
-    const origin: Page = page.choose ? { at: 'shelf' } : wall
-    const showAdded = () => {
-      setQuery('')
-      setPage(origin)
-    }
-    return (
-      <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(origin)}>
-        <AddNote text={text} jar={page.choose ? undefined : jar} count={(each) => inJar(each).length} onAdd={(note) => onAdd(note, showAdded)} />
-      </Screen>
-    )
-  }
 
   const note = 'id' in page ? notes.find(({ id }) => id === page.id) : undefined
 
@@ -170,7 +187,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
     const Form = { edit: EditNote, comment: EditComment, match: MatchNote }[page.at]
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(detail)}>
-        <Form key={note.id} text={text} note={note} onEdit={(change) => onEdit(note.id, change, () => setPage(detail))} />
+        <Form key={note.id} text={text} jar={jar} note={note} onEdit={(change) => onEdit(note.id, change, () => setPage(detail))} />
       </Screen>
     )
   }
@@ -184,6 +201,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           key={`${note.id} ${note.state}`}
           text={text}
           language={language}
+          jar={jar}
           note={note}
           choosable={!openIn(jar)}
           onEdit={() => go({ at: 'edit', jar, id: note.id })}
@@ -208,6 +226,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
         <h1>{text.lists[page.at]}</h1>
         <small>{page.at === 'binned' ? text.binLimit : text.count(shown.length)}</small>
         <Wall
+          jar={jar}
           text={text}
           language={language}
           notes={shown}
@@ -227,7 +246,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           <h1>{text.jars[jar.id]}</h1>
           <small>{text.count(inJar(jar).length)}</small>
         </div>
-        <AddButton label={text.newIdea} onClick={() => go({ at: 'add', jar, choose: false })} />
+        <AddButton label={text.newIdea} onClick={() => go({ at: 'add', jar, origin: wall })} />
       </header>
       <nav>
         <button type="button" className="quiet" onClick={() => browse('done', jar)}>
@@ -238,6 +257,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
         </button>
       </nav>
       <Wall
+        jar={jar}
         text={text}
         language={language}
         notes={inJar(jar)}
@@ -247,7 +267,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
         empty={
           <>
             <p>{text.empty}</p>
-            <button type="button" className="primary" onClick={() => go({ at: 'add', jar, choose: false })}>
+            <button type="button" className="primary" onClick={() => go({ at: 'add', jar, origin: wall })}>
               {text.firstNote}
             </button>
           </>
@@ -279,6 +299,21 @@ function Screen({ jar, notice, busy, back, onBack, children }: {
   )
 }
 
+function Swipe({ front, onFront, children }: { front: Jar; onFront: (jar: Jar) => void; children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null)
+  const jarInView = ({ scrollLeft, clientWidth }: HTMLElement): Jar | undefined => JARS[Math.round(scrollLeft / clientWidth)]
+
+  useLayoutEffect(() => {
+    if (jarInView(row.current!) !== front) row.current!.scrollLeft = JARS.indexOf(front) * row.current!.clientWidth
+  }, [front])
+
+  return (
+    <div className="swipe" ref={row} onScroll={(event) => onFront(jarInView(event.currentTarget) ?? front)}>
+      {children}
+    </div>
+  )
+}
+
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" className="add" aria-label={label} onClick={onClick}>
@@ -287,7 +322,8 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   )
 }
 
-function Wall({ text, language, notes, query, onQuery, onOpen, empty }: {
+function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
+  jar: Jar
   text: Messages
   language: Language
   notes: Note[]
@@ -307,7 +343,7 @@ function Wall({ text, language, notes, query, onQuery, onOpen, empty }: {
           <li key={note.id}>
             <button type="button" className="sheet" onClick={() => onOpen(note.id)}>
               <b>{titleOf(note)}</b>
-              {note.state === 'jar' && !note.match && <small className="mark">{text.whichOne}</small>}
+              {note.state === 'jar' && jar.titleMatches && !note.match && <small className="mark">{text.whichOne}</small>}
               <small>{settledOn(note, text, language) ?? `${note.author}, ${month.format(new Date(note.createdAt))}`}</small>
             </button>
           </li>
@@ -334,9 +370,10 @@ const NEXT_STATES: Record<State, State[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onComment, onAgain, onSettle }: {
+function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onComment, onAgain, onSettle }: {
   text: Messages
   language: Language
+  jar: Jar
   note: Note
   choosable: boolean
   onEdit: () => void
@@ -385,9 +422,11 @@ function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onCommen
       )}
       {(note.state === 'open' || note.state === 'jar') && (
         <nav>
-          <button type="button" className="quiet" onClick={onMatch}>
-            {note.match ? text.otherMatch : text.whichOne}
-          </button>
+          {jar.titleMatches && (
+            <button type="button" className="quiet" onClick={onMatch}>
+              {note.match ? text.otherMatch : text.whichOne}
+            </button>
+          )}
           <button type="button" className="quiet" onClick={onEdit}>
             {text.edit}
           </button>
@@ -397,21 +436,28 @@ function NoteDetail({ text, language, note, choosable, onEdit, onMatch, onCommen
   )
 }
 
-function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count: (jar: Jar) => number; onAdd: (note: NewNote) => void }) {
+function AddNote({ text, jar, count, onJar, onAdd }: {
+  text: Messages
+  jar?: Jar
+  count: (jar: Jar) => number
+  onJar: (jar: Jar) => void
+  onAdd: (note: NewNote) => void
+}) {
   const [title, setTitle] = useState('')
+  const [details, setDetails] = useState<Details>({ text: '', link: '' })
   const field = useRef<HTMLTextAreaElement>(null)
-  const sent = useRef<NewNote>(null)
+  const sent = useRef<{ id: string; content: string }>(null)
 
   function put(into: Jar, match?: TitleRef) {
     if (!title.trim()) {
       field.current?.focus()
       return
     }
-    const before = sent.current
-    const same = before?.title === title && before.jar === into.id && sameTitle(before.match, match)
-    const note = { id: same ? before.id : crypto.randomUUID(), jar: into.id, title, match }
-    sent.current = note
-    onAdd(note)
+    const note = { jar: into.id, title, match, ...(into.recipe && jar ? details : {}) }
+    const content = JSON.stringify(note)
+    const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
+    sent.current = { id, content }
+    onAdd({ id, ...note })
   }
 
   return (
@@ -419,17 +465,19 @@ function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count
       <div className="sheet writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => setTitle(event.target.value)} />
       </div>
-      <Matches text={text} typed={title} onPick={(match) => put(jar ?? JARS[0], match)} />
+      {jar && text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
+      {jar?.titleMatches && <Matches text={text} typed={title} onPick={(match) => put(jar, match)} />}
+      {jar?.recipe && <DetailFields text={text} jar={jar} details={details} onChange={(change) => setDetails({ ...details, ...change })} />}
       {jar ? (
         <button type="button" className="primary" onClick={() => put(jar)}>
-          {text.saveAsTyped}
+          {jar.titleMatches ? text.saveAsTyped : text.save}
         </button>
       ) : (
         <>
           <p className="hint">{text.tapJar}</p>
           <div className="pick">
             {JARS.map((each) => (
-              <button type="button" key={each.id} onClick={() => put(each)}>
+              <button type="button" key={each.id} onClick={() => (each.titleMatches && title.trim() ? onJar(each) : put(each))}>
                 <Bowl color={each.color} notes={count(each)} />
                 {text.jars[each.id]}
               </button>
@@ -441,7 +489,25 @@ function AddNote({ text, jar, count, onAdd }: { text: Messages; jar?: Jar; count
   )
 }
 
-function EditNote({ text, note, onEdit }: { text: Messages; note: Note; onEdit: (change: NoteChange) => void }) {
+type Details = Pick<Note, 'text' | 'link'>
+
+function DetailFields({ text, jar, details, onChange }: { text: Messages; jar: Jar; details: Details; onChange: (change: Partial<Details>) => void }) {
+  return (
+    <>
+      <label>
+        {jar.recipe ? text.recipe : text.details}
+        <textarea rows={6} value={details.text} onChange={(event) => onChange({ text: event.target.value })} />
+      </label>
+      {jar.recipe && details.link.trim() && !details.text.trim() && <p className="hint">{text.pasteRecipe}</p>}
+      <label>
+        {text.link}
+        <input inputMode="url" autoCapitalize="none" autoCorrect="off" value={details.link} onChange={(event) => onChange({ link: event.target.value })} />
+      </label>
+    </>
+  )
+}
+
+function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
   const [before] = useState(note)
   const [change, setChange] = useState<NoteChange>({})
   const field = useRef<HTMLTextAreaElement>(null)
@@ -461,14 +527,7 @@ function EditNote({ text, note, onEdit }: { text: Messages; note: Note; onEdit: 
           <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
         </div>
       )}
-      <label>
-        {text.details}
-        <textarea rows={6} value={now.text} onChange={(event) => setChange({ ...change, text: event.target.value })} />
-      </label>
-      <label>
-        {text.link}
-        <input inputMode="url" autoCapitalize="none" autoCorrect="off" value={now.link} onChange={(event) => setChange({ ...change, link: event.target.value })} />
-      </label>
+      <DetailFields text={text} jar={jar} details={now} onChange={(added) => setChange({ ...change, ...added })} />
       <button type="button" className="primary" onClick={save}>
         {text.save}
       </button>

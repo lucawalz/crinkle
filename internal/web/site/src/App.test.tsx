@@ -27,6 +27,7 @@ const openMoon = { ...moon, state: 'open' }
 const doneMoon = { ...moon, state: 'done', settledAt: '2026-11-20T18:30:00Z' }
 const binnedMoon = { ...moon, state: 'binned', settledAt: '2026-11-20T18:30:00Z' }
 const settleMoon = `PUT /api/notes/${moon.id}/state`
+const recipe = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0003', jar: 'cooking', title: 'Omas Pfannkuchen', text: '', link: '' }
 const drawMovies = 'POST /api/jars/movies/draw'
 const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
 
@@ -63,7 +64,21 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }))
+const press = async (name: string | RegExp) => {
+  const reachable = (button: HTMLElement) => !button.closest('.swipe [inert]')
+  const [button, ...others] = await vi.waitFor(() => {
+    const found = screen.getAllByRole('button', { name }).filter(reachable)
+    if (!found.length) throw new Error(`no button ${name} in front`)
+    return found
+  })
+  expect(others).toEqual([])
+  fireEvent.click(button)
+}
+
+const saveAsMovie = async () => {
+  if (!screen.queryByRole('button', { name: 'Save as typed' })) await press('Movies & series')
+  await press('Save as typed')
+}
 
 const write = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } })
 
@@ -160,11 +175,12 @@ test.each([
   expect(document.documentElement.lang).toBe(language)
 })
 
-test('the app opens on the shelf with only the jars that are built', async () => {
+test('the app opens on the shelf with the movies in front', async () => {
   render(<App />)
   expect(await screen.findByRole('heading', { name: 'Movies & series' })).toBeTruthy()
   expect(screen.getByText('2 notes')).toBeTruthy()
-  expect(screen.queryByText(/Books/)).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Movies & series' }).closest('[inert]')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Books' }).closest('[inert]')).not.toBeNull()
 })
 
 test('a jar looks fuller the more notes it holds', async () => {
@@ -173,7 +189,7 @@ test('a jar looks fuller the more notes it holds', async () => {
     holds(...Array.from({ length: count }, (_, i) => ({ ...moon, id: String(i) })))
     render(<App />)
     await screen.findByRole('heading', { name: 'Movies & series' })
-    balls.push(screen.getByRole('main').querySelectorAll('img, image').length)
+    balls.push(screen.getByRole('main').querySelectorAll('.swipe img, .swipe image').length)
     cleanup()
   }
   expect(balls).toEqual([0, 1, 5, 12])
@@ -184,7 +200,7 @@ test('an idea is saved with plus, typing and a tap on a jar', async () => {
   render(<App />)
   await press('New idea')
   await write('Idea', ' Nachtzug ')
-  await press('Movies & series')
+  await saveAsMovie()
   expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Movies & series”.')
   expect(screen.getByText('3 notes')).toBeTruthy()
   expect(sent).toEqual([{ request: 'POST /api/notes', content: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: ' Nachtzug ' } }])
@@ -216,13 +232,13 @@ test('trying again after a lost connection sends the same note, a changed idea a
   render(<App />)
   await press('New idea')
   await write('Idea', 'Nachtzug')
-  await press('Movies & series')
+  await saveAsMovie()
   expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
-  await press('Movies & series')
+  await saveAsMovie()
   await vi.waitFor(() => expect(sent).toHaveLength(2))
   await screen.findByRole('alert')
   await write('Idea', 'Nachtzug nach Norden')
-  await press('Movies & series')
+  await saveAsMovie()
   await vi.waitFor(() => expect(sent).toHaveLength(3))
   const [first, second, third] = sent.map(({ content }) => content.id)
   expect(second).toBe(first)
@@ -237,7 +253,7 @@ test.each<[string, Answer, string]>([
   render(<App />)
   await press('New idea')
   await write('Idea', 'papiermond')
-  await press('Movies & series')
+  await saveAsMovie()
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('papiermond')
 })
@@ -347,7 +363,7 @@ test('nothing can be typed or tapped while a note is being saved', async () => {
   render(<App />)
   await press('New idea')
   await write('Idea', 'Nachtzug')
-  await press('Movies & series')
+  await saveAsMovie()
   const inert = () => screen.getByLabelText('Idea').closest('[inert]')
   expect(inert()).not.toBeNull()
   release()
@@ -363,7 +379,7 @@ test('a list requested before saving does not hide the saved note', async () => 
   await write('Idea', 'Nachtzug')
   const release = hold('GET /api/notes')
   document.dispatchEvent(new Event('visibilitychange'))
-  await press('Movies & series')
+  await saveAsMovie()
   await screen.findByText('3 notes')
   holds(saved, lighthouse, moon)
   release()
@@ -452,7 +468,7 @@ test('drawing without a connection explains that it needs one', async () => {
 test('drawing from an empty jar is not offered', async () => {
   holds()
   render(<App />)
-  await screen.findByRole('button', { name: 'Write the first note' })
+  await screen.findAllByRole('button', { name: 'Write the first note' })
   expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
 })
 
@@ -629,6 +645,7 @@ test('typing shows matches with what tells them apart, and a tap saves the right
   answers[search('papierm')] = { status: 200, body: [paperMoon, nightTrain] }
   answers['POST /api/notes'] = { status: 201, body: { ...matchedMoon, id: 'new' } }
   render(<App />)
+  await press('See all notes')
   await press('New idea')
   await write('Idea', ' papierm')
   const match = await screen.findByRole('button', { name: /Papiermond/ })
@@ -647,6 +664,7 @@ test('one search is sent once typing pauses, and an old answer never replaces a 
   answers[search('papiermond')] = { status: 200, body: [paperMoon] }
   const release = hold(search('papier'))
   render(<App />)
+  await press('See all notes')
   await press('New idea')
   const asked = () => vi.mocked(fetch).mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('/api/titles'))
   for (const typed of ['p', 'pa', 'papier']) await write('Idea', typed)
@@ -775,6 +793,7 @@ test('a wrong match can be replaced', async () => {
 test('a title of one letter is searched too', async () => {
   answers[search('M')] = { status: 200, body: [{ ...paperMoon, title: 'M' }] }
   render(<App />)
+  await press('See all notes')
   await press('New idea')
   await write('Idea', 'M')
   expect(await screen.findByRole('button', { name: /Peter Bogdanovich/ })).toBeTruthy()
@@ -970,4 +989,134 @@ test('streaming information that becomes outdated while the app is in the backgr
   vi.spyOn(Date, 'now').mockReturnValue(later)
   document.dispatchEvent(new Event('visibilitychange'))
   expect(await screen.findByText(/^As of/)).toBeTruthy()
+})
+
+const shelfJars = ['Movies & series', 'Books', 'Activities', 'Cooking', 'Eating out', 'Tours', 'Travel']
+
+const openJar = async (name: string) => {
+  await press(name)
+  await press('See all notes')
+}
+
+test('all seven jars are on the shelf, and the strip leads to each', async () => {
+  holds(lighthouse, moon, recipe)
+  render(<App />)
+  const strip = within(await screen.findByRole('group', { name: 'Jars' }))
+  expect(strip.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(shelfJars)
+  expect(strip.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Movies & series')
+  const colors = new Set()
+  for (const name of shelfJars) {
+    fireEvent.click(strip.getByRole('button', { name }))
+    expect(strip.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe(name)
+    expect(screen.getByRole('heading', { name }).closest('[inert]')).toBeNull()
+    colors.add(screen.getByRole('main').style.getPropertyValue('--jar'))
+  }
+  expect(colors.size).toBe(7)
+})
+
+test('the strip follows a swipe, and the shelf stays at the jar', async () => {
+  holds(lighthouse, recipe)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+  render(<App />)
+  const swipe = (await screen.findByRole('heading', { name: 'Cooking' })).closest('.swipe')!
+  swipe.scrollLeft = 3 * 390 + 40
+  fireEvent.scroll(swipe)
+  expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
+  await press('Account')
+  await press(/Shelf/)
+  expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
+  expect(document.querySelector('.swipe')!.scrollLeft).toBe(3 * 390)
+})
+
+test('a draw takes a note from the jar in front', async () => {
+  holds(openMoon, recipe)
+  answers['POST /api/jars/cooking/draw'] = { status: 200, body: { ...recipe, state: 'open' } }
+  render(<App />)
+  await press('Cooking')
+  holds(openMoon, { ...recipe, state: 'open' })
+  await press('Open any note')
+  expect(await screen.findByRole('heading', { name: 'Omas Pfannkuchen' })).toBeTruthy()
+})
+
+test('an idea from the shelf is searched as a title only after the movies jar was tapped', async () => {
+  answers[search('papierm')] = { status: 200, body: [paperMoon] }
+  answers['POST /api/notes'] = { status: 201, body: { ...matchedMoon, id: 'new' } }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'papierm')
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain(`/api/titles?query=papierm`)
+  await press('Movies & series')
+  expect(sent).toEqual([])
+  await press(/Papiermond/)
+  expect(sent[0].content).toMatchObject({ jar: 'movies', title: 'papierm', match: { kind: 'movie', id: 11 } })
+  expect(await screen.findByRole('button', { name: 'New idea' })).toBeTruthy()
+  expect(screen.getByRole('group', { name: 'Jars' })).toBeTruthy()
+})
+
+test('an idea for another jar is saved with one tap', async () => {
+  answers['POST /api/notes'] = { status: 201, body: recipe }
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Omas Pfannkuchen')
+  await press('Cooking')
+  expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Cooking”.')
+  expect(sent[0].content).toMatchObject({ jar: 'cooking', title: 'Omas Pfannkuchen' })
+})
+
+test('a recipe can be written while adding, and a link suggests pasting it', async () => {
+  holds(recipe)
+  answers['POST /api/notes'] = { status: 201, body: { ...recipe, id: 'new' } }
+  render(<App />)
+  await openJar('Cooking')
+  await press('New idea')
+  await write('Idea', 'Ramen')
+  const suggestion = 'Paste the recipe here too, in case the link stops working one day.'
+  expect(screen.queryByText(suggestion)).toBeNull()
+  await write('Link', 'https://example.com/ramen')
+  expect(screen.getByText(suggestion)).toBeTruthy()
+  await write('Recipe', '200 g Nudeln\n\nKochen.')
+  expect(screen.queryByText(suggestion)).toBeNull()
+  await press('Save')
+  expect(sent[0].content).toMatchObject({ jar: 'cooking', title: 'Ramen', link: 'https://example.com/ramen', text: '200 g Nudeln\n\nKochen.' })
+})
+
+test('editing a recipe with a link alone suggests pasting the text and saves without it', async () => {
+  holds({ ...recipe, link: 'https://example.com/pfannkuchen' })
+  answers[`PATCH /api/notes/${recipe.id}`] = { status: 200, body: recipe }
+  render(<App />)
+  await openJar('Cooking')
+  await press(/Omas Pfannkuchen/)
+  await press('Edit')
+  expect(screen.getByLabelText('Recipe')).toBeTruthy()
+  expect(screen.getByText(/Paste the recipe here too/)).toBeTruthy()
+  await press('Save')
+  expect(await screen.findByRole('heading', { name: 'Omas Pfannkuchen' })).toBeTruthy()
+})
+
+test('fields of one kind of jar are not offered in the others', async () => {
+  holds(recipe, { ...lighthouse, jar: 'books', id: 'book' })
+  render(<App />)
+  await press('Books')
+  expect(screen.queryByRole('switch')).toBeNull()
+  await press('See all notes')
+  expect(screen.queryByText('Which one?')).toBeNull()
+  await press(/Der Leuchtturm/)
+  expect(screen.queryByRole('button', { name: 'Which one?' })).toBeNull()
+  await press('Edit')
+  expect(screen.queryByLabelText('Recipe')).toBeNull()
+  expect(screen.getByLabelText('Details')).toBeTruthy()
+})
+
+test.each([
+  ['en-GB', 'Tours', 'Fits in one day', 'Travel', 'With at least one night away'],
+  ['de-DE', 'Touren', 'Passt in einen Tag', 'Reisen', 'Mit mindestens einer Nacht auswärts'],
+])('tours and travel explain the difference in %s', async (language, tours, oneDay, travel, overnight) => {
+  speak(language)
+  render(<App />)
+  const strip = within(await screen.findByRole('group'))
+  for (const [name, hint] of [[tours, oneDay], [travel, overnight]]) {
+    fireEvent.click(strip.getByRole('button', { name }))
+    expect(screen.getByText(hint).closest('[inert]')).toBeNull()
+  }
 })

@@ -1,4 +1,7 @@
 import type { Note } from './api.ts'
+import type { Jar } from './jars.ts'
+
+type JarHints = Partial<Record<Jar['id'], string>>
 
 export const messages = {
   en: {
@@ -12,7 +15,9 @@ export const messages = {
     othersSignedOut: 'Your other devices are signed out.',
     unreachable: 'Crinkle cannot be reached.',
     retry: 'Try again',
-    jars: { movies: 'Movies & series' },
+    jars: { movies: 'Movies & series', books: 'Books', activities: 'Activities', cooking: 'Cooking', food: 'Eating out', tours: 'Tours', travel: 'Travel' },
+    jarHints: { tours: 'Fits in one day', travel: 'With at least one night away' } as JarHints,
+    allJars: 'Jars',
     count: (notes: number) => (notes === 1 ? '1 note' : `${notes} notes`),
     account: 'Account',
     drawAny: 'Open any note',
@@ -43,7 +48,7 @@ export const messages = {
     notFound: 'No note found',
     idea: 'Idea',
     writeIdea: 'Write down your idea',
-    tapJar: 'Pick a match, or tap a jar to save it as typed',
+    tapJar: 'Then tap a jar',
     saveAsTyped: 'Save as typed',
     noMatch: 'No match found.',
     matchesUnavailable: 'Matches cannot be shown right now.',
@@ -60,6 +65,8 @@ export const messages = {
     tooLong: 'That is too long. Please shorten it.',
     edit: 'Edit',
     details: 'Details',
+    recipe: 'Recipe',
+    pasteRecipe: 'Paste the recipe here too, in case the link stops working one day.',
     link: 'Link',
     save: 'Save',
     lists: { done: 'Memories', binned: 'Bin' },
@@ -82,7 +89,9 @@ export const messages = {
     othersSignedOut: 'Deine anderen Geräte sind abgemeldet.',
     unreachable: 'Crinkle ist gerade nicht erreichbar.',
     retry: 'Noch einmal versuchen',
-    jars: { movies: 'Filme & Serien' },
+    jars: { movies: 'Filme & Serien', books: 'Bücher', activities: 'Aktivitäten', cooking: 'Kochen', food: 'Essen gehen', tours: 'Touren', travel: 'Reisen' },
+    jarHints: { tours: 'Passt in einen Tag', travel: 'Mit mindestens einer Nacht auswärts' } as JarHints,
+    allJars: 'Gläser',
     count: (notes: number) => `${notes} Zettel`,
     account: 'Konto',
     drawAny: 'Irgendeinen öffnen',
@@ -113,7 +122,7 @@ export const messages = {
     notFound: 'Kein Zettel gefunden',
     idea: 'Idee',
     writeIdea: 'Schreib deine Idee auf',
-    tapJar: 'Wähl einen Treffer, oder tipp auf ein Glas und speichere es wie getippt',
+    tapJar: 'Dann tipp auf ein Glas',
     saveAsTyped: 'Wie getippt speichern',
     noMatch: 'Kein Treffer gefunden.',
     matchesUnavailable: 'Treffer lassen sich gerade nicht anzeigen.',
@@ -130,6 +139,8 @@ export const messages = {
     tooLong: 'Das ist zu lang. Bitte kürzen.',
     edit: 'Bearbeiten',
     details: 'Details',
+    recipe: 'Rezept',
+    pasteRecipe: 'Füg das Rezept auch hier ein, falls der Link irgendwann nicht mehr geht.',
     link: 'Link',
     save: 'Speichern',
     lists: { done: 'Erinnerungen', binned: 'Papierkorb' },
