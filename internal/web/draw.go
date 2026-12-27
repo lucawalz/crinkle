@@ -17,6 +17,8 @@ const (
 	stateDone   = "done"
 	stateBinned = "binned"
 
+	heldByJar = `state IN ('jar', 'open')`
+
 	maxStateBytes = 1 << 10
 )
 
@@ -52,8 +54,8 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 func (s *server) openNote(ctx context.Context, jar string) (note, error) {
 	for {
 		rows, _ := s.pool.Query(ctx, `
-			SELECT id, state = $2 FROM notes WHERE jar = $1 AND state IN ($2, $3)
-			ORDER BY state = $2 DESC, id`, jar, stateOpen, stateInJar)
+			SELECT id, state = $2 FROM notes WHERE jar = $1 AND `+heldByJar+`
+			ORDER BY state = $2 DESC, id`, jar, stateOpen)
 		eligible, err := pgx.CollectRows(rows, pgx.RowToStructByPos[drawable])
 		if err != nil {
 			return note{}, err
@@ -61,11 +63,11 @@ func (s *server) openNote(ctx context.Context, jar string) (note, error) {
 		if len(eligible) == 0 {
 			return note{}, errEmptyJar
 		}
-		if eligible[0].Open {
-			return s.findNote(ctx, eligible[0].ID)
+		picked := eligible[0]
+		if !picked.Open {
+			picked = eligible[s.config.Random(len(eligible))]
+			_, err = s.pool.Exec(ctx, `UPDATE notes SET state = $2 WHERE id = $1 AND state = $3`, picked.ID, stateOpen, stateInJar)
 		}
-		picked := eligible[s.config.Random(len(eligible))].ID
-		opened, err := s.pool.Exec(ctx, `UPDATE notes SET state = $2 WHERE id = $1 AND state = $3`, picked, stateOpen, stateInJar)
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.Code == uniqueViolation {
 			continue
@@ -73,8 +75,9 @@ func (s *server) openNote(ctx context.Context, jar string) (note, error) {
 		if err != nil {
 			return note{}, err
 		}
-		if opened.RowsAffected() > 0 {
-			return s.findNote(ctx, picked)
+		drawn, err := s.findNote(ctx, picked.ID)
+		if err != nil || drawn.State == stateOpen {
+			return drawn, err
 		}
 	}
 }
