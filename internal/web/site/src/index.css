@@ -750,6 +750,35 @@ small a {
   list-style: none;
 }
 
+.compose .places {
+  margin-top: 24px;
+}
+
+.skeleton i,
+.skeleton b,
+.skeleton small {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.skeleton b,
+.skeleton small {
+  display: block;
+  width: 80%;
+  height: 14px;
+  border-radius: 7px;
+}
+
+.skeleton small {
+  width: 50%;
+  height: 11px;
+  margin-top: 7px;
+}
+
+.places.skeleton li {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+
 .places button {
   display: grid;
   gap: 2px;

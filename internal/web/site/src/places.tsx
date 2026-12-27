@@ -5,6 +5,7 @@ import type { View } from './map.ts'
 import type { Language, Messages } from './messages.ts'
 import { useSearch } from './search.ts'
 
+const EXPECTED_PLACES = 3
 const APPLE_MAPS = 'https://maps.apple.com/place?'
 const GOOGLE_MAPS = 'https://www.google.com/maps/search/?'
 
@@ -192,7 +193,7 @@ export function EditPlace({ text, language, note, onEdit }: { text: Messages; la
     <>
       <h1>{text.place}</h1>
       <input type="search" aria-label={text.searchPlace} placeholder={text.searchPlace} value={typed} onChange={(event) => type(event.target.value)} />
-      <FoundPlaces text={text} language={language} typed={typed} onPick={pick} />
+      <FoundPlaces text={text} language={language} typed={typed} unavailable={text.placesUnavailable} onPick={pick} />
       <p className="hint">{position ? shownName : text.pinHint}</p>
       <PlaceMap text={text} language={language} place={position} onPin={setPosition} />
       {position && (
@@ -209,15 +210,26 @@ export function EditPlace({ text, language, note, onEdit }: { text: Messages; la
   )
 }
 
-function FoundPlaces({ text, language, typed, onPick }: { text: Messages; language: Language; typed: string; onPick: (place: Place) => void }) {
+export function FoundPlaces({ text, language, typed, unavailable, onPick }: { text: Messages; language: Language; typed: string; unavailable: string; onPick: (place: Place) => void }) {
   const search = useCallback((query: string, cancel: AbortSignal) => findPlaces(query, language, cancel), [language])
   const answer = useSearch(typed, search, TYPING_PAUSES_MS.places)
 
   if (!answer) return
-  if (!answer.found) return <p className="hint">{text.placesUnavailable}</p>
-  if (!answer.found.length) return answer.current && <p className="hint">{text.noPlace}</p>
+  if (answer.searching && !answer.found?.length)
+    return (
+      <ul className="places skeleton" aria-busy="true" aria-label={text.searchPlace}>
+        {Array.from({ length: EXPECTED_PLACES }, (_, i) => (
+          <li key={i}>
+            <b />
+            <small />
+          </li>
+        ))}
+      </ul>
+    )
+  if (!answer.found) return <p className="hint">{unavailable}</p>
+  if (!answer.found.length) return <p className="hint">{text.noPlace}</p>
   return (
-    <ul className="places">
+    <ul className="places" aria-busy={answer.searching}>
       {answer.found.map(({ name, latitude, longitude, town, country }) => (
         <li key={`${name} ${latitude} ${longitude}`}>
           <button type="button" onClick={() => onPick({ name, latitude, longitude })}>

@@ -19,6 +19,6 @@ export function useSearch<Found>(typed: string, search: Search<Found>, pauseMs: 
     }
   }, [query, search, pauseMs])
 
-  if (!query || !answer) return
-  return { found: answer.found, current: answer.query === query }
+  if (!query) return
+  return { found: answer?.found, searching: answer?.query !== query }
 }

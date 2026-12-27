@@ -6,6 +6,7 @@ import { longDate, type Language, type Messages } from './messages.ts'
 import { useSearch, type Search } from './search.ts'
 import tmdbLogo from './tmdb.svg'
 
+const EXPECTED_MATCHES = 4
 const OPEN_LIBRARY_SITE = 'https://openlibrary.org'
 const OPEN_STREET_MAP_SITE = 'https://www.openstreetmap.org/copyright'
 const OPEN_FREE_MAP_SITE = 'https://openfreemap.org'
@@ -24,10 +25,22 @@ export function Matches({ text, source, typed, onPick }: { text: Messages; sourc
   const answer = useSearch(typed, SEARCHES[source], TYPING_PAUSES_MS[source])
 
   if (!answer) return
+  if (answer.searching && !answer.found?.length)
+    return (
+      <ul className="matches skeleton" aria-busy="true" aria-label={text.search}>
+        {Array.from({ length: EXPECTED_MATCHES }, (_, i) => (
+          <li key={i}>
+            <i />
+            <b />
+            <small />
+          </li>
+        ))}
+      </ul>
+    )
   if (!answer.found) return <p className="hint">{text.matchesUnavailable}</p>
-  if (!answer.found.length) return answer.current && <p className="hint">{text.noMatch}</p>
+  if (!answer.found.length) return <p className="hint">{text.noMatch}</p>
   return (
-    <ul className="matches">
+    <ul className="matches" aria-busy={answer.searching}>
       {answer.found.map(({ kind, id, title, originalTitle, year, poster, people }) => (
         <li key={`${kind} ${id}`}>
           <button type="button" onClick={() => onPick({ kind, id })}>

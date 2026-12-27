@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { imageOf, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
+import { imageOf, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Place, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
 import { Icon, IconButton } from './Icon.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
-import { BigMap, EditPlace, MapOfNote, type MapSettings } from './places.tsx'
+import { BigMap, EditPlace, FoundPlaces, MapOfNote, type MapSettings } from './places.tsx'
 import { FullPhoto, Photos } from './photos.tsx'
 import { RouteFile } from './route.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
@@ -202,6 +202,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
     return (
       <AddNote
         text={text}
+        language={language}
         jar={page.jar}
         frame={(into, form) => (
           <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={leave}>
@@ -567,7 +568,7 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
   )
 }
 
-function AddNote({ text, jar: first, frame, onAdd }: { text: Messages; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
+function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages; language: Language; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
   const [jar, setJar] = useState(first)
   const [{ title, ...details }, setContent] = useState(draft)
   const sent = useRef<{ id: string; content: string }>(null)
@@ -585,12 +586,13 @@ function AddNote({ text, jar: first, frame, onAdd }: { text: Messages; jar: Jar;
     keepDraft(content)
   }
 
-  function put(match?: TitleRef) {
+  function put({ match, place }: { match?: TitleRef; place?: Place } = {}) {
     if (!title.trim()) {
       field.current?.focus()
       return
     }
-    const note = { jar: jar.id, title, match, ...(jar.recipe ? details : {}) }
+    const named = place?.name.toLowerCase().includes(title.trim().toLowerCase()) ? place.name : title
+    const note = { jar: jar.id, title: named, match, place, ...(jar.recipe ? details : {}) }
     const content = JSON.stringify(note)
     const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
     sent.current = { id, content }
@@ -612,13 +614,14 @@ function AddNote({ text, jar: first, frame, onAdd }: { text: Messages; jar: Jar;
       <div className="writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
       </div>
-      {jar.matchSource && <Matches key={jar.id} text={text} source={jar.matchSource} typed={title} onPick={put} />}
+      {jar.matchSource && <Matches key={jar.id} text={text} source={jar.matchSource} typed={title} onPick={(match) => put({ match })} />}
       {jar.recipe && <DetailFields text={text} jar={jar} details={details} onChange={write} />}
       {(!jar.matchSource || title.trim()) && (
         <button type="button" className={jar.matchSource ? 'plain' : 'primary'} onClick={() => put()}>
           {jar.matchSource ? text.saveAsTyped : text.save}
         </button>
       )}
+      {jar.places && <FoundPlaces key={jar.id} text={text} language={language} typed={title} unavailable={text.matchesUnavailable} onPick={(place) => put({ place })} />}
     </div>,
   )
 }

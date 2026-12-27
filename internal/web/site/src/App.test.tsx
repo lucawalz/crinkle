@@ -1464,6 +1464,21 @@ test('a note without a place shows no map, and only some jars offer one', async 
   expect(map.showMap).not.toHaveBeenCalled()
 })
 
+test('a new travel idea shows that it searches, and a tapped place is saved with it', async () => {
+  answers[placeSearch('pragser')] = { status: 200, body: [{ ...lakePlace, town: 'Prags', country: 'Italien' }] }
+  answers['POST /api/notes'] = { status: 201, body: trip }
+  const release = hold(placeSearch('pragser'))
+  render(<App />)
+  await press('New idea')
+  await press('Travel')
+  await write('Idea', 'pragser')
+  expect(screen.getByRole('list', { name: 'Search for a place' }).getAttribute('aria-busy')).toBe('true')
+  release()
+  await press(/Pragser Wildsee/)
+  await screen.findByRole('status')
+  expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'travel', title: 'Pragser Wildsee', place: lakePlace })
+})
+
 test('a place is found by name, moved by hand and saved', async () => {
   const request = `PATCH /api/notes/${trip.id}`
   holds({ ...trip, place: null })
