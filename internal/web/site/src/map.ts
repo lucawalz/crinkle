@@ -26,12 +26,20 @@ const INK = '#4a3226'
 const PAPER = '#fffaf0'
 const PIN_SIZE = 28
 const PIN_SHARPNESS = 3
+const PIN_MARGIN = 3
+const OUTLINE_WIDTH = 2
+const RING_WIDTH = 4
+const CHECK_WIDTH = 3
 const CHECK_MARK = [[0.32, 0.52], [0.45, 0.66], [0.69, 0.36]]
 const EDGE = 50
 const TAP_REACH = 14
 const PLACES = 'places'
 const PINS = 'pins'
 const GROUPS = 'groups'
+const GROUP_SIZES = 'group sizes'
+const GROUP_RADIUS = 18
+const GROUP_FONT = 'Noto Sans Bold'
+const GROUP_TEXT_SIZE = 14
 const ENGLISH_NAME = 'name_en'
 const GERMAN_LABEL: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']]
 
@@ -130,16 +138,16 @@ export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelec
 
   map.on('style.load', () => {
     for (const { id, color } of JARS) {
-      for (const visited of [true, false]) map.addImage(`${id} ${visited}`, drawPin(color, visited), { pixelRatio: PIN_SHARPNESS })
+      for (const visited of [true, false]) map.addImage(iconOf(id, visited), drawPin(color, visited), { pixelRatio: PIN_SHARPNESS })
     }
     map.addSource(PLACES, { type: 'geojson', data: featuresOf(shown), cluster: true, clusterRadius: 2 * TAP_REACH })
     map.addLayer({
       id: GROUPS, type: 'circle', source: PLACES, filter: ['has', 'point_count'],
-      paint: { 'circle-radius': 18, 'circle-color': INK, 'circle-stroke-width': 2, 'circle-stroke-color': PAPER },
+      paint: { 'circle-radius': GROUP_RADIUS, 'circle-color': INK, 'circle-stroke-width': OUTLINE_WIDTH, 'circle-stroke-color': PAPER },
     })
     map.addLayer({
-      id: 'group sizes', type: 'symbol', source: PLACES, filter: ['has', 'point_count'],
-      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-allow-overlap': true },
+      id: GROUP_SIZES, type: 'symbol', source: PLACES, filter: ['has', 'point_count'],
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': [GROUP_FONT], 'text-size': GROUP_TEXT_SIZE, 'text-allow-overlap': true },
       paint: { 'text-color': PAPER },
     })
     map.addLayer({
@@ -169,13 +177,17 @@ export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelec
   }
 }
 
+function iconOf(jar: Jar['id'], visited: boolean): string {
+  return `${jar} ${visited}`
+}
+
 function featuresOf(pins: Pin[]): FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: pins.map(({ id, jar, visited, longitude, latitude }) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [longitude, latitude] },
-      properties: { id, icon: `${jar} ${visited}` },
+      properties: { id, icon: iconOf(jar, visited) },
     })),
   }
 }
@@ -185,16 +197,16 @@ function drawPin(color: string, visited: boolean): ImageData {
   canvas.width = canvas.height = PIN_SIZE * PIN_SHARPNESS
   const pen = canvas.getContext('2d')!
   pen.scale(PIN_SHARPNESS, PIN_SHARPNESS)
-  pen.arc(PIN_SIZE / 2, PIN_SIZE / 2, PIN_SIZE / 2 - 3, 0, 2 * Math.PI)
+  pen.arc(PIN_SIZE / 2, PIN_SIZE / 2, PIN_SIZE / 2 - PIN_MARGIN, 0, 2 * Math.PI)
   pen.fillStyle = visited ? PAPER : color
   pen.fill()
-  pen.lineWidth = visited ? 4 : 2
+  pen.lineWidth = visited ? RING_WIDTH : OUTLINE_WIDTH
   pen.strokeStyle = visited ? color : INK
   pen.stroke()
   if (visited) {
     pen.beginPath()
     for (const [across, down] of CHECK_MARK) pen.lineTo(across * PIN_SIZE, down * PIN_SIZE)
-    pen.lineWidth = 3
+    pen.lineWidth = CHECK_WIDTH
     pen.strokeStyle = INK
     pen.stroke()
   }

@@ -65,17 +65,17 @@ function PlaceMap({ text, language, place, onPin }: {
   return <MapFrame text={text} frame={frame} failed={failed} />
 }
 
-export type MapMemory = { hidden: Jar['id'][]; view?: View }
+export type MapSettings = { hidden: Jar['id'][]; view?: View }
 
-export function BigMap({ text, language, notes, memory, onRemember, onOpen }: {
+export function BigMap({ text, language, notes, settings, onSettings, onOpen }: {
   text: Messages
   language: Language
   notes: Note[]
-  memory: MapMemory
-  onRemember: (change: Partial<MapMemory>) => void
+  settings: MapSettings
+  onSettings: (change: Partial<MapSettings>) => void
   onOpen: (note: Note) => void
 }) {
-  const { hidden } = memory
+  const { hidden } = settings
   const [chosen, setChosen] = useState<string[]>([])
   const shown = notes.filter((note) => isOnMap(note) && !hidden.includes(note.jar))
   const pins = shown.map(({ id, jar, state, place }) => ({ id, jar, visited: state === 'done', latitude: place!.latitude, longitude: place!.longitude }))
@@ -87,8 +87,8 @@ export function BigMap({ text, language, notes, memory, onRemember, onOpen }: {
       text,
       language,
       pins,
-      view: memory.view,
-      onMove: (view) => onRemember({ view }),
+      view: settings.view,
+      onMove: (view) => onSettings({ view }),
       onSelect: (ids) => select.current?.(ids),
       onFail,
     }),
@@ -116,7 +116,7 @@ export function BigMap({ text, language, notes, memory, onRemember, onOpen }: {
             key={id}
             aria-pressed={!hidden.includes(id)}
             style={{ '--jar': color } as CSSProperties}
-            onClick={() => onRemember({ hidden: hidden.includes(id) ? hidden.filter((each) => each !== id) : [...hidden, id] })}
+            onClick={() => onSettings({ hidden: hidden.includes(id) ? hidden.filter((each) => each !== id) : [...hidden, id] })}
           >
             {text.jars[id]}
           </button>

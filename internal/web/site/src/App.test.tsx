@@ -1536,7 +1536,7 @@ test('the map filter and position stay while a pin is opened and closed', async 
   expect(screen.getByRole('button', { name: 'Eating out' }).getAttribute('aria-pressed')).toBe('false')
 })
 
-test('several notes at one spot are listed to choose from', async () => {
+test('several notes at the same place are listed to choose from', async () => {
   holds(dinner, { ...dinner, id: 'second', title: 'Biergarten', state: 'done', settledAt: doneMoon.settledAt })
   render(<App />)
   await press('Map')
