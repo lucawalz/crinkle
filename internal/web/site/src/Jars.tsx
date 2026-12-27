@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { isOnMap, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
+import { isOnMap, mentions, photoAddress, refOf, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
 import { BigMap, EditPlace, PlaceOfNote, type MapSettings } from './places.tsx'
+import { Photos } from './photos.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { draft, forgetDraft, keepDraft, type Draft } from './waiting.ts'
 
@@ -16,6 +17,7 @@ type Page =
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar?: Jar; origin: Page }
   | { at: 'note' | 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string; fromMap?: boolean }
+  | { at: 'photo'; jar: Jar; id: string; photo: string; fromMap?: boolean }
 
 type Props = {
   text: Messages
@@ -33,9 +35,11 @@ type Props = {
   onAdd: (note: NewNote, done: () => void) => void
   onDiscard: (id: string) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
+  onUpload: (note: string, photo: string, image: Blob) => Promise<void>
+  onDeletePhoto: (note: string, photo: string, done: () => void) => void
 }
 
-export function Jars({ text, language, loaded, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit }: Props) {
+export function Jars({ text, language, loaded, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
   const [front, setFront] = useState(JARS[0])
@@ -247,6 +251,24 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
     )
   }
 
+  if (note && page.at === 'photo' && note.photos.includes(page.photo)) {
+    const detail: Page = { at: 'note', jar, id: note.id, fromMap }
+    return (
+      <Screen jar={jar} notice={notice} busy={busy} back={text.back} onBack={() => go(detail)}>
+        <img className="photo" src={photoAddress(note.id, page.photo)} alt={text.photo(note.photos.indexOf(page.photo) + 1, note.photos.length)} />
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            if (confirm(text.reallyDeletePhoto)) onDeletePhoto(note.id, page.photo, () => setPage(detail))
+          }}
+        >
+          {text.deletePhoto}
+        </button>
+      </Screen>
+    )
+  }
+
   if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match' || page.at === 'place')) {
     const detail: Page = { at: 'note', jar, id: note.id, fromMap }
     const Form = { edit: EditNote, comment: EditComment, match: MatchNote, place: EditPlace }[page.at]
@@ -276,6 +298,8 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
           onMatch={() => open('match')}
           onPlace={() => open('place')}
           onComment={() => open('comment')}
+          onPhoto={(photo) => go({ at: 'photo', jar, id: note.id, photo, fromMap })}
+          onUpload={(photo, image) => onUpload(note.id, photo, image)}
           onAgain={(copy) => onAdd(copy, () => setPage(origin))}
           onSettle={(next) =>
             onSettle(note, next, () => {
@@ -440,7 +464,7 @@ const NEXT_STATES: Record<State, State[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onPlace, onComment, onAgain, onSettle }: {
+function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onPlace, onComment, onPhoto, onUpload, onAgain, onSettle }: {
   text: Messages
   language: Language
   jar: Jar
@@ -450,6 +474,8 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onP
   onMatch: () => void
   onPlace: () => void
   onComment: () => void
+  onPhoto: (photo: string) => void
+  onUpload: (photo: string, image: Blob) => Promise<void>
   onAgain: (copy: NewNote) => void
   onSettle: (next: State) => void
 }) {
@@ -460,6 +486,7 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onP
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
       {note.place && <PlaceOfNote text={text} language={language} place={note.place} />}
+      {note.state === 'done' && <Photos text={text} note={note} onOpen={onPhoto} onUpload={onUpload} />}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
           <button type="button" className="round" key={next} onClick={() => onSettle(next)}>

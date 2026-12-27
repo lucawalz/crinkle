@@ -5,6 +5,7 @@ const NOT_FOUND = 404
 const CONFLICT = 409
 const TOO_LONG = 413
 const REQUEST_TIMEOUT_MS = 15_000
+const UPLOAD_TIMEOUT_MS = 60_000
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
@@ -24,8 +25,9 @@ export class DuplicateError extends Error {
 }
 
 async function request(method: string, path: string, content?: unknown, cancel?: AbortSignal): Promise<Response> {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  const response = await fetch(path, { method, body: JSON.stringify(content), signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout })
+  const upload = content instanceof Blob
+  const timeout = AbortSignal.timeout(upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
+  const response = await fetch(path, { method, body: upload ? content : JSON.stringify(content), signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout })
   if (response.status === UNAUTHORIZED) throw new SignedOutError()
   if (response.status === TOO_LONG) throw new TooLongError()
   if (response.status === NOT_FOUND) throw new ChangedError()
@@ -77,6 +79,7 @@ export type Note = {
   settledAt: string | null
   match: (TitleRef & { about: TitleAbout | null; checkedAt: string }) | null
   place: Place | null
+  photos: string[]
   folded: boolean
   resting: boolean
   waiting?: { refused?: Refusal }
@@ -148,4 +151,16 @@ export async function unfoldNote(id: string): Promise<Note> {
 
 export async function settleNote({ id, state: from }: Note, state: State): Promise<Note> {
   return (await request('PUT', `/api/notes/${id}/state`, { from, state })).json()
+}
+
+export function photoAddress(note: string, photo: string): string {
+  return `/api/notes/${note}/photos/${photo}`
+}
+
+export async function addPhoto(note: string, photo: string, image: Blob): Promise<Note> {
+  return (await request('PUT', photoAddress(note, photo), image)).json()
+}
+
+export async function deletePhoto(note: string, photo: string): Promise<Note> {
+  return (await request('DELETE', photoAddress(note, photo))).json()
 }

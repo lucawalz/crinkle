@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   addNote,
+  addPhoto,
   ChangedError,
+  deletePhoto,
   drawNote,
   DuplicateError,
   editNote,
@@ -225,6 +227,15 @@ export function App() {
     })
   }
 
+  async function upload(note: string, photo: string, image: Blob) {
+    try {
+      store(await addPhoto(note, photo, image))
+    } catch (error) {
+      if (error instanceof SignedOutError || error instanceof ChangedError) fail(error, text.changed)
+      throw error
+    }
+  }
+
   const shownNotice = notice && (
     <p className="notice" role={notice.role}>
       {notice.text}
@@ -273,6 +284,16 @@ export function App() {
         onEdit={(id, change, done) =>
           run(
             () => editNote(id, change),
+            (saved) => {
+              store(saved)
+              done()
+            },
+          )
+        }
+        onUpload={upload}
+        onDeletePhoto={(note, photo, done) =>
+          run(
+            () => deletePhoto(note, photo),
             (saved) => {
               store(saved)
               done()

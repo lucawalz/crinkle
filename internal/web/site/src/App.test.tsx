@@ -21,6 +21,7 @@ const lighthouse = {
   settledAt: null,
   match: null,
   place: null,
+  photos: [],
   folded: false,
   resting: false,
 }
@@ -36,6 +37,9 @@ const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Ro
 const map = vi.hoisted(() => ({ showMap: vi.fn(), pin: vi.fn(), remove: vi.fn(), showPlaces: vi.fn(), show: vi.fn() }))
 vi.mock('./map.ts', () => ({ showMap: map.showMap, showPlaces: map.showPlaces }))
 
+const shrink = vi.hoisted(() => vi.fn())
+vi.mock('./shrink.ts', () => ({ shrink }))
+
 let answers: Record<string, Answer | 'offline'>
 let held: Record<string, Promise<void>>
 let sent: { request: string; content: Record<string, unknown> }[]
@@ -48,6 +52,7 @@ beforeEach(() => {
   for (const mock of Object.values(map)) mock.mockReset()
   map.showMap.mockReturnValue({ pin: map.pin, remove: map.remove })
   map.showPlaces.mockReturnValue({ show: map.show, remove: map.remove })
+  shrink.mockReset().mockImplementation((file: File) => Promise.resolve(file))
   localStorage.clear()
   sent = []
   held = {}
@@ -59,7 +64,7 @@ beforeEach(() => {
   vi.stubGlobal('scrollTo', () => Promise.resolve())
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const request = `${init?.method ?? 'GET'} ${path}`
-    if (init?.body) sent.push({ request, content: JSON.parse(String(init.body)) })
+    if (init?.body) sent.push({ request, content: init.body instanceof Blob ? {} : JSON.parse(String(init.body)) })
     const answer = answers[request]
     await held[request]
     if (answer === undefined || answer === 'offline') throw new TypeError('Load failed')
@@ -1547,4 +1552,89 @@ test('several notes at the same place are listed to choose from', async () => {
   expect(scrollIntoView).toHaveBeenCalledOnce()
   await press(/Biergarten/)
   expect(screen.getByRole('heading', { name: 'Biergarten' })).toBeTruthy()
+})
+
+const photosOfMoon = (...photos: string[]) => ({ ...doneMoon, photos })
+const photoOfMoon = (photo: string) => `/api/notes/${moon.id}/photos/${photo}`
+
+async function openMemory() {
+  await press('See all notes')
+  await press('Memories')
+  await press(/Papiermond/)
+}
+
+function choosePhotos(...names: string[]) {
+  let count = 0
+  vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `0-0-0-0-${names[count++]}`)
+  fireEvent.change(screen.getByLabelText('Add photos'), { target: { files: names.map((name) => new File([name], `${name}.heic`)) } })
+}
+
+test('photos are shrunk and uploaded one by one with visible progress', async () => {
+  holds(doneMoon)
+  const [first, second] = ['0-0-0-0-a', '0-0-0-0-b']
+  answers[`PUT ${photoOfMoon(first)}`] = { status: 200, body: photosOfMoon(first) }
+  answers[`PUT ${photoOfMoon(second)}`] = { status: 200, body: photosOfMoon(first, second) }
+  const release = hold(`PUT ${photoOfMoon(second)}`)
+  render(<App />)
+  await openMemory()
+  choosePhotos('a', 'b')
+  expect(await screen.findByText(/Uploading photo 2 of 2/)).toBeTruthy()
+  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('1')
+  release()
+  expect((await screen.findByAltText('Photo 2 of 2')).getAttribute('src')).toBe(photoOfMoon(second))
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(shrink).toHaveBeenCalledTimes(2)
+})
+
+test('a failed upload keeps the memory and sends the same photo on another try', async () => {
+  holds(doneMoon)
+  const [first, second] = ['0-0-0-0-a', '0-0-0-0-b']
+  answers[`PUT ${photoOfMoon(first)}`] = 'offline'
+  answers[`PUT ${photoOfMoon(second)}`] = { status: 200, body: photosOfMoon(second) }
+  render(<App />)
+  await openMemory()
+  choosePhotos('a', 'b')
+  expect((await screen.findByRole('alert')).textContent).toBe('One photo was not uploaded.')
+  expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  expect(screen.getByAltText('Photo 1 of 1')).toBeTruthy()
+  answers[`PUT ${photoOfMoon(first)}`] = { status: 200, body: photosOfMoon(second, first) }
+  await press('Try again')
+  expect(await screen.findByAltText('Photo 2 of 2')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('only as many photos are taken as still fit, and none when a memory is full', async () => {
+  holds(photosOfMoon('1', '2', '3', '4'))
+  answers[`PUT ${photoOfMoon('0-0-0-0-a')}`] = { status: 200, body: photosOfMoon('1', '2', '3', '4', '0-0-0-0-a') }
+  render(<App />)
+  await openMemory()
+  expect(screen.getByText('One more photo fits.')).toBeTruthy()
+  choosePhotos('a', 'b')
+  expect(await screen.findByAltText('Photo 5 of 5')).toBeTruthy()
+  expect(shrink).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button', { name: 'Add photos' })).toBeNull()
+})
+
+test('a photo opens in full size and is deleted only after asking', async () => {
+  holds(photosOfMoon('1', '2'))
+  answers[`DELETE ${photoOfMoon('1')}`] = { status: 200, body: photosOfMoon('2') }
+  const agree = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', agree)
+  render(<App />)
+  await openMemory()
+  await press('Photo 1 of 2')
+  expect((await screen.findByAltText('Photo 1 of 2')).className).toBe('photo')
+  await press('Delete photo')
+  expect(fetch).not.toHaveBeenCalledWith(photoOfMoon('1'), expect.anything())
+  await press('Delete photo')
+  expect(await screen.findByAltText('Photo 1 of 1')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+})
+
+test('a note that is not done yet takes no photos', async () => {
+  holds(moon)
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  expect(screen.queryByRole('button', { name: 'Add photos' })).toBeNull()
 })
