@@ -14,8 +14,8 @@ const RETURN_SECONDS = 0.55
 const AUTO_LIFT_SPEED = 900
 const AUTO_OPEN_SECONDS = 1.7
 const HELD = { ofWidth: 0.22, largest: 100 }
-const OPEN_DISTANCE = 0.95
-const COMPLETE_AT = 0.85
+const OPEN_DISTANCE = 0.45
+const COMPLETE_AT = 0.6
 const FLAT_AT = 0.995
 const OPEN_WITHOUT_NOTE = 0.04
 
