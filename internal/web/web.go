@@ -145,7 +145,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"name": currentSession(r).name})
+	writeJSON(w, http.StatusOK, map[string]any{"id": currentSession(r).personID, "name": currentSession(r).name})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

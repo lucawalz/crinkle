@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -177,5 +178,22 @@ func TestSignInNeverShowsTheClientSecret(t *testing.T) {
 	response, body := phone.send(http.MethodGet, "/auth/sign-in")
 	if location := response.Header.Get("Location"); strings.Contains(location+body, clientSecret) {
 		t.Errorf("the client secret appears in %s", location)
+	}
+}
+
+func TestEachPersonKeepsTheirOwnIdentifier(t *testing.T) {
+	_, first, second := couple(t)
+	identifier := func(p *phone) int {
+		_, body := p.send(http.MethodGet, "/api/me")
+		var me struct{ ID int }
+		if err := json.Unmarshal([]byte(body), &me); err != nil || me.ID == 0 {
+			t.Fatalf("got %q, want an identifier", body)
+		}
+		return me.ID
+	}
+	before := identifier(first)
+	first.signIn(alex)
+	if after := identifier(first); after != before || after == identifier(second) {
+		t.Errorf("got %d, then %d, and %d for the other person", before, after, identifier(second))
 	}
 }
