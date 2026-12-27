@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.0](https://github.com/lucawalz/crinkle/compare/v0.1.0...v0.2.0) (2026-12-27)
+
+
+### Features
+
+* **site:** browse memories by jar and recover notes from the bin ([5d235e6](https://github.com/lucawalz/crinkle/commit/5d235e6192e617526826c4b7eebce7bcb0bcf81c))
+* **site:** pick the right movie or series while typing ([7abefeb](https://github.com/lucawalz/crinkle/commit/7abefebf4c903e22c80555e2ce4164bc72ef420c))
+* **web:** keep done notes as memories and recover binned ones ([e25bd85](https://github.com/lucawalz/crinkle/commit/e25bd857e3d83f3b0de0a75644ce6df87cb1ac50))
+* **web:** match movies and series with titles from tmdb ([ca8d480](https://github.com/lucawalz/crinkle/commit/ca8d480f867baf22579e474854a4874a48dfe40d))
+
+
+### Bug Fixes
+
+* refuse settling a note the other person has just changed ([043466b](https://github.com/lucawalz/crinkle/commit/043466bea20c85796a9d94794481c030feb96ef3))
+* **site:** draw a note without any crinkling sound ([d77f2ec](https://github.com/lucawalz/crinkle/commit/d77f2ec4d7521d055ff55112cc658e7523679b4f))
+* **site:** let people replace a wrongly picked match ([bbdc470](https://github.com/lucawalz/crinkle/commit/bbdc470279b702d5a0716061dcc47b9a006d95b3))
+* **web:** keep a picked title while tmdb is unreachable ([4d3e2ec](https://github.com/lucawalz/crinkle/commit/4d3e2ecb491a7019ddf13d095eff724edb174f23))
+
 ## 0.1.0 (2026-12-27)
 
 
