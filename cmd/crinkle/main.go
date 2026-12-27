@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/signal"
@@ -76,6 +77,7 @@ func run() error {
 		IdleLimit:     idleLimit,
 		TotalLimit:    totalLimit,
 		Now:           time.Now,
+		Random:        rand.IntN,
 		Site:          files,
 	})
 	if err != nil {

@@ -2,9 +2,10 @@ package web_test
 
 import (
 	"context"
-	"crypto/rand"
+	cryptorand "crypto/rand"
 	"encoding/json"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -38,6 +39,7 @@ type world struct {
 	offset atomic.Int64
 	server *httptest.Server
 	total  time.Duration
+	random func(int) int
 }
 
 func (w *world) now() time.Time { return time.Now().Add(time.Duration(w.offset.Load())) }
@@ -46,7 +48,7 @@ func (w *world) wait(d time.Duration) { w.offset.Add(int64(d)) }
 
 func newWorld(t *testing.T, allowed ...string) *world {
 	t.Helper()
-	w := &world{t: t, pool: newDatabase(t), total: 180 * day}
+	w := &world{t: t, pool: newDatabase(t), total: 180 * day, random: rand.IntN}
 	w.google = startGoogle(t, w.now)
 	w.google.set(func(g *google) { g.account = alex })
 	w.start(allowed...)
@@ -68,6 +70,7 @@ func (w *world) start(allowed ...string) {
 		IdleLimit:     90 * day,
 		TotalLimit:    w.total,
 		Now:           w.now,
+		Random:        func(n int) int { return w.random(n) },
 		Site: fstest.MapFS{
 			"index.html":    {Data: []byte(shell)},
 			"assets/app.js": {Data: []byte("app")},
@@ -90,7 +93,7 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := "test_" + strings.ToLower(rand.Text())
+	name := "test_" + strings.ToLower(cryptorand.Text())
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}

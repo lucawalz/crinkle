@@ -22,7 +22,7 @@ const (
 	nullCharacter  = "\x00"
 
 	selectNotes = `
-		SELECT notes.id, jar, title, text, link, name, created_at
+		SELECT notes.id, jar, state, title, text, link, name, created_at
 		FROM notes JOIN people ON people.id = author_id
 		`
 )
@@ -37,6 +37,7 @@ var (
 type note struct {
 	ID        pgtype.UUID `json:"id"`
 	Jar       string      `json:"jar"`
+	State     string      `json:"state"`
 	Title     string      `json:"title"`
 	Text      string      `json:"text"`
 	Link      string      `json:"link"`
@@ -91,7 +92,7 @@ func wording(title string) string {
 }
 
 func (s *server) listNotes(w http.ResponseWriter, r *http.Request) {
-	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`)
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`WHERE state IN ($1, $2) ORDER BY created_at DESC, notes.id`, stateInJar, stateOpen)
 	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[note])
 	if err != nil {
 		failRequest(w, r, "list the notes", err)
@@ -209,7 +210,7 @@ func (s *server) refuseDuplicate(w http.ResponseWriter, r *http.Request, jar, ti
 	var author string
 	err := s.pool.QueryRow(r.Context(), `
 		SELECT name FROM notes JOIN people ON people.id = author_id
-		WHERE jar = $1 AND wording = $2`, jar, wording(title)).Scan(&author)
+		WHERE jar = $1 AND wording = $2 AND state IN ($3, $4)`, jar, wording(title), stateInJar, stateOpen).Scan(&author)
 	if err != nil {
 		failRequest(w, r, "find the author of a duplicate", err)
 		return

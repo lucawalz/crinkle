@@ -32,6 +32,7 @@ type Config struct {
 	IdleLimit     time.Duration
 	TotalLimit    time.Duration
 	Now           func() time.Time
+	Random        func(n int) int
 	Site          fs.FS
 }
 
@@ -64,6 +65,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 	api.HandleFunc("GET /api/notes", s.listNotes)
 	api.HandleFunc("POST /api/notes", s.addNote)
 	api.HandleFunc("PATCH /api/notes/{id}", s.editNote)
+	api.HandleFunc("PUT /api/notes/{id}/state", s.settleNote)
+	api.HandleFunc("POST /api/jars/{jar}/draw", s.drawNote)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /auth/sign-in", s.signIn)
