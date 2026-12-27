@@ -77,7 +77,7 @@ export type Note = {
 
 export type Refusal = { duplicateOf: string } | 'too long'
 
-export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef }
+export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef; createdAt?: string }
 
 export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef }
 

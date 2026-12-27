@@ -25,9 +25,11 @@ import {
 import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
-import { asNote, forgetSeen, keepWaiting, lastSeen, rememberSeen, stopWaiting, waitingNotes } from './waiting.ts'
+import { asNote, forgetDraft, forgetPerson, keepWaiting, knownPerson, markRefused, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 
-type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[] }
+type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[]; loaded: boolean }
+
+export const RETRY_AFTER_MS = 30_000
 
 type Notice = { role: 'alert' | 'status'; text: string }
 
@@ -56,8 +58,8 @@ function refusalOf(error: unknown): Refusal | undefined {
 }
 
 function openingView(): View {
-  const seen = lastSeen()
-  return seen ? { at: 'signed-in', ...seen } : { at: 'loading' }
+  const person = knownPerson()
+  return person ? { at: 'signed-in', person, notes: [], loaded: false } : { at: 'loading' }
 }
 
 async function readShared(saves: RefObject<number>): Promise<[Person, Note[]]> {
@@ -89,19 +91,22 @@ export function App() {
       sending.current = true
       const unsent = waitingNotes().filter((each) => each.person.id === person.id && !each.refused)
       try {
-        for (const each of unsent.reverse()) {
+        for (const { note, createdAt } of unsent.reverse()) {
+          if (!waitingNotes().some((each) => each.note.id === note.id)) continue
           try {
-            store(await addNote(each.note))
-            stopWaiting(each.note.id)
+            store(await addNote({ ...note, createdAt }))
+            stopWaiting(note.id)
           } catch (error) {
+            if (error instanceof SignedOutError) {
+              setView({ at: 'signed-out' })
+              return
+            }
             const refused = refusalOf(error)
-            if (!refused) throw error
-            keepWaiting({ ...each, refused })
-            setNotice({ role: 'alert', text: text.refusedLater(each.note.title, explainRefusal(refused, text)) })
+            if (!refused) continue
+            markRefused(note.id, refused)
+            setNotice({ role: 'alert', text: text.refusedLater(note.title, explainRefusal(refused, text)) })
           }
         }
-      } catch (error) {
-        if (error instanceof SignedOutError) setView({ at: 'signed-out' })
       } finally {
         sending.current = false
         setWaiting(waitingNotes())
@@ -114,7 +119,7 @@ export function App() {
     () =>
       readShared(saves).then(
         ([person, notes]) => {
-          if (!drawing.current) setView({ at: 'signed-in', person, notes })
+          if (!drawing.current) setView({ at: 'signed-in', person, notes, loaded: true })
           void sendWaiting(person)
         },
         (error: unknown) =>
@@ -127,9 +132,19 @@ export function App() {
   )
 
   useEffect(() => {
-    if (view.at === 'signed-in') rememberSeen({ person: view.person, notes: view.notes })
-    else if (view.at === 'signed-out') forgetSeen()
+    if (view.at === 'signed-in') rememberPerson(view.person)
+    else if (view.at === 'signed-out') forgetPerson()
   }, [view])
+
+  const incomplete = view.at === 'signed-in' && (!view.loaded || waiting.some(({ person, refused }) => person.id === view.person.id && !refused))
+
+  useEffect(() => {
+    if (!incomplete) return
+    const retry = setInterval(() => {
+      if (document.visibilityState === 'visible') void load()
+    }, RETRY_AFTER_MS)
+    return () => clearInterval(retry)
+  }, [incomplete, load])
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -162,10 +177,8 @@ export function App() {
   }
 
   function fail(error: unknown, explanation: string) {
-    if (error instanceof SignedOutError) {
-      setView({ at: 'signed-out' })
-      if (waitingNotes().some(({ refused }) => !refused)) setNotice({ role: 'status', text: text.keptUntilSignIn })
-    } else setNotice({ role: 'alert', text: explanation })
+    if (error instanceof SignedOutError) setView({ at: 'signed-out' })
+    else setNotice({ role: 'alert', text: explanation })
     if (error instanceof ChangedError) void load()
   }
 
@@ -194,8 +207,15 @@ export function App() {
     } catch (error) {
       const refused = refusalOf(error)
       if (refused) stopWaiting(note.id)
+      if (kept && error instanceof SignedOutError) forgetDraft()
       if (!kept || refused || error instanceof SignedOutError) throw error
     }
+  }
+
+  function endSession() {
+    saves.current += 1
+    forgetDraft()
+    setView({ at: 'signed-out' })
   }
 
   function markUnfolded(opened: Note) {
@@ -217,6 +237,7 @@ export function App() {
       <Jars
         text={text}
         language={language}
+        loaded={view.loaded}
         notes={[...ownWaiting, ...view.notes]}
         notice={shownNotice}
         busy={busy}
@@ -261,7 +282,7 @@ export function App() {
         account={
           <>
             <h1>{text.hello(view.person.name)}</h1>
-            <button type="button" className="plain" onClick={() => run(signOut, () => setView({ at: 'signed-out' }))}>
+            <button type="button" className="plain" onClick={() => run(signOut, endSession)}>
               {text.signOut}
             </button>
             <button type="button" className="plain" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
@@ -283,6 +304,7 @@ export function App() {
           <a className="primary" href="/auth/sign-in">
             {text.signIn}
           </a>
+          {waitingNotes().some(({ refused }) => !refused) && <p role="status">{text.keptUntilSignIn}</p>}
         </>
       )}
       {view.at === 'unreachable' && (

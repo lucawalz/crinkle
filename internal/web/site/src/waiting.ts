@@ -1,11 +1,12 @@
 import type { NewNote, Note, Person, Refusal } from './api.ts'
 
 const WAITING = 'waiting-notes'
-const LAST_SEEN = 'last-seen'
+const PERSON = 'person'
+const DRAFT = 'draft'
 
 export type WaitingNote = { person: Person; createdAt: string; note: NewNote; refused?: Refusal }
 
-export type LastSeen = { person: Person; notes: Note[] }
+export type Draft = Pick<Note, 'title' | 'text' | 'link'>
 
 function read<Value>(key: string): Value | undefined {
   try {
@@ -24,20 +25,36 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
-export function lastSeen(): LastSeen | undefined {
-  return read(LAST_SEEN)
-}
-
-export function rememberSeen(seen: LastSeen) {
-  if (!write(LAST_SEEN, seen)) forgetSeen()
-}
-
-export function forgetSeen() {
+function forget(key: string) {
   try {
-    localStorage.removeItem(LAST_SEEN)
+    localStorage.removeItem(key)
   } catch {
     return
   }
+}
+
+export function knownPerson(): Person | undefined {
+  return read(PERSON)
+}
+
+export function rememberPerson(person: Person) {
+  write(PERSON, person)
+}
+
+export function forgetPerson() {
+  forget(PERSON)
+}
+
+export function draft(): Draft {
+  return read(DRAFT) ?? { title: '', text: '', link: '' }
+}
+
+export function keepDraft(draft: Draft) {
+  write(DRAFT, draft)
+}
+
+export function forgetDraft() {
+  forget(DRAFT)
 }
 
 export function waitingNotes(): WaitingNote[] {
@@ -45,10 +62,12 @@ export function waitingNotes(): WaitingNote[] {
 }
 
 export function keepWaiting(waiting: WaitingNote): boolean {
-  const all = [waiting, ...waitingNotes().filter(({ note }) => note.id !== waiting.note.id)]
-  if (write(WAITING, all)) return true
-  forgetSeen()
-  return write(WAITING, all)
+  void navigator.storage?.persist?.()
+  return write(WAITING, [waiting, ...waitingNotes().filter(({ note }) => note.id !== waiting.note.id)])
+}
+
+export function markRefused(id: string, refused: Refusal) {
+  write(WAITING, waitingNotes().map((each) => (each.note.id === id ? { ...each, refused } : each)))
 }
 
 export function stopWaiting(id: string) {

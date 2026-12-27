@@ -5,6 +5,7 @@ import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
+import { draft, forgetDraft, keepDraft, type Draft } from './waiting.ts'
 
 type Page =
   | { at: 'shelf' }
@@ -18,6 +19,7 @@ type Page =
 type Props = {
   text: Messages
   language: Language
+  loaded: boolean
   notes: Note[]
   notice: ReactNode
   busy: boolean
@@ -32,7 +34,7 @@ type Props = {
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
 
-export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit }: Props) {
+export function Jars({ text, language, loaded, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
   const [front, setFront] = useState(JARS[0])
@@ -79,7 +81,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
             return (
               <div key={jar.id} inert={jar !== front}>
                 <h2>{text.jars[jar.id]}</h2>
-                <small>{text.count(count)}</small>
+                <small>{loaded ? text.count(count) : text.notLoaded}</small>
                 {folded && <p className="hint">{text.drawnForYou}</p>}
                 {offersDraw && jar === front ? (
                   <DrawBowl
@@ -117,7 +119,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                   </button>
                 )}
                 {text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
-                {!count && !open && (
+                {loaded && !count && !open && (
                   <button type="button" className="quiet" onClick={() => go({ at: 'add', jar, origin: { at: 'jar', jar } })}>
                     {text.firstNote}
                   </button>
@@ -165,12 +167,17 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
     const { origin } = page
     const picked = page.jar && origin.at === 'shelf'
     const showAdded = (into: Jar) => {
+      forgetDraft()
       setQuery('')
       setFront(into)
       setPage(origin)
     }
+    const leave = () => {
+      if (!picked) forgetDraft()
+      go(picked ? { at: 'add', origin } : origin)
+    }
     return (
-      <Screen jar={page.jar ?? front} notice={notice} busy={busy} back={picked ? text.back : text.cancel} onBack={() => go(picked ? { at: 'add', origin } : origin)}>
+      <Screen jar={page.jar ?? front} notice={notice} busy={busy} back={picked ? text.back : text.cancel} onBack={leave}>
         <AddNote
           text={text}
           jar={page.jar}
@@ -474,10 +481,15 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
   onJar: (jar: Jar) => void
   onAdd: (note: NewNote, into: Jar) => void
 }) {
-  const [title, setTitle] = useState('')
-  const [details, setDetails] = useState<Details>({ text: '', link: '' })
+  const [{ title, ...details }, setContent] = useState(draft)
   const sent = useRef<{ id: string; content: string }>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+
+  function write(change: Partial<Draft>) {
+    const content = { title, ...details, ...change }
+    setContent(content)
+    keepDraft(content)
+  }
 
   function put(into: Jar, match?: TitleRef) {
     if (!title.trim()) {
@@ -494,11 +506,11 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
   return (
     <>
       <div className="sheet writing">
-        <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => setTitle(event.target.value)} />
+        <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
       </div>
       {jar && text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
       {jar?.titleMatches && <Matches text={text} typed={title} onPick={(match) => put(jar, match)} />}
-      {jar?.recipe && <DetailFields text={text} jar={jar} details={details} onChange={(change) => setDetails({ ...details, ...change })} />}
+      {jar?.recipe && <DetailFields text={text} jar={jar} details={details} onChange={write} />}
       {jar ? (
         <button type="button" className="primary" onClick={() => put(jar)}>
           {jar.titleMatches ? text.saveAsTyped : text.save}

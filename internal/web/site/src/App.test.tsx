@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { App } from './App.tsx'
+import { App, RETRY_AFTER_MS } from './App.tsx'
 import { TYPING_PAUSE_MS } from './titles.tsx'
 
 type Answer = { status: number; body?: unknown }
@@ -62,6 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -244,7 +245,7 @@ const waitingRamen = async () => {
 
 test('without a connection a note waits on the phone, marked, and is sent once online', async () => {
   await waitingRamen()
-  expect((await screen.findByRole('status')).textContent).toBe('No connection. The note is kept on this phone and sent later.')
+  expect((await screen.findByRole('status')).textContent).toBe('Crinkle cannot be reached. The note is kept on this phone and sent later.')
   await openJar('Cooking')
   expect((await screen.findByRole('button', { name: /Ramen/ })).textContent).toContain('Waiting to be sent')
   answers['POST /api/notes'] = { status: 201, body: { ...recipe, title: 'Ramen' } }
@@ -252,10 +253,10 @@ test('without a connection a note waits on the phone, marked, and is sent once o
   await vi.waitFor(() => expect(screen.queryByText('Waiting to be sent')).toBeNull())
   expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
   expect(sent).toHaveLength(2)
-  expect(sent[1]).toEqual(sent[0])
+  expect(sent[1].content).toEqual({ ...sent[0].content, createdAt: expect.stringMatching(/^\d{4}-.*Z$/) })
 })
 
-test('the app opens without a connection after it was closed, with its notes and room for new ones', async () => {
+test('the app opens without a connection after it was closed and takes new ideas', async () => {
   render(<App />)
   await screen.findByText('2 notes')
   cleanup()
@@ -264,7 +265,7 @@ test('the app opens without a connection after it was closed, with its notes and
   await screen.findByRole('status')
   cleanup()
   render(<App />)
-  expect(await screen.findByText('2 notes')).toBeTruthy()
+  expect(await screen.findAllByText('Not loaded yet')).toHaveLength(shelfJars.length)
   await openJar('Cooking')
   expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
 })
@@ -355,13 +356,68 @@ test('a waiting note refused as a duplicate is shown to its author', async () =>
   expect(screen.queryByRole('button', { name: /Ramen/ })).toBeNull()
 })
 
-test('signing out leaves no notes of the jars on the phone', async () => {
+test('the notes of the jars are never stored on the phone, and signing out forgets the person', async () => {
   render(<App />)
   await screen.findByText('2 notes')
+  expect(JSON.stringify({ ...localStorage })).not.toContain('Papiermond')
   await press('Account')
   await press('Sign out')
   await screen.findByRole('link', { name: 'Sign in with Google' })
-  await vi.waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain('Papiermond'))
+  await vi.waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain('Alex'))
+})
+
+test('an idea being typed survives an ended session and is dropped on cancel', async () => {
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'Ramen')
+  answers['GET /api/me'] = signedOut
+  window.dispatchEvent(new Event('online'))
+  await screen.findByRole('link', { name: 'Sign in with Google' })
+  cleanup()
+  answers['GET /api/me'] = signedIn
+  render(<App />)
+  await press('New idea')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Ramen')
+  await press(/Cancel/)
+  await press('New idea')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('')
+})
+
+test('a waiting note is sent again after a while, and one that keeps failing does not hold back others', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  answers['POST /api/notes'] = { status: 500 }
+  render(<App />)
+  for (const idea of ['Ramen', 'Curry']) {
+    await press('New idea')
+    await write('Idea', idea)
+    await press(/^Cooking/)
+    await screen.findByRole('status')
+  }
+  sent = []
+  await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS)
+  await vi.waitFor(() => expect(sent.map(({ content }) => content.title)).toEqual(['Ramen', 'Curry']))
+})
+
+test('a waiting note thrown away while another is being sent is not sent', async () => {
+  answers['POST /api/notes'] = 'offline'
+  render(<App />)
+  for (const idea of ['Ramen', 'Curry']) {
+    await press('New idea')
+    await write('Idea', idea)
+    await press('Cooking')
+    await screen.findByRole('status')
+  }
+  sent = []
+  answers['POST /api/notes'] = { status: 201, body: { ...recipe, title: 'Ramen' } }
+  const release = hold('POST /api/notes')
+  window.dispatchEvent(new Event('online'))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  await openJar('Cooking')
+  await press(/Curry/)
+  await press('Throw away')
+  release()
+  await vi.waitFor(() => expect(screen.queryByText('Waiting to be sent')).toBeNull())
+  expect(sent.map(({ content }) => content.title)).toEqual(['Ramen'])
 })
 
 test('the notes of a jar can be searched by title, text and author', async () => {
@@ -662,7 +718,7 @@ test('a fresh copy goes into the jar and the memory stays', async () => {
   await vi.waitFor(() => expect(sent).toHaveLength(2))
   expect(listed()).toEqual(['Papiermond'])
   const [first, second] = sent.map(({ content }) => content)
-  expect(second).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: 'Papiermond', text: 'Im Freien', link: 'https://example.com/mond' })
+  expect(second).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: 'Papiermond', text: 'Im Freien', link: 'https://example.com/mond', createdAt: expect.any(String) })
   expect(second.id).toBe(first.id)
   expect(second.id).not.toBe(moon.id)
   await press(/Movies & series/)
