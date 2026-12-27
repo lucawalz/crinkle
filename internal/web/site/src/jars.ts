@@ -12,11 +12,11 @@ export type Jar = {
 }
 
 export const JARS: Jar[] = [
-  { id: 'movies', color: '#d98457', matchSource: 'titles' },
-  { id: 'books', color: '#8daab8', matchSource: 'books' },
-  { id: 'activities', color: '#e0b04a', places: true },
-  { id: 'cooking', color: '#c96f62', recipe: true },
-  { id: 'food', color: '#a06a92', places: true },
-  { id: 'tours', color: '#93aa76', places: true, routes: true },
-  { id: 'travel', color: '#70a59c', places: true },
+  { id: 'movies', color: '#fa7457', matchSource: 'titles' },
+  { id: 'books', color: '#4da3e0', matchSource: 'books' },
+  { id: 'activities', color: '#f2b82e', places: true },
+  { id: 'cooking', color: '#ec5f8f', recipe: true },
+  { id: 'food', color: '#b57ad6', places: true },
+  { id: 'tours', color: '#6fbf5a', places: true, routes: true },
+  { id: 'travel', color: '#2fb5a5', places: true },
 ]

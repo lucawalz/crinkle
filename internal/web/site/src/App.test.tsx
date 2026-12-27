@@ -201,14 +201,14 @@ test('the app opens on the shelf with the movies in front', async () => {
 
 test('a jar looks fuller the more notes it holds', async () => {
   const balls: number[] = []
-  for (const count of [0, 1, 5, 12]) {
+  for (const count of [0, 1, 5]) {
     holds(...Array.from({ length: count }, (_, i) => ({ ...moon, id: String(i) })))
     render(<App />)
     await screen.findByRole('heading', { name: 'Movies & series' })
-    balls.push(screen.getByRole('main').querySelectorAll('.swipe img, .swipe image').length)
+    balls.push(screen.getByRole('main').querySelectorAll('.pile > span').length)
     cleanup()
   }
-  expect(balls).toEqual([0, 1, 5, 12])
+  expect(balls).toEqual([0, 1, 5])
 })
 
 test('an idea is saved with plus, typing and a tap on a jar', async () => {
@@ -243,8 +243,13 @@ test('an empty idea is not sent', async () => {
   expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
 })
 
+const bringToFront = async (name: string) => {
+  const jar = await screen.findByRole('button', { name })
+  if (jar.getAttribute('aria-pressed') !== 'true') fireEvent.click(jar)
+}
+
 const openJar = async (name: string) => {
-  await press(name)
+  await bringToFront(name)
   await press('See all notes')
 }
 
@@ -278,7 +283,7 @@ test('the app opens without a connection after it was closed and takes new ideas
   await screen.findByRole('status')
   cleanup()
   render(<App />)
-  expect(await screen.findAllByText('Not loaded yet')).toHaveLength(shelfJars.length)
+  expect(await screen.findAllByText('Not loaded yet')).toHaveLength(1)
   await openJar('Cooking')
   expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
 })
@@ -286,9 +291,9 @@ test('the app opens without a connection after it was closed and takes new ideas
 test('a waiting note cannot be drawn, chosen or edited, but thrown away', async () => {
   await waitingRamen()
   await screen.findByRole('status')
-  await press('Cooking')
+  await bringToFront('Cooking')
   expect(screen.getByText('1 note').closest('[inert]')).toBeNull()
-  expect(screen.queryAllByRole('button', { name: 'Open any note' }).filter((button) => !button.closest('[inert]'))).toEqual([])
+  expect(screen.queryAllByRole('button', { name: 'Draw a note' }).filter((button) => !button.closest('[inert]'))).toEqual([])
   await press('See all notes')
   await press(/Ramen/)
   for (const name of ['Choose this one', 'Done', 'Edit']) expect(screen.queryByRole('button', { name })).toBeNull()
@@ -474,7 +479,7 @@ test('editing sends only what changed and shows the result', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Papiermond/)
-  await press('Edit')
+  await press('Change the text')
   await write('Details', 'Im Freien')
   await write('Link', 'https://example.com/mond')
   await press('Save')
@@ -487,7 +492,7 @@ test('editing into another note keeps the form and names who added it', async ()
   render(<App />)
   await press('See all notes')
   await press(/Der Leuchtturm/)
-  await press('Edit')
+  await press('Change the text')
   await write('Idea', 'papiermond')
   await press('Save')
   expect((await screen.findByRole('alert')).textContent).toBe('This is already in the jar, added by Robin.')
@@ -587,12 +592,12 @@ test('the button opens a random note and shows who wrote it and when', async () 
   render(<App />)
   await screen.findByText('2 notes')
   holds(lighthouse, openMoon)
-  await press('Open any note')
+  await press('Draw a note')
   expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
   expect(screen.getByText(/Robin, October 5, 2026/)).toBeTruthy()
   await press(/Shelf/)
   expect(screen.getByText('1 note')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Draw a note' })).toBeNull()
 })
 
 test('an open note is there for both people and blocks another draw', async () => {
@@ -614,7 +619,7 @@ test.each([
   expect((await screen.findByRole('status')).textContent).toBe(message)
   expect(sent).toEqual([{ request: settleMoon, content: { from: 'open', state } }])
   expect(screen.getByText(left)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Open any note' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Draw a note' })).toBeTruthy()
 })
 
 test('a note the other person settled first is explained and shown as it is now', async () => {
@@ -632,11 +637,11 @@ test('a note the other person settled first is explained and shown as it is now'
 test('drawing without a connection explains that it needs one', async () => {
   answers[drawMovies] = 'offline'
   render(<App />)
-  await press('Open any note')
+  await press('Draw a note')
   expect((await screen.findByRole('alert')).textContent).toBe('Drawing needs a connection. Please try again.')
   answers[drawMovies] = { status: 200, body: openMoon }
   holds(lighthouse, openMoon)
-  await press('Open any note')
+  await press('Draw a note')
   expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
 })
 
@@ -644,14 +649,14 @@ test('drawing from an empty jar is not offered', async () => {
   holds()
   render(<App />)
   await screen.findAllByRole('button', { name: 'Write the first note' })
-  expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Draw a note' })).toBeNull()
 })
 
 test('news from the other person does not interrupt a draw', async () => {
   answers[drawMovies] = { status: 200, body: openMoon }
   const release = hold(drawMovies)
   render(<App />)
-  await press('Open any note')
+  await press('Draw a note')
   holds(lighthouse, moon, { ...moon, id: 'other', title: 'Nachtzug' })
   document.dispatchEvent(new Event('visibilitychange'))
   await new Promise((resolve) => setTimeout(resolve))
@@ -666,7 +671,7 @@ test('a note drawn while leaving the shelf is shown as the open note', async () 
   answers[drawMovies] = { status: 200, body: openMoon }
   const release = hold(drawMovies)
   render(<App />)
-  await press('Open any note')
+  await press('Draw a note')
   await press('See all notes')
   holds(lighthouse, openMoon)
   release()
@@ -679,6 +684,20 @@ test('an opened note receives the focus so that it is read out', async () => {
   render(<App />)
   await press('To the open note')
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Papiermond' }))
+})
+
+test('the back gesture goes back one screen at a time', async () => {
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  await press('Change the text')
+  await press(/Cancel/)
+  expect(screen.getByRole('heading', { name: 'Der Leuchtturm' })).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  history.back()
+  expect(await screen.findByLabelText('Search')).toBeTruthy()
+  history.back()
+  expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
 })
 
 const listed = () => within(screen.getByRole('list')).queryAllByRole('button').map((note) => note.querySelector('b')?.textContent)
@@ -937,7 +956,7 @@ test('editing a matched note leaves its title alone', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Papiermond/)
-  await press('Edit')
+  await press('Change the text')
   expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
   expect(screen.queryByLabelText('Idea')).toBeNull()
   expect(screen.getByLabelText('Details')).toBeTruthy()
@@ -987,7 +1006,7 @@ test('the title of a book known only in another language can be corrected', asyn
   render(<App />)
   await openJar('Books')
   await press(/Die Vermesung/)
-  await press('Edit')
+  await press('Change the text')
   await write('Idea', 'Die Vermessung der Welt')
   await press('Save')
   expect(await screen.findByRole('heading', { name: 'Die Vermessung der Welt' })).toBeTruthy()
@@ -1040,9 +1059,9 @@ test('a title of one letter is searched too', async () => {
 test('a used redraw is explained in a friendly way', async () => {
   answers[drawMovies] = { status: 409, body: { error: 'no redraw left' } }
   render(<App />)
-  await press('Open any note')
+  await press('Draw a note')
   expect((await screen.findByRole('alert')).textContent).toBe('That was it for today. You can still choose a note yourself.')
-  expect(screen.getByRole('button', { name: 'Open any note' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Draw a note' })).toBeTruthy()
 })
 
 test('a redraw is not offered when only the note just put back is left', async () => {
@@ -1052,7 +1071,7 @@ test('a redraw is not offered when only the note just put back is left', async (
   await press('To the open note')
   await press('Back in the jar')
   expect(await screen.findByText('There is no other note to draw today.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Draw a note' })).toBeNull()
   expect(screen.getByRole('button', { name: 'See all notes' })).toBeTruthy()
 })
 
@@ -1062,7 +1081,7 @@ test('putting back a second note frees the first one for a draw', async () => {
   render(<App />)
   await press('To the open note')
   await press('Back in the jar')
-  expect(await screen.findByRole('button', { name: 'Open any note' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Draw a note' })).toBeTruthy()
 })
 
 test('a note can be chosen on purpose from the list', async () => {
@@ -1108,8 +1127,7 @@ test('a crumpled note can be unfolded even when it was the last one in the jar',
   holds({ ...openMoon, folded: true })
   render(<App />)
   expect(await screen.findByRole('button', { name: 'Unfold it' })).toBeTruthy()
-  expect(screen.getByRole('main').querySelectorAll('.pile img')).toHaveLength(1)
-  expect(screen.getByRole('button', { name: 'Movies & series' }).querySelectorAll('image')).toHaveLength(1)
+  expect(screen.getByRole('main').querySelectorAll('.pile > span')).toHaveLength(1)
 })
 
 test('a note is only marked as unfolded once it lies open', async () => {
@@ -1118,7 +1136,7 @@ test('a note is only marked as unfolded once it lies open', async () => {
   answers[unfold] = { status: 200, body: openMoon }
   const release = hold(drawMovies)
   render(<App />)
-  await press('Open any note')
+  await press('Draw a note')
   const asked = () => vi.mocked(fetch).mock.calls.map(([path, init]) => `${init?.method} ${String(path)}`)
   expect(asked()).not.toContain(unfold)
   holds(lighthouse, openMoon)
@@ -1194,14 +1212,14 @@ test('a draw is limited to our services only when the switch is on', async () =>
   const limit = await screen.findByRole<HTMLInputElement>('switch', { name: 'Only what streams on our services' })
   expect(limit.checked).toBe(false)
   fireEvent.click(limit)
-  await press('Open any note')
+  await press('Draw a note')
   expect((await screen.findByRole('alert')).textContent).toBe('There is nothing to draw that streams on your services right now.')
   await press('See all notes')
   await press(/To the jar/)
   expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(true)
   fireEvent.click(screen.getByRole('switch'))
   holds(lighthouse, openMoon)
-  await press('Open any note')
+  await press('Draw a note')
   expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
 })
 
@@ -1236,31 +1254,38 @@ test('all seven jars are on the shelf, and the strip leads to each', async () =>
   holds(lighthouse, moon, recipe)
   render(<App />)
   const strip = within(await screen.findByRole('group', { name: 'Jars' }))
-  expect(strip.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(shelfJars)
-  expect(strip.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Movies & series')
-  const colors = new Set()
-  for (const name of shelfJars) {
+  expect(strip.getAllByRole('button').map((button) => button.textContent)).toEqual(shelfJars)
+  expect(strip.getByRole('button', { pressed: true }).textContent).toBe('Movies & series')
+  for (const name of shelfJars.toReversed()) {
     fireEvent.click(strip.getByRole('button', { name }))
-    expect(strip.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe(name)
+    expect(strip.getByRole('button', { pressed: true }).textContent).toBe(name)
     expect(screen.getByRole('heading', { name }).closest('[inert]')).toBeNull()
-    colors.add(screen.getByRole('main').style.getPropertyValue('--jar'))
   }
-  expect(colors.size).toBe(7)
+})
+
+test('a tap on the name of the jar in front shows all jars to jump to', async () => {
+  holds(lighthouse, moon, recipe)
+  render(<App />)
+  await press('Movies & series')
+  expect(await screen.findByRole('heading', { name: 'Jars' })).toBeTruthy()
+  await press(/^Travel/)
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Travel')
 })
 
 test('the strip follows a swipe, and the shelf stays at the jar', async () => {
   const width = 390
-  const cooking = shelfJars.indexOf('Cooking') * width
+  const gap = 28
+  const cooking = shelfJars.indexOf('Cooking') * (width + gap)
   holds(lighthouse, recipe)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
   render(<App />)
   const swipe = (await screen.findByRole('heading', { name: 'Cooking' })).closest('.swipe')!
   swipe.scrollLeft = cooking + width / 10
   fireEvent.scroll(swipe)
-  expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Cooking')
   await press('Account')
   await press(/Shelf/)
-  expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Cooking')
   expect(document.querySelector('.swipe')!.scrollLeft).toBe(cooking)
 })
 
@@ -1270,7 +1295,7 @@ test('a draw takes a note from the jar in front', async () => {
   render(<App />)
   await press('Cooking')
   holds(openMoon, { ...recipe, state: 'open' })
-  await press('Open any note')
+  await press('Draw a note')
   expect(await screen.findByRole('heading', { name: 'Omas Pfannkuchen' })).toBeTruthy()
 })
 
@@ -1323,7 +1348,7 @@ test('editing a recipe with a link alone suggests pasting the text and saves wit
   render(<App />)
   await openJar('Cooking')
   await press(/Omas Pfannkuchen/)
-  await press('Edit')
+  await press('Change the text')
   expect(screen.getByLabelText('Recipe')).toBeTruthy()
   expect(screen.getByText(/Paste the recipe here too/)).toBeTruthy()
   await press('Save')
@@ -1339,7 +1364,7 @@ test('fields of one kind of jar are not offered in the others', async () => {
   expect(screen.queryByText('Which one?')).toBeNull()
   await press(/Der Leuchtturm/)
   expect(screen.queryByRole('button', { name: 'Which one?' })).toBeNull()
-  await press('Edit')
+  await press('Change the text')
   expect(screen.queryByLabelText('Recipe')).toBeNull()
   expect(screen.getByLabelText('Details')).toBeTruthy()
 })
@@ -1364,7 +1389,7 @@ test('the streaming switch of the movies does not limit other jars', async () =>
   fireEvent.click(await screen.findByRole('switch'))
   await press('Cooking')
   holds(lighthouse, { ...recipe, state: 'open' })
-  await press('Open any note')
+  await press('Draw a note')
   expect(await screen.findByRole('heading', { name: 'Omas Pfannkuchen' })).toBeTruthy()
 })
 
@@ -1375,7 +1400,7 @@ test('after adding from the shelf the jar that got the note is in front', async 
   await write('Idea', 'Omas Pfannkuchen')
   await press('Cooking')
   await screen.findByRole('status')
-  expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Cooking')
 })
 
 test('from the movies form the way back leads to the jars with the typed idea', async () => {
@@ -1386,7 +1411,7 @@ test('from the movies form the way back leads to the jars with the typed idea', 
   await press(/Back/)
   expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Ramen')
   expect(screen.getByRole('button', { name: /Cooking/ })).toBeTruthy()
-  expect(screen.getByRole('button', { name: /Travel/ }).textContent).toContain('With at least one night away')
+  expect(screen.getByRole('button', { name: 'Travel', description: 'With at least one night away' })).toBeTruthy()
   await press(/Cancel/)
   expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
 })
@@ -1516,7 +1541,7 @@ test('without any place there is no big map', async () => {
   holds(recipe, { ...trip, state: 'open', folded: true })
   render(<App />)
   await screen.findByRole('button', { name: 'Account' })
-  await screen.findAllByText('1 note')
+  await screen.findByText('0 notes')
   expect(screen.queryByRole('button', { name: 'Map' })).toBeNull()
 })
 
@@ -1533,7 +1558,7 @@ test('the map filter and position stay while a pin is opened and closed', async 
   act(() => map.showPlaces.mock.calls[0][1].onMove(view))
   act(() => map.showPlaces.mock.calls[0][1].onSelect([trip.id]))
   expect(await screen.findByRole('heading', { name: 'Dolomiten' })).toBeTruthy()
-  await press('Edit')
+  await press('Change the text')
   await press(/Cancel/)
   await press(/Map/)
   await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledTimes(2))

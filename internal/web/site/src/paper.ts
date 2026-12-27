@@ -1,223 +1,220 @@
-export const PAPER = { width: 180, height: 192 }
-export const BALL_RADIUS = 25
-export const FOLDS = 24
+import { CREASES, crumpleOf, DELAYS, FACETS, LOBES, OUTLINE_STEPS, type Crumple, type Site } from './crumple.ts'
+import folds from './paper/folds.webp'
 
-const MESH = { columns: 150, rows: 160 }
-const MESH_SEED = 7
-const FOLD_OVERLAP = 4
-const EXTENT_STEPS = 80
-const SAMPLE_STEPS = 12
-const MAX_DENSITY = 3
-const INK_DENSITY = 6
-const CREAM = [1, 0.97, 0.9]
-const INK = { line: '#b04a20', text: '#4a3226' }
-const TITLE = { size: 15.5, smallest: 6, leading: 1.2, width: 144, height: 100, middle: 101 }
-const AUTHOR = { size: 8, baseline: 174 }
-const FULLY_FOLDED = -1
-const SHADOW_PASSES = [1, 0]
-const UNIFORMS = ['folds', 'lifts', 'angles', 'view', 'place', 'turn', 'relief', 'shadow', 'size', 'tint', 'open'] as const
+export type PaperColor = 'red' | 'blue'
+export type Pose = { x: number; y: number; open: number; radius: number }
+export type Sheet = { width: number; height: number; fold: number }
 
-type Vector = number[]
-type Fold = { normal: Vector; at: number; lift: Vector }
-export type Shape = { folds: Fold[]; extents: number[] }
-export type Pose = { shape: Shape; x: number; y: number; turn: number; open: number; scale: number }
+export const PAPERS: Record<PaperColor, { fill: string; deep: string; ink: string }> = {
+  red: { fill: '#f4452f', deep: '#8e1208', ink: '#1b0501' },
+  blue: { fill: '#3565f2', deep: '#142c96', ink: '#ffffff' },
+}
+
+const MAX_DENSITY = 2
+const LONGEST_SIDE = 4096
+const TITLE = { size: 74, smallest: 32, leading: 0.92, left: 24, top: 112, room: 0.5 }
+const WHOLE_SCREEN = new Float32Array([-1, -1, 3, -1, -1, 3])
+const UNITS = { folds: 0, outline: 1, ink: 2 }
+const UNIFORMS = ['view', 'place', 'radius', 'open', 'sheet', 'fold', 'fill', 'deep', 'lobes', 'lobeCount', 'creases', 'facets', 'grain', 'sheetGrain', 'delays', 'density', 'printed', ...(Object.keys(UNITS) as (keyof typeof UNITS)[])] as const
 
 export type Painter = {
   canvas: HTMLCanvasElement
   resize: (width: number, height: number) => void
-  print: (title: string, author: string) => void
-  paint: (pose: Pose, shadow?: boolean) => void
+  print: (title: string, sheet: Sheet, color: PaperColor) => void
+  paint: (ball: Crumple, sheet: Crumple, pose: Pose, size: Sheet, color: PaperColor, printed: boolean) => void
   clear: () => void
 }
 
 export const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x))
-export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export const ease = (t: number) => t * t * (3 - 2 * t)
-const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const unit = (a: Vector) => a.map((x) => x / (Math.hypot(...a) || 1))
-
-function seeded(seed: number): () => number {
-  let state = seed
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32
-  }
-}
-
-function foldAngle(k: number, open: number): number {
-  const unfolded = (open * (FOLDS - 1 + FOLD_OVERLAP) - (FOLDS - 1 - k)) / FOLD_OVERLAP
-  return Math.PI * (1 - ease(clamp(unfolded, 0, 1)))
-}
-
-function foldPoint(start: Vector, folds: Fold[], open: number): Vector {
-  let point = start
-  folds.forEach(({ normal, at, lift }, k) => {
-    const beyond = Math.max(0, dot(point, normal) - at)
-    if (!beyond) return
-    const angle = foldAngle(k, open)
-    const along = (Math.cos(angle) - 1) * beyond
-    const up = Math.sin(angle) * beyond
-    point = point.map((x, i) => x + along * normal[i] + up * lift[i])
-  })
-  return point
-}
-
-function crumple(random: () => number): Shape {
-  const steps = Array.from({ length: SAMPLE_STEPS + 1 }, (_, i) => i / SAMPLE_STEPS - 0.5)
-  const samples = steps.flatMap((x) => steps.map((y) => [x * PAPER.width, y * PAPER.height, 0]))
-  let points = samples
-  const folds: Fold[] = []
-  while (folds.length < FOLDS) {
-    const farthest = points.reduce((best, p) => (Math.hypot(...p) > Math.hypot(...best) ? p : best))
-    const normal = unit(unit(farthest).map((x) => x + (random() - 0.5) * 0.9))
-    const at = Math.max(BALL_RADIUS * 0.82, dot(farthest, normal) * mix(0.5, 0.68, random()))
-    const base = Math.abs(normal[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1]
-    const side = random() < 0.5 ? -1 : 1
-    const lift = unit(base.map((x, i) => (x - dot(base, normal) * normal[i]) * side))
-    const fold = { normal, at, lift }
-    folds.push(fold)
-    points = points.map((p) => foldPoint(p, [fold], FULLY_FOLDED))
-  }
-  const extents: number[] = []
-  for (let i = 0; i <= EXTENT_STEPS; i++) {
-    const reach = Math.max(
-      ...samples.map((p) => {
-        const [x, y] = foldPoint(p, folds, i / EXTENT_STEPS)
-        return Math.hypot(x, y)
-      }),
-    )
-    extents.push(Math.max(reach, extents.at(-1) ?? 0))
-  }
-  return { folds, extents }
-}
-
-const shapes: Shape[] = []
-
-export function shapeOf(index: number): Shape {
-  return (shapes[index] ??= crumple(seeded(index + 1)))
-}
-
-export function openFor({ extents }: Shape, drag: number, ballScale: number, sheetScale: number): number {
-  const reach = extents.map((extent, i) => extent * mix(ballScale, sheetScale, i / EXTENT_STEPS))
-  const full = reach[EXTENT_STEPS] - reach[0]
-  const wanted = reach[0] + (drag * full) / (full - 12)
-  const index = reach.findIndex((x) => x >= wanted)
-  if (index < 0) return 1
-  const before = reach[index - 1] ?? 0
-  return Math.max(0, index - (reach[index] - wanted) / Math.max(reach[index] - before, 0.01)) / EXTENT_STEPS
-}
 
 const VERTEX_SHADER = `#version 300 es
-  precision highp float;
-  in vec3 spot;
-  uniform vec4 folds[${FOLDS}]; uniform vec3 lifts[${FOLDS}]; uniform float angles[${FOLDS}];
-  uniform vec2 view, place; uniform float turn, relief, shadow, size;
-  out vec3 model; out vec2 page;
-  void main() {
-    page = spot.xy / vec2(${PAPER.width}., ${PAPER.height}.) + .5;
-    vec3 p = vec3(spot.xy, spot.z * relief);
-    for (int k = 0; k < ${FOLDS}; k++) {
-      float beyond = max(0., dot(p, folds[k].xyz) - folds[k].w);
-      p += beyond * ((cos(angles[k]) - 1.) * folds[k].xyz + sin(angles[k]) * lifts[k]);
-    }
-    model = p;
-    vec2 flatSpot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p.xy * size / (1. - p.z / 1100.);
-    flatSpot += place + shadow * vec2(4., 7.);
-    gl_Position = vec4(flatSpot / view * vec2(2., -2.) + vec2(-1., 1.), shadow > 0. ? .9 : -p.z / 400., 1.);
-  }`
+  in vec2 spot;
+  void main() { gl_Position = vec4(spot, 0., 1.); }`
 
 const FRAGMENT_SHADER = `#version 300 es
   precision highp float;
-  in vec3 model; in vec2 page;
-  uniform sampler2D ink; uniform vec3 tint; uniform float shadow, open;
+  uniform vec2 view, place, sheet; uniform float radius, open, fold, density, printed;
+  uniform vec3 fill, deep; uniform vec4 grain, sheetGrain;
+  uniform vec4 lobes[${LOBES}], creases[${CREASES}], facets[${FACETS}]; uniform int lobeCount; uniform float delays[${DELAYS}];
+  uniform sampler2D folds, outline, ink;
   out vec4 color;
-  void main() {
-    if (shadow > 0.) { color = vec4(.2, .07, .02, 1.) * .3; color.rgb *= .3; return; }
-    vec3 normal = normalize(cross(dFdx(model), dFdy(model)));
-    if (normal.z < 0.) normal = -normal;
-    float light = mix(.62, .5, open) + mix(.42, .66, open) * max(0., dot(normal, normalize(vec3(-.45, -.6, .75))));
-    light *= mix(mix(.8, 1.1, smoothstep(6., ${BALL_RADIUS}., length(model))), 1., smoothstep(0., .5, open));
-    vec4 print = gl_FrontFacing ? texture(ink, page) * smoothstep(.05, .35, open) : vec4(0.);
-    color = vec4((tint * (1. - print.a) + print.rgb) * light, 1.);
-  }`
+  const float TURN = 6.2831853;
+  const vec3 SUN = vec3(-.46, -.66, .6);
 
-function relief(columns: number, rows: number, random: () => number) {
-  const heights = Array.from({ length: (columns + 2) * (rows + 2) }, () => random() - 0.5)
-  const flips = heights.map(() => random() < 0.5)
-  return (u: number, v: number) => {
-    const x = clamp(u, 0, 0.999) * columns
-    const y = clamp(v, 0, 0.999) * rows
-    const cell = Math.floor(y) * (columns + 2) + Math.floor(x)
-    const flipped = flips[cell]
-    const fx = flipped ? 1 - (x % 1) : x % 1
-    const fy = y % 1
-    const corners = [heights[cell], heights[cell + 1], heights[cell + columns + 2], heights[cell + columns + 3]]
-    const [a, b, c, d] = flipped ? [corners[1], corners[0], corners[3], corners[2]] : corners
-    return fx + fy < 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy)
+  float around(float angle) {
+    float at = fract(angle / TURN) * ${OUTLINE_STEPS}.;
+    int i = int(at);
+    return mix(texelFetch(outline, ivec2(i % ${OUTLINE_STEPS}, 0), 0).r, texelFetch(outline, ivec2((i + 1) % ${OUTLINE_STEPS}, 0), 0).r, fract(at));
   }
-}
+  float grown(float angle) {
+    float at = fract(angle / TURN) * ${DELAYS}.;
+    int i = int(at);
+    float delay = mix(delays[i % ${DELAYS}], delays[(i + 1) % ${DELAYS}], smoothstep(0., 1., fract(at)));
+    return smoothstep(0., 1., clamp(open * 1.45 - delay * .45, 0., 1.));
+  }
+  float flatReach(vec2 way) {
+    vec2 room = vec2(sheet.x * .5, way.y > 0. ? sheet.y - fold * .5 : fold * .5);
+    return min(room.x / max(abs(way.x), 1e-4), room.y / max(abs(way.y), 1e-4));
+  }
+  float reach(vec2 way, float angle) { return mix(around(angle) * radius, flatReach(way), grown(angle)); }
+  float edge(vec2 p) {
+    float far = length(p);
+    vec2 way = p / max(far, 1e-3);
+    return far - reach(way, atan(way.y, way.x));
+  }
+  vec2 wrinkle(vec2 at, vec4 of) {
+    float c = cos(of.z), s = sin(of.z);
+    vec2 n = texture(folds, mat2(c, -s, s, c) * at * of.w + of.xy).rg * 2. - 1.;
+    return vec2(n.x * c + n.y * s, n.x * s - n.y * c);
+  }
+  void main() {
+    vec2 p = vec2(gl_FragCoord.x, view.y * density - gl_FragCoord.y) / density - place;
+    float beyond = edge(p);
+    float closed = 1. - smoothstep(.75, 1., open);
+    float line = 1.75 * closed;
+    vec4 shadow = vec4(0.);
+    if (beyond > line - 1.) {
+      vec2 drop = vec2(.06, .11) * radius;
+      float shade = .42 * (1. - smoothstep(-.12 * radius, .14 * radius, edge(p - drop)));
+      shadow = vec4(vec3(.043, .1, .2) * shade, shade);
+    }
+    if (beyond > line + 1.) {
+      color = shadow;
+      return;
+    }
+    float far = length(p);
+    vec2 way = p / max(far, 1e-3);
+    float angle = atan(way.y, way.x);
+    float whole = reach(way, angle);
+    float within = min(far / whole, 1.);
+    float flatness = smoothstep(0., 1., clamp(open * 1.7 - within * .7, 0., 1.));
+    vec2 ball = way * within * around(angle);
+    vec2 page = way * within * flatReach(way);
 
-function sheetMesh(): { spots: Float32Array<ArrayBuffer>; order: Uint16Array<ArrayBuffer> } {
-  const random = seeded(MESH_SEED)
-  const coarse = relief(5, 6, random)
-  const fine = relief(12, 13, random)
-  const spots: number[] = []
-  const order: number[] = []
-  for (let j = 0; j <= MESH.rows; j++) {
-    for (let i = 0; i <= MESH.columns; i++) {
-      const u = i / MESH.columns
-      const v = j / MESH.rows
-      const bentU = u + 0.05 * Math.sin(v * 9 + 1) + 0.03 * Math.sin(v * 23)
-      const bentV = v + 0.05 * Math.sin(u * 8) + 0.03 * Math.sin(u * 19 + 2)
-      spots.push((u - 0.5) * PAPER.width, (v - 0.5) * PAPER.height, coarse(bentU, bentV) * 12 + fine(bentU, bentV) * 4)
-      if (i < MESH.columns && j < MESH.rows) {
-        const a = j * (MESH.columns + 1) + i
-        const b = a + MESH.columns + 1
-        order.push(a, b, a + 1, a + 1, b, b + 1)
+    vec2 rough = wrinkle(ball, grain);
+    vec2 bent = ball + rough * .11;
+    float a = 9., b = 9., c = 9., d = 9.;
+    vec4 A = lobes[0], B = lobes[0], C = creases[0], D = creases[0];
+    if (flatness < 1.) {
+      for (int i = 0; i < lobeCount; i++) {
+        vec2 to = lobes[i].xy - bent; float near = dot(to, to);
+        if (near < a) { b = a; B = A; a = near; A = lobes[i]; } else if (near < b) { b = near; B = lobes[i]; }
+      }
+      for (int i = 0; i < ${CREASES}; i++) {
+        vec2 to = creases[i].xy - bent; float near = dot(to, to);
+        if (near < c) { d = c; D = C; c = near; C = creases[i]; } else if (near < d) { d = near; D = creases[i]; }
       }
     }
+    float gap = (b - a) / (2. * max(distance(A.xy, B.xy), 1e-3));
+    float fine = (d - c) / (2. * max(distance(C.xy, D.xy), 1e-3));
+    vec2 slope = mix(B.xy * .66 + B.zw, A.xy * .66 + A.zw, .5 + .5 * clamp(gap / .009, 0., 1.)) + ball * .17;
+    slope += mix(D.zw, C.zw, .5 + .5 * clamp(fine / .007, 0., 1.)) + rough * 1.9;
+    float lit = dot(normalize(vec3(slope, 1.)), SUN) - .6;
+    float crumpled = clamp(lit * 1.25, -1., 1.) - .16 * max(0., 1. - gap / .016);
+
+    float e = 1e9; vec4 E = facets[0];
+    vec2 spot = page / vec2(sheet.x * .5, fold * .5);
+    for (int i = 0; i < ${FACETS}; i++) {
+      vec2 to = (facets[i].xy - spot) * vec2(1., 1.9); float near = dot(to, to);
+      if (near < e) { e = near; E = facets[i]; }
+    }
+    vec2 dent = wrinkle(page / 430., sheetGrain);
+    float smoothed = clamp(-dot(dent, vec2(.55, .8)) * 3.3 + E.z * .22, -1., 1.);
+
+    float tone = mix(crumpled * .5, smoothed * .34, flatness);
+    float dark = mix(crumpled * 1.15, smoothed * .3, flatness);
+    vec4 print = vec4(0.);
+    vec2 on = page + vec2(sheet.x * .5, fold * .5) + dent * 15. + slope * 12. * (1. - flatness);
+    if (printed > .5 && on.y < fold) print = texture(ink, on / vec2(sheet.x, fold)) * smoothstep(.15, .7, flatness);
+    vec3 paper = fill * (1. - print.a) + print.rgb;
+    vec3 shaded = mix(deep, vec3(0.), max(flatness, print.a));
+    paper = tone > 0. ? mix(paper, vec3(1.), tone * (1. - print.a * .6)) : mix(paper, shaded, min(1., -dark));
+    float cover = 1. - smoothstep(line - .5, line + .5, beyond);
+    float inked = closed * smoothstep(-line - .5, -line + .5, beyond);
+    color = vec4(mix(paper, vec3(.067), inked), 1.) * cover + shadow * (1. - cover);
+  }`
+
+let texture: HTMLImageElement | undefined
+let loaded = false
+export const paperLoaded = () => loaded
+
+async function loadPaper(): Promise<boolean> {
+  if (typeof WebGL2RenderingContext === 'undefined') return false
+  const image = new Image()
+  image.src = folds
+  try {
+    await Promise.all([image.decode(), document.fonts.load(`900 1em ${displayFont()}`)])
+  } catch {
+    return false
   }
-  return { spots: new Float32Array(spots), order: new Uint16Array(order) }
+  texture = image
+  loaded = true
+  return true
 }
 
-function fitTitle(pen: CanvasRenderingContext2D, title: string, font: string): { lines: string[]; leading: number } {
-  for (let size = TITLE.size; ; size--) {
-    pen.font = `700 ${size}px ${font}`
+const displayFont = () => getComputedStyle(document.documentElement).getPropertyValue('--display')
+
+export const paperReady = loadPaper()
+
+export type FittedTitle = { lines: string[]; size: number }
+
+function breakWord(pen: CanvasRenderingContext2D, word: string, width: number): string[] {
+  const parts = ['']
+  for (const letter of word) {
+    if (pen.measureText(`${parts.at(-1)}${letter}-`).width > width) parts.push('')
+    parts[parts.length - 1] += letter
+  }
+  return parts
+}
+
+export function fitTitle(title: string, { width, fold }: Sheet): FittedTitle | undefined {
+  const pen = document.createElement('canvas').getContext('2d')
+  if (!pen) return
+  const font = displayFont()
+  const room = width - 2 * TITLE.left
+  for (let size = TITLE.size; ; size -= 2) {
+    pen.font = `900 ${size}px ${font}`
     const lines: string[] = []
     for (const word of title.trim().split(/\s+/)) {
-      const longer = `${lines.at(-1) ?? ''} ${word}`.trim()
-      if (lines.length && pen.measureText(longer).width <= TITLE.width) lines[lines.length - 1] = longer
-      else lines.push(word)
+      const longer = `${lines.at(-1) ?? ''}${word}`
+      if (lines.length && pen.measureText(longer).width <= room) lines[lines.length - 1] = `${longer} `
+      else if (pen.measureText(word).width <= room || size > TITLE.smallest) lines.push(`${word} `)
+      else lines.push(...breakWord(pen, `${word} `, room))
     }
-    const leading = size * TITLE.leading
-    const fits = lines.length * leading <= TITLE.height && lines.every((line) => pen.measureText(line).width <= TITLE.width)
-    if (fits || size <= TITLE.smallest) return { lines, leading }
+    const fits = lines.length * size * TITLE.leading <= fold * TITLE.room && lines.every((line) => pen.measureText(line.trimEnd()).width <= room)
+    if (fits || size <= TITLE.smallest) return { lines, size }
   }
 }
 
-function drawInk(title: string, author: string): HTMLCanvasElement {
-  const sheet = document.createElement('canvas')
-  sheet.width = PAPER.width * INK_DENSITY
-  sheet.height = PAPER.height * INK_DENSITY
-  const pen = sheet.getContext('2d')!
-  const style = getComputedStyle(document.documentElement)
-  pen.scale(INK_DENSITY, INK_DENSITY)
-  pen.fillStyle = INK.line
-  pen.fillRect(18, 21.6, PAPER.width - 36, 1.2)
-  pen.fillStyle = INK.text
-  pen.textAlign = 'center'
-  const { lines, leading } = fitTitle(pen, title, style.getPropertyValue('--slab'))
-  lines.forEach((line, i) => pen.fillText(line, PAPER.width / 2, TITLE.middle + (i - (lines.length - 1) / 2) * leading, TITLE.width))
-  pen.font = `${AUTHOR.size}px ${style.getPropertyValue('--serif')}`
-  pen.fillText(author, PAPER.width / 2, AUTHOR.baseline, TITLE.width)
-  return sheet
+function inset(): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset')) || 0
 }
 
-export function createPainter(): Painter | null {
+function drawInk(title: string, sheet: Sheet, color: PaperColor): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true })
+  const density = Math.min(devicePixelRatio || 1, MAX_DENSITY)
+  canvas.width = sheet.width * density
+  canvas.height = sheet.fold * density
+  const pen = canvas.getContext('2d')!
+  const { lines, size } = fitTitle(title, sheet)!
+  pen.scale(density, density)
+  pen.fillStyle = PAPERS[color].ink
+  pen.font = `900 ${size}px ${displayFont()}`
+  const leading = size * TITLE.leading
+  lines.forEach((line, i) => {
+    const text = line.endsWith(' ') ? line : `${line}-`
+    const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = pen.measureText(text)
+    pen.fillText(text, TITLE.left, inset() + TITLE.top + (i + 0.5) * leading + (ascent - descent) / 2)
+  })
+  return canvas
+}
+
+const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+
+function createPainter(image: HTMLImageElement): Painter | null {
+  const canvas = document.createElement('canvas')
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false })
   if (!gl) return null
   const program = gl.createProgram()
   for (const [type, source] of [
@@ -234,56 +231,151 @@ export function createPainter(): Painter | null {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
   gl.useProgram(program)
   const at = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]))
-
-  const { spots, order } = sheetMesh()
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, spots, gl.STATIC_DRAW)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW)
+  gl.bufferData(gl.ARRAY_BUFFER, WHOLE_SCREEN, gl.STATIC_DRAW)
   const spot = gl.getAttribLocation(program, 'spot')
   gl.enableVertexAttribArray(spot)
-  gl.vertexAttribPointer(spot, 3, gl.FLOAT, false, 0, 0)
-  gl.enable(gl.DEPTH_TEST)
-  gl.enable(gl.BLEND)
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+  gl.vertexAttribPointer(spot, 2, gl.FLOAT, false, 0, 0)
 
-  const clear = () => gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-  const print = (title: string, author: string) => {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawInk(title, author))
-    gl.generateMipmap(gl.TEXTURE_2D)
+  const textureAt = (unit: number, filter: number, wrap: number) => {
+    gl.activeTexture(gl.TEXTURE0 + unit)
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+    for (const each of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, each, filter)
+    for (const each of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, each, wrap)
   }
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+  textureAt(UNITS.folds, gl.LINEAR, gl.REPEAT)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
   gl.generateMipmap(gl.TEXTURE_2D)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  textureAt(UNITS.outline, gl.NEAREST, gl.CLAMP_TO_EDGE)
+  textureAt(UNITS.ink, gl.LINEAR, gl.CLAMP_TO_EDGE)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+  for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(at[name], unit)
 
+  const sites = (of: Site[], length: number) => new Float32Array(Array.from({ length }, (_, i) => of[i] ?? [9, 9, 0, 0]).flat())
+  let shownBall: Crumple | undefined
   return {
     canvas,
-    clear,
-    print,
+    clear: () => gl.clear(gl.COLOR_BUFFER_BIT),
     resize(width, height) {
-      const density = Math.min(devicePixelRatio || 1, MAX_DENSITY)
-      canvas.width = width * density
-      canvas.height = height * density
+      const density = Math.min(devicePixelRatio || 1, MAX_DENSITY, LONGEST_SIDE / Math.max(width, height))
+      canvas.width = Math.round(width * density)
+      canvas.height = Math.round(height * density)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.uniform2f(at.view, width, height)
+      gl.uniform1f(at.density, density)
     },
-    paint({ shape: { folds }, x, y, turn, open, scale }, shadow = true) {
-      clear()
-      gl.uniform4fv(at.folds, folds.flatMap((fold) => [...fold.normal, fold.at]))
-      gl.uniform3fv(at.lifts, folds.flatMap((fold) => fold.lift))
-      gl.uniform1fv(at.angles, folds.map((_, k) => foldAngle(k, open)))
-      gl.uniform2f(at.place, x, y)
-      gl.uniform1f(at.turn, turn)
-      gl.uniform1f(at.open, open)
-      gl.uniform1f(at.size, scale)
-      gl.uniform1f(at.relief, mix(1, 0.42, ease(open)))
-      gl.uniform3fv(at.tint, CREAM)
-      for (const pass of shadow ? SHADOW_PASSES : [0]) {
-        gl.uniform1f(at.shadow, pass)
-        gl.drawElements(gl.TRIANGLES, order.length, gl.UNSIGNED_SHORT, 0)
+    print(title, sheet, color) {
+      gl.activeTexture(gl.TEXTURE0 + UNITS.ink)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawInk(title, sheet, color))
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    },
+    paint(ball, sheet, { x, y, open, radius }, { width, height, fold }, color, printed) {
+      if (ball !== shownBall) {
+        gl.activeTexture(gl.TEXTURE0 + UNITS.outline)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, OUTLINE_STEPS, 1, 0, gl.RED, gl.FLOAT, ball.outline)
+        gl.uniform4fv(at.lobes, sites(ball.lobes, LOBES))
+        gl.uniform1i(at.lobeCount, ball.lobes.length)
+        gl.uniform4fv(at.creases, sites(ball.creases, CREASES))
+        gl.uniform4f(at.grain, ball.grain.x, ball.grain.y, ball.grain.angle, ball.grain.zoom * 0.19)
+        shownBall = ball
       }
+      gl.uniform4fv(at.facets, sites(sheet.facets, FACETS))
+      gl.uniform4f(at.sheetGrain, sheet.grain.x, sheet.grain.y, sheet.grain.angle, sheet.grain.zoom * 0.5)
+      gl.uniform1fv(at.delays, sheet.delays)
+      gl.uniform2f(at.place, x, y)
+      gl.uniform1f(at.open, open)
+      gl.uniform1f(at.radius, radius)
+      gl.uniform2f(at.sheet, width, height)
+      gl.uniform1f(at.fold, fold)
+      gl.uniform1f(at.printed, Number(printed))
+      gl.uniform3fv(at.fill, channels(PAPERS[color].fill))
+      gl.uniform3fv(at.deep, channels(PAPERS[color].deep))
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
   }
+}
+
+function sharedPainter(): () => Painter | null {
+  let painter: Painter | null | undefined
+  return () => {
+    if (painter === undefined) {
+      if (!texture) return null
+      painter = createPainter(texture)
+      painter?.canvas.addEventListener('webglcontextlost', () => {
+        painter = undefined
+      })
+    }
+    return painter
+  }
+}
+
+export const movingPainter = sharedPainter()
+const stillPainter = sharedPainter()
+
+function copyTo(canvas: HTMLCanvasElement, from: HTMLCanvasElement) {
+  canvas.width = from.width
+  canvas.height = from.height
+  canvas.getContext('2d')?.drawImage(from, 0, 0)
+}
+
+const BALL_MARGIN = 1.35
+const DRAWING_MS = 6
+
+export const spriteSize = (radius: number) => 2 * radius * BALL_MARGIN
+
+function drawBall(seed: number, color: PaperColor, radius: number): HTMLCanvasElement | undefined {
+  const painter = stillPainter()
+  if (!painter) return
+  const size = spriteSize(radius)
+  const look = crumpleOf(seed)
+  painter.resize(size, size)
+  painter.paint(look, look, { x: size / 2, y: size / 2, open: 0, radius }, { width: size, height: size, fold: size }, color, false)
+  const canvas = document.createElement('canvas')
+  copyTo(canvas, painter.canvas)
+  return canvas
+}
+
+const sprites = new Map<string, HTMLCanvasElement>()
+const queue = new Set<() => void>()
+let spriteRadius = 0
+
+function drawQueued() {
+  const until = performance.now() + DRAWING_MS
+  for (const job of queue) {
+    queue.delete(job)
+    job()
+    if (performance.now() > until) break
+  }
+  if (queue.size) requestAnimationFrame(drawQueued)
+}
+
+export function ballSprite(seed: number, color: PaperColor, radius: number, now: boolean, show: (sprite: HTMLCanvasElement) => void): () => void {
+  if (radius !== spriteRadius) sprites.clear()
+  spriteRadius = radius
+  const key = `${seed} ${color}`
+  const job = () => {
+    const sprite = sprites.get(key) ?? drawBall(seed, color, radius)
+    if (!sprite) return
+    sprites.set(key, sprite)
+    show(sprite)
+  }
+  if (now || sprites.has(key)) job()
+  else {
+    queue.add(job)
+    if (queue.size === 1) requestAnimationFrame(drawQueued)
+  }
+  return () => queue.delete(job)
+}
+
+export function drawSheet(canvas: HTMLCanvasElement, seed: number, color: PaperColor, title: string, size: Sheet): boolean {
+  const painter = stillPainter()
+  if (!painter) return false
+  painter.resize(size.width, size.height)
+  if (title) painter.print(title, size, color)
+  painter.paint(crumpleOf(seed), crumpleOf(seed), { x: size.width / 2, y: size.fold / 2, open: 1, radius: 1 }, size, color, Boolean(title))
+  copyTo(canvas, painter.canvas)
+  return true
 }

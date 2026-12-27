@@ -1,59 +1,84 @@
-import { useId } from 'react'
-import { BALL_SIZE, BALLS, BOWL_VIEW, PILE } from './pile.ts'
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { seedOf } from './crumple.ts'
+import { ballSprite, PAPERS, spriteSize } from './paper.ts'
+import { BOWL_VIEW, settle, type BowlSize } from './pile.ts'
+import { place, startPull, type BallLook, type Pull, type PullHooks } from './pull.ts'
+import { usePaper } from './usePaper.ts'
 
-const RIM = '#8d8a84'
-const SHADE = '#77746e'
-const BODY = 'M63 24 V40 Q63 46 59 50 A118 118 0 0 0 70 238 Q74 242 82 242 H188 Q196 242 200 238 A118 118 0 0 0 211 50 Q207 46 207 40 V24'
-export const VIEW_BOX = `${BOWL_VIEW.x} ${BOWL_VIEW.y} ${BOWL_VIEW.width} ${BOWL_VIEW.height}`
+const { width: WIDTH, neck: NECK, rim: RIM, rimReach: REACH } = BOWL_VIEW
+const LEFT = WIDTH / 2 - REACH
+const RIGHT = WIDTH / 2 + REACH
+const SHAPE = `M${LEFT} ${RIM} V34 C${LEFT} 52 18 62 0 ${NECK} H${WIDTH} C${WIDTH - 18} 62 ${RIGHT} 52 ${RIGHT} 34 V${RIM}`
+const EDGES = `M${LEFT} ${RIM} V34 C${LEFT} 52 18 62 0 ${NECK} M${WIDTH} ${NECK} C${WIDTH - 18} 62 ${RIGHT} 52 ${RIGHT} 34 V${RIM}`
 
-export function BowlBack() {
+function Ball({ look, radius, front, ready }: { look: BallLook; radius: number; front: boolean; ready: boolean }) {
+  const holder = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (!ready) return
+    return ballSprite(seedOf(look.id), look.color, radius, front, (sprite) => holder.current?.replaceChildren(sprite))
+  }, [look.id, look.color, radius, front, ready])
+  const size = spriteSize(radius)
   return (
-    <>
-      <ellipse cx="135" cy="242" rx="84" ry="6" fill="#4a3226" opacity=".2" />
-      <path d={`${BODY} Z`} fill="#fff" opacity=".45" />
-      <ellipse cx="135" cy="22" rx="74" ry="7" fill="#e8e0d0" stroke={RIM} strokeWidth="1.5" />
-    </>
+    <span ref={holder} style={{ width: size, height: size }}>
+      <i style={{ width: 2 * radius, height: 2 * radius, background: PAPERS[look.color].fill }} />
+    </span>
   )
 }
 
-export function BowlFront({ color }: { color: string }) {
-  const id = useId()
-  return (
-    <>
-      <defs>
-        <radialGradient id={`${id}globe`} gradientUnits="userSpaceOnUse" cx="135" cy="140" r="119">
-          <stop offset=".72" stopColor={SHADE} stopOpacity="0" />
-          <stop offset=".93" stopColor={SHADE} stopOpacity=".16" />
-          <stop offset="1" stopColor="#5f5c57" stopOpacity=".42" />
-        </radialGradient>
-        <linearGradient id={`${id}shine`} x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity=".85" />
-          <stop offset="1" stopColor="#fff" stopOpacity=".1" />
-        </linearGradient>
-      </defs>
-      <path d={BODY} fill={`url(#${id}globe)`} stroke={RIM} strokeWidth="1.8" />
-      <path d="M62 32 Q135 45 208 32 V50 Q135 64 62 50 Z" fill={color} />
-      <path d="M61 22 A74 7 0 0 0 209 22 V27 A74 7 0 0 1 61 27 Z" fill="#fff" fillOpacity=".65" stroke={RIM} strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M42 98 Q54 74 76 64 Q84 66 80 72 Q62 84 52 106 Q42 108 42 98 Z" fill={`url(#${id}shine)`} />
-      <path d="M238 118 Q246 160 222 194" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".6" />
-    </>
-  )
+type Props = {
+  looks: BallLook[]
+  size: BowlSize
+  front: boolean
+  hooks?: Omit<PullHooks, 'onPaperLost'>
+  pullRef: RefObject<Pull | null>
 }
 
-export function Bowl({ color, notes }: { color: string; notes: number }) {
+export function Bowl({ looks, size, front, hooks, pullRef }: Props) {
+  const ready = usePaper()
+  const [papersLost, setPapersLost] = useState(0)
+  const pile = useRef<HTMLDivElement>(null)
+  const key = JSON.stringify([looks, size])
+  const [balls, bowl, spots] = useMemo(() => {
+    const [each, room] = JSON.parse(key) as [BallLook[], BowlSize]
+    return [each, room, settle(each.map(({ id }) => seedOf(id)), room)] as const
+  }, [key])
+  const pullable = Boolean(hooks)
+
+  const draw = useEffectEvent(async (author?: string) => hooks?.draw(author))
+  const onOut = useEffectEvent((out: boolean) => hooks?.onOut(out))
+  const onOpened = useEffectEvent(() => hooks?.onOpened())
+
+  useLayoutEffect(() => {
+    if (!pullable) {
+      spots.forEach((spot, i) => place(pile.current!.children[i] as HTMLElement, spot))
+      return
+    }
+    const started = startPull(pile.current!, balls, spots, bowl, {
+      draw: (author) => draw(author),
+      onOut: (out) => onOut(out),
+      onOpened: () => onOpened(),
+      onPaperLost: () => setPapersLost((count) => count + 1),
+    })
+    pullRef.current = started
+    return () => {
+      started.stop()
+      pullRef.current = null
+      onOut(false)
+    }
+  }, [balls, bowl, spots, pullable, papersLost, ready, pullRef])
+
   return (
-    <svg className="bowl" viewBox={VIEW_BOX} aria-hidden="true">
-      <BowlBack />
-      {PILE.slice(0, notes).map(({ x, y, turn }, i) => (
-        <image
-          key={i}
-          href={BALLS[i % BALLS.length]}
-          width={BALL_SIZE}
-          height={BALL_SIZE}
-          transform={`translate(${x} ${y}) rotate(${turn}) translate(${-BALL_SIZE / 2} ${-BALL_SIZE / 2})`}
-        />
-      ))}
-      <BowlFront color={color} />
-    </svg>
+    <div className="bowl" aria-hidden="true">
+      <svg viewBox={`0 0 ${WIDTH} ${NECK}`}>
+        <path d={SHAPE} className="glass" />
+        <path d={EDGES} className="edge" />
+        <ellipse cx={WIDTH / 2} cy={RIM} rx={REACH} ry="17" className="rim" />
+      </svg>
+      <div className="pile" ref={pile}>
+        {balls.map((look) => (
+          <Ball key={look.id} look={look} radius={bowl.radius} front={front} ready={ready} />
+        ))}
+      </div>
+    </div>
   )
 }

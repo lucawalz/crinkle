@@ -1,7 +1,9 @@
+import '@fontsource/gabarito/latin-900.css'
+import '@fontsource/gabarito/latin-ext-900.css'
+import './index.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
-import './index.css'
 
 if (import.meta.env.PROD) void navigator.serviceWorker?.register('/sw.js')
 

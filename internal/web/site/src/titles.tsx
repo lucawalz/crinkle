@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
-import { findTitles, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import { findTitles, imageOf, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import { Icon } from './Icon.tsx'
 import { TYPING_PAUSES_MS, type MatchSource } from './jars.ts'
 import { longDate, type Language, type Messages } from './messages.ts'
 import { useSearch, type Search } from './search.ts'
 import tmdbLogo from './tmdb.svg'
 
-const POSTERS = 'https://image.tmdb.org/t/p/w185'
-const COVERS = 'https://covers.openlibrary.org/b/id/'
-const COVER_SIZE = '-M.jpg'
 const OPEN_LIBRARY_SITE = 'https://openlibrary.org'
 const OPEN_STREET_MAP_SITE = 'https://www.openstreetmap.org/copyright'
 const OPEN_FREE_MAP_SITE = 'https://openfreemap.org'
@@ -20,10 +18,6 @@ const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, ce
 const SEARCHES: Record<MatchSource, Search<FoundTitle>> = {
   titles: (query, cancel) => findTitles('titles', query, cancel),
   books: (query, cancel) => findTitles('books', query, cancel),
-}
-
-function imageOf(kind: TitleRef['kind'], poster: string): string {
-  return kind === 'book' ? COVERS + poster + COVER_SIZE : POSTERS + poster
 }
 
 export function Matches({ text, source, typed, onPick }: { text: Messages; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
@@ -62,7 +56,8 @@ export function TitleFacts({ text, language, title, kind, about }: { text: Messa
         {about.people.length > 0 && <p>{about.people.join(', ')}</p>}
         {genres.length > 0 && <p>{genres.join(', ')}</p>}
         {trailer && (
-          <a href={TRAILERS + encodeURIComponent(trailer)} target="_blank" rel="noreferrer">
+          <a className="trailer" href={TRAILERS + encodeURIComponent(trailer)} target="_blank" rel="noreferrer">
+            <Icon shape="play" />
             {text.trailer}
           </a>
         )}

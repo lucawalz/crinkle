@@ -29,7 +29,7 @@ import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
 import { asNote, forgetDraft, forgetPerson, keepWaiting, knownPerson, markRefused, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 
-type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[]; loaded: boolean }
+type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[]; loaded: boolean; unreachable?: boolean }
 
 export const RETRY_AFTER_MS = 30_000
 
@@ -127,7 +127,7 @@ export function App() {
         (error: unknown) =>
           setView((current) => {
             if (error instanceof SignedOutError) return { at: 'signed-out' }
-            return current.at === 'signed-in' ? current : { at: 'unreachable' }
+            return current.at === 'signed-in' ? { ...current, unreachable: true } : { at: 'unreachable' }
           }),
       ),
     [sendWaiting],
@@ -184,11 +184,11 @@ export function App() {
     if (error instanceof ChangedError) void load()
   }
 
-  async function draw(jar: Jar, streamingOnly: boolean, folded?: Note): Promise<Note | undefined> {
+  async function draw(jar: Jar, streamingOnly: boolean, folded?: Note, author?: string): Promise<Note | undefined> {
     setNotice(null)
     drawing.current = true
     try {
-      return folded ?? (await drawNote(jar.id, streamingOnly))
+      return folded ?? (await drawNote(jar.id, streamingOnly, author))
     } catch (error) {
       drawing.current = false
       fail(error, error instanceof RefusedError ? explain(text, error) : text.drawOffline)
@@ -249,6 +249,8 @@ export function App() {
         text={text}
         language={language}
         loaded={view.loaded}
+        offline={!view.loaded && view.unreachable}
+        onRetry={load}
         notes={[...ownWaiting, ...view.notes]}
         notice={shownNotice}
         busy={busy}

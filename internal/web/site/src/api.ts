@@ -6,6 +6,9 @@ const CONFLICT = 409
 const TOO_LONG = 413
 const REQUEST_TIMEOUT_MS = 15_000
 const UPLOAD_TIMEOUT_MS = 60_000
+const POSTERS = 'https://image.tmdb.org/t/p/w185'
+const COVERS = 'https://covers.openlibrary.org/b/id/'
+const COVER_SIZE = '-M.jpg'
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
@@ -146,8 +149,9 @@ export async function editNote(id: string, change: NoteChange): Promise<Note> {
   return (await request('PATCH', `/api/notes/${id}`, change)).json()
 }
 
-export async function drawNote(jar: Jar['id'], streamingOnly: boolean): Promise<Note> {
-  return (await request('POST', `/api/jars/${jar}/draw${streamingOnly ? '?streaming=true' : ''}`)).json()
+export async function drawNote(jar: Jar['id'], streamingOnly: boolean, author?: string): Promise<Note> {
+  const wishes = new URLSearchParams({ ...(streamingOnly && { streaming: 'true' }), ...(author && { author }) })
+  return (await request('POST', `/api/jars/${jar}/draw${wishes.size ? `?${wishes}` : ''}`)).json()
 }
 
 export async function unfoldNote(id: string): Promise<Note> {
@@ -156,6 +160,10 @@ export async function unfoldNote(id: string): Promise<Note> {
 
 export async function settleNote({ id, state: from }: Note, state: State): Promise<Note> {
   return (await request('PUT', `/api/notes/${id}/state`, { from, state })).json()
+}
+
+export function imageOf(kind: TitleRef['kind'], poster: string): string {
+  return kind === 'book' ? COVERS + poster + COVER_SIZE : POSTERS + poster
 }
 
 export function photoAddress(note: string, photo: string): string {

@@ -1,0 +1,191 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { isOnMap, titleOf, type Note } from './api.ts'
+import { Bowl } from './Bowl.tsx'
+import { seedOf } from './crumple.ts'
+import { Icon, IconButton } from './Icon.tsx'
+import { JARS, type Jar } from './jars.ts'
+import type { Messages } from './messages.ts'
+import type { PaperColor } from './paper.ts'
+import { bowlOf, roomIn } from './pile.ts'
+import type { Pull } from './pull.ts'
+
+const BEFORE_LAYOUT = { width: 393, height: 600 }
+const GAP = 28
+
+type Props = {
+  text: Messages
+  loaded: boolean
+  offline?: boolean
+  notes: Note[]
+  colorOf: (author: string) => PaperColor
+  front: Jar
+  streamingOnly: boolean
+  onRetry: () => void
+  onFront: (jar: Jar) => void
+  onStreamingOnly: (only: boolean) => void
+  onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
+  onDrawEnd: () => void
+  onOpened: (note: Note) => void
+  onNote: (jar: Jar, id: string) => void
+  onList: (jar: Jar) => void
+  onAdd: (jar?: Jar) => void
+  onAllJars: () => void
+  onMap: () => void
+  onAccount: () => void
+}
+
+export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, onMap, onAccount }: Props) {
+  const [out, setOut] = useState(false)
+  const [area, setArea] = useState(BEFORE_LAYOUT)
+  const pull = useRef<Pull>(null)
+  const drawn = useRef<Note>(undefined)
+  const row = useRef<HTMLDivElement>(null)
+  const names = useRef<HTMLDivElement>(null)
+  const size = bowlOf(area.width, area.height)
+
+  const stateOf = (jar: Jar) => {
+    const held = notes.filter((note) => note.jar === jar.id && note.state === 'jar')
+    const open = notes.find((note) => note.jar === jar.id && note.state === 'open')
+    const folded = open?.folded ? open : undefined
+    const drawable = !open && held.some((note) => !note.resting && !note.waiting)
+    return { held, open, folded, drawable, offersDraw: Boolean(folded || drawable) }
+  }
+  const { held, open, folded, drawable, offersDraw } = stateOf(front)
+  const settled = notes.some((note) => note.jar === front.id && note.settledAt)
+  const limited = drawable && front.matchSource === 'titles'
+  const onlyResting = !open && !drawable && held.some((note) => note.resting)
+
+  const step = () => (row.current!.clientWidth || BEFORE_LAYOUT.width) + GAP
+
+  function moveNames() {
+    const track = names.current!
+    const at = Math.max(0, Math.min(JARS.length - 1, row.current!.scrollLeft / step()))
+    const [left, right] = [Math.floor(at), Math.ceil(at)].map((i) => (track.children[i] as HTMLElement).offsetLeft)
+    track.style.transform = `translateX(${-(left + (right - left) * (at - Math.floor(at)))}px)`
+  }
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = row.current!
+      if (width && height) setArea({ width, height })
+    }
+    measure()
+    addEventListener('resize', measure)
+    return () => removeEventListener('resize', measure)
+  }, [offline])
+
+  useLayoutEffect(() => {
+    const target = JARS.indexOf(front) * step()
+    if (Math.round(row.current!.scrollLeft / step()) !== JARS.indexOf(front)) row.current!.scrollLeft = target
+    moveNames()
+  }, [front, area])
+
+  const hooksFor = (jar: Jar) => ({
+    draw: async (author?: string) => {
+      const note = await onDraw(jar, streamingOnly && jar.matchSource === 'titles', folded, author)
+      drawn.current = note
+      if (!pull.current && note) onDrawEnd()
+      return note && { id: note.id, title: titleOf(note), color: colorOf(note.author) }
+    },
+    onOut: (now: boolean) => {
+      setOut(now)
+      if (now || !drawn.current) return
+      drawn.current = undefined
+      onDrawEnd()
+    },
+    onOpened: () => {
+      const note = drawn.current
+      if (!note) return
+      onOpened(note)
+      onNote(jar, note.id)
+    },
+  })
+
+  return (
+    <>
+      <header>
+        <h1>Crinkle</h1>
+        <nav>
+          {notes.some(isOnMap) && <IconButton shape="map" label={text.map} onClick={onMap} />}
+          <IconButton shape="person" label={text.account} onClick={onAccount} />
+        </nav>
+      </header>
+      <div className="names" role="group" aria-label={text.allJars}>
+        <div ref={names}>
+          {JARS.map((jar) => (
+            <button type="button" key={jar.id} aria-pressed={jar === front} onClick={() => (jar === front ? onAllJars() : onFront(jar))}>
+              {text.jars[jar.id]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="status">
+        <small>{!loaded ? text.notLoaded : folded ? text.drawnForYou : onlyResting ? text.onlyResting : limited && streamingOnly ? text.streamingOnly : text.count(held.length)}</small>
+        {text.jarHints[front.id] && <small>{text.jarHints[front.id]}</small>}
+        {limited && (
+          <label>
+            <input type="checkbox" role="switch" aria-label={text.streamingOnly} checked={streamingOnly} onChange={(event) => onStreamingOnly(event.target.checked)} />
+            <Icon shape="streaming" />
+          </label>
+        )}
+      </div>
+      {offline && (
+        <div className="offline">
+          <p>{text.unreachable}</p>
+          <button type="button" className="quiet" onClick={onRetry}>
+            {text.retry}
+          </button>
+        </div>
+      )}
+      <div
+        className="swipe"
+        ref={row}
+        onScroll={() => {
+          moveNames()
+          onFront(JARS[Math.round(row.current!.scrollLeft / step())] ?? front)
+        }}
+      >
+        {JARS.map((jar) => {
+          const each = stateOf(jar)
+          const shown = [...each.held, ...(each.folded ? [each.folded] : [])]
+            .sort((a, b) => seedOf(a.id) - seedOf(b.id))
+            .slice(0, roomIn(size))
+            .map(({ id, author }) => ({ id, author, color: colorOf(author) }))
+          return (
+            <section key={jar.id} inert={jar !== front}>
+              <h2 className="unseen">{text.jars[jar.id]}</h2>
+              <Bowl looks={shown} size={size} front={jar === front} hooks={jar === front && each.offersDraw ? hooksFor(jar) : undefined} pullRef={pull} />
+            </section>
+          )
+        })}
+      </div>
+      <div className={out ? 'bar out' : 'bar'}>
+        {!out && (held.length > 0 || settled) && <IconButton shape="list" label={text.seeAll} onClick={() => onList(front)} />}
+        <div>
+          {out && <p role="status">{text.pullApart}</p>}
+          {out ? (
+            <button type="button" className="primary" onClick={() => pull.current?.openAny()}>
+              {text.unfold}
+            </button>
+          ) : offersDraw ? (
+            <button type="button" className="hand" aria-label={folded ? text.unfold : text.drawAny} onClick={() => pull.current?.openAny()}>
+              <Icon shape="open" />
+            </button>
+          ) : open ? (
+            <button type="button" className="primary" onClick={() => onNote(front, open.id)}>
+              {text.openNote}
+            </button>
+          ) : (
+            loaded &&
+            !held.length && (
+              <button type="button" className="primary" onClick={() => onAdd(front)}>
+                {text.firstNote}
+              </button>
+            )
+          )}
+        </div>
+        {!out && <IconButton shape="add" label={text.newIdea} onClick={() => onAdd()} />}
+      </div>
+    </>
+  )
+}
