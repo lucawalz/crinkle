@@ -1,32 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { findPlaces, type Note, type NoteChange, type Place, type Position } from './api.ts'
-import { TYPING_PAUSES_MS } from './jars.ts'
-import type { ShownMap } from './map.ts'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { findPlaces, isOnMap, titleOf, type Note, type NoteChange, type Place, type Position } from './api.ts'
+import { JARS, TYPING_PAUSES_MS, type Jar } from './jars.ts'
+import type { View } from './map.ts'
 import type { Language, Messages } from './messages.ts'
 import { useSearch } from './search.ts'
 
 const APPLE_MAPS = 'https://maps.apple.com/place?'
 const GOOGLE_MAPS = 'https://www.google.com/maps/search/?'
 
-function PlaceMap({ text, language, place, onPin }: {
-  text: Messages
-  language: Language
-  place?: Position
-  onPin?: (at: Position) => void
-}) {
+type OpenMap<Shown> = (maps: typeof import('./map.ts'), container: HTMLElement, onFail: () => void) => Shown
+
+function useMap<Shown extends { remove: () => void }>(open: OpenMap<Shown>) {
   const frame = useRef<HTMLDivElement>(null)
-  const map = useRef<ShownMap>(null)
-  const latest = useRef({ place, onPin })
-  const { latitude, longitude } = place ?? {}
+  const map = useRef<Shown>(null)
+  const latest = useRef(open)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    latest.current = { place, onPin }
+    latest.current = open
   })
-
-  useEffect(() => {
-    if (latitude !== undefined && longitude !== undefined) map.current?.pin({ latitude, longitude })
-  }, [latitude, longitude])
 
   useEffect(() => {
     let left = false
@@ -34,16 +26,8 @@ function PlaceMap({ text, language, place, onPin }: {
       if (!left) setFailed(true)
     }
     import('./map.ts')
-      .then(({ showMap }) => {
-        if (left) return
-        const { place: first, onPin: pinnable } = latest.current
-        map.current = showMap(frame.current!, {
-          text,
-          language,
-          place: first,
-          onPin: pinnable && ((at) => latest.current.onPin?.(at)),
-          onFail,
-        })
+      .then((maps) => {
+        if (!left) map.current = latest.current(maps, frame.current!, onFail)
       })
       .catch(onFail)
     return () => {
@@ -51,12 +35,107 @@ function PlaceMap({ text, language, place, onPin }: {
       map.current?.remove()
       map.current = null
     }
-  }, [text, language])
+  }, [])
+
+  return { frame, map, failed }
+}
+
+function MapFrame({ text, frame, failed, large }: { text: Messages; frame: RefObject<HTMLDivElement | null>; failed: boolean; large?: boolean }) {
+  return (
+    <>
+      <div className={large ? 'map large' : 'map'} ref={frame} hidden={failed} />
+      {failed && <p className="hint">{text.mapUnavailable}</p>}
+    </>
+  )
+}
+
+function PlaceMap({ text, language, place, onPin }: {
+  text: Messages
+  language: Language
+  place?: Position
+  onPin?: (at: Position) => void
+}) {
+  const { latitude, longitude } = place ?? {}
+  const { frame, map, failed } = useMap((maps, container, onFail) => maps.showMap(container, { text, language, place, onPin, onFail }))
+
+  useEffect(() => {
+    if (latitude !== undefined && longitude !== undefined) map.current?.pin({ latitude, longitude })
+  }, [map, latitude, longitude])
+
+  return <MapFrame text={text} frame={frame} failed={failed} />
+}
+
+export type MapMemory = { hidden: Jar['id'][]; view?: View }
+
+export function BigMap({ text, language, notes, memory, onRemember, onOpen }: {
+  text: Messages
+  language: Language
+  notes: Note[]
+  memory: MapMemory
+  onRemember: (change: Partial<MapMemory>) => void
+  onOpen: (note: Note) => void
+}) {
+  const { hidden } = memory
+  const [chosen, setChosen] = useState<string[]>([])
+  const shown = notes.filter((note) => isOnMap(note) && !hidden.includes(note.jar))
+  const pins = shown.map(({ id, jar, state, place }) => ({ id, jar, visited: state === 'done', latitude: place!.latitude, longitude: place!.longitude }))
+  const content = JSON.stringify(pins)
+  const stack = shown.filter(({ id }) => chosen.includes(id))
+  const select = useRef<(ids: string[]) => void>(undefined)
+  const { frame, map, failed } = useMap((maps, container, onFail) =>
+    maps.showPlaces(container, {
+      text,
+      language,
+      pins,
+      view: memory.view,
+      onMove: (view) => onRemember({ view }),
+      onSelect: (ids) => select.current?.(ids),
+      onFail,
+    }),
+  )
+
+  useEffect(() => {
+    select.current = (ids) => {
+      const [only, ...others] = shown.filter(({ id }) => ids.includes(id))
+      if (only && !others.length) onOpen(only)
+      else setChosen(ids)
+    }
+  })
+
+  useEffect(() => {
+    map.current?.show(JSON.parse(content))
+  }, [map, content])
 
   return (
     <>
-      <div className="map" ref={frame} hidden={failed} />
-      {failed && <p className="hint">{text.mapUnavailable}</p>}
+      <h1>{text.map}</h1>
+      <div className="filter" role="group" aria-label={text.allJars}>
+        {JARS.filter(({ places }) => places).map(({ id, color }) => (
+          <button
+            type="button"
+            key={id}
+            aria-pressed={!hidden.includes(id)}
+            style={{ '--jar': color } as CSSProperties}
+            onClick={() => onRemember({ hidden: hidden.includes(id) ? hidden.filter((each) => each !== id) : [...hidden, id] })}
+          >
+            {text.jars[id]}
+          </button>
+        ))}
+      </div>
+      <MapFrame text={text} frame={frame} failed={failed} large />
+      <p className="hint">{text.visitedMark}</p>
+      {stack.length > 0 && (
+        <ul className="places">
+          {stack.map((note) => (
+            <li key={note.id}>
+              <button type="button" onClick={() => onOpen(note)}>
+                <b>{titleOf(note)}</b>
+                <small>{[text.jars[note.jar], note.state === 'done' && text.actions.done].filter(Boolean).join(', ')}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   )
 }

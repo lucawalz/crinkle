@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
+import { isOnMap, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Outcome, type State, type TitleRef } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { DrawBowl } from './DrawBowl.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
-import { EditPlace, PlaceOfNote } from './places.tsx'
+import { BigMap, EditPlace, PlaceOfNote, type MapMemory } from './places.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { draft, forgetDraft, keepDraft, type Draft } from './waiting.ts'
 
@@ -12,10 +12,11 @@ type Page =
   | { at: 'shelf' }
   | { at: 'account' }
   | { at: 'about' }
+  | { at: 'map' }
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar?: Jar; origin: Page }
-  | { at: 'note'; jar: Jar; id: string }
-  | { at: 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string }
+  | { at: 'note'; jar: Jar; id: string; fromMap?: boolean }
+  | { at: 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string; fromMap?: boolean }
 
 type Props = {
   text: Messages
@@ -40,6 +41,7 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
   const [query, setQuery] = useState('')
   const [front, setFront] = useState(JARS[0])
   const [streamingOnly, setStreamingOnly] = useState(false)
+  const [mapMemory, setMapMemory] = useState<MapMemory>({ hidden: [] })
   const notesIn = (jar: Jar, state: Outcome) =>
     notes
       .filter((note) => note.jar === jar.id && note.state === state)
@@ -136,9 +138,23 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
             </button>
           ))}
         </div>
-        <button type="button" className="quiet" onClick={() => go({ at: 'account' })}>
-          {text.account}
-        </button>
+        <nav>
+          {notes.some(isOnMap) && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setMapMemory({ hidden: [] })
+                go({ at: 'map' })
+              }}
+            >
+              {text.map}
+            </button>
+          )}
+          <button type="button" className="quiet" onClick={() => go({ at: 'account' })}>
+            {text.account}
+          </button>
+        </nav>
       </Screen>
     )
   }
@@ -152,6 +168,21 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
             {text.about}
           </button>
         </div>
+      </Screen>
+    )
+  }
+
+  if (page.at === 'map') {
+    return (
+      <Screen jar={front} notice={notice} busy={busy} back={text.toShelf} onBack={() => go({ at: 'shelf' })}>
+        <BigMap
+          text={text}
+          language={language}
+          notes={notes}
+          memory={mapMemory}
+          onRemember={(change) => setMapMemory((current) => ({ ...current, ...change }))}
+          onOpen={({ id, jar }) => go({ at: 'note', jar: JARS.find((each) => each.id === jar)!, id, fromMap: true })}
+        />
       </Screen>
     )
   }
@@ -194,14 +225,16 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
   const wall: Page = { at: 'jar', jar }
 
   const note = 'id' in page ? notes.find(({ id }) => id === page.id) : undefined
+  const fromMap = 'fromMap' in page && page.fromMap
 
   if (note?.waiting) {
+    const origin: Page = fromMap ? { at: 'map' } : wall
     const discard = () => {
       onDiscard(note.id)
-      go(wall)
+      go(origin)
     }
     return (
-      <Screen jar={jar} notice={notice} busy={busy} back={text.jars[jar.id]} onBack={() => go(wall)}>
+      <Screen jar={jar} notice={notice} busy={busy} back={fromMap ? text.map : text.jars[jar.id]} onBack={() => go(origin)}>
         <NoteSheet text={text} language={language} note={note} />
         <p className="hint">{note.waiting.refused ? explainRefusal(note.waiting.refused, text) : text.waiting}</p>
         <div className="outcomes">
@@ -215,7 +248,7 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
   }
 
   if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match' || page.at === 'place')) {
-    const detail: Page = { at: 'note', jar, id: note.id }
+    const detail: Page = { at: 'note', jar, id: note.id, fromMap }
     const Form = { edit: EditNote, comment: EditComment, match: MatchNote, place: EditPlace }[page.at]
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={text.cancel} onBack={() => go(detail)}>
@@ -225,8 +258,9 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
   }
 
   if (note) {
-    const origin: Page = note.state === 'open' ? { at: 'shelf' } : { at: note.state, jar }
-    const back = { open: text.toShelf, jar: text.jars[jar.id], ...text.lists }[note.state]
+    const list: Page = note.state === 'open' ? { at: 'shelf' } : { at: note.state, jar }
+    const origin: Page = fromMap ? { at: 'map' } : list
+    const back = fromMap ? text.map : { open: text.toShelf, jar: text.jars[jar.id], ...text.lists }[note.state]
     return (
       <Screen jar={jar} notice={notice} busy={busy} back={back} onBack={() => go(origin)}>
         <NoteDetail
@@ -236,10 +270,10 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
           jar={jar}
           note={note}
           choosable={!openIn(jar)}
-          onEdit={() => go({ at: 'edit', jar, id: note.id })}
-          onMatch={() => go({ at: 'match', jar, id: note.id })}
-          onPlace={() => go({ at: 'place', jar, id: note.id })}
-          onComment={() => go({ at: 'comment', jar, id: note.id })}
+          onEdit={() => go({ at: 'edit', jar, id: note.id, fromMap })}
+          onMatch={() => go({ at: 'match', jar, id: note.id, fromMap })}
+          onPlace={() => go({ at: 'place', jar, id: note.id, fromMap })}
+          onComment={() => go({ at: 'comment', jar, id: note.id, fromMap })}
           onAgain={(copy) => onAdd(copy, () => setPage(origin))}
           onSettle={(next) =>
             onSettle(note, next, () => {

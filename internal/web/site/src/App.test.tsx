@@ -33,8 +33,8 @@ const recipe = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0003', jar:
 const drawMovies = 'POST /api/jars/movies/draw'
 const duplicate: Answer = { status: 409, body: { error: 'duplicate', author: 'Robin' } }
 
-const map = vi.hoisted(() => ({ showMap: vi.fn(), pin: vi.fn(), remove: vi.fn() }))
-vi.mock('./map.ts', () => ({ showMap: map.showMap }))
+const map = vi.hoisted(() => ({ showMap: vi.fn(), pin: vi.fn(), remove: vi.fn(), showPlaces: vi.fn(), show: vi.fn() }))
+vi.mock('./map.ts', () => ({ showMap: map.showMap, showPlaces: map.showPlaces }))
 
 let answers: Record<string, Answer | 'offline'>
 let held: Record<string, Promise<void>>
@@ -47,6 +47,7 @@ function speak(...languages: string[]) {
 beforeEach(() => {
   for (const mock of Object.values(map)) mock.mockReset()
   map.showMap.mockReturnValue({ pin: map.pin, remove: map.remove })
+  map.showPlaces.mockReturnValue({ show: map.show, remove: map.remove })
   localStorage.clear()
   sent = []
   held = {}
@@ -1484,4 +1485,63 @@ test('a place can be removed again', async () => {
   await press('Remove the place')
   expect(await screen.findByRole('button', { name: 'Add a place' })).toBeTruthy()
   expect(sent).toEqual([{ request, content: { noPlace: true } }])
+})
+
+const dinner = { ...trip, id: 'dinner', jar: 'food', title: 'Pizzeria', place: { name: 'Pizzeria', latitude: 48, longitude: 11 } }
+const pinIds = (pins: { id: string }[]) => pins.map(({ id }) => id)
+
+test('the big map shows places in jars, open and visited, but no binned or crumpled ones', async () => {
+  const states = [
+    { ...dinner, id: 'open', state: 'open' },
+    { ...dinner, id: 'visited', state: 'done', settledAt: doneMoon.settledAt },
+    { ...dinner, id: 'binned', state: 'binned', settledAt: doneMoon.settledAt },
+    { ...trip, id: 'crumpled', state: 'open', folded: true },
+  ]
+  holds(trip, ...states, recipe)
+  render(<App />)
+  await press('Map')
+  await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledOnce())
+  const { pins } = map.showPlaces.mock.calls[0][1]
+  expect(pinIds(pins).sort()).toEqual([trip.id, 'open', 'visited'].sort())
+  expect(pins.filter(({ visited }: { visited: boolean }) => visited)).toEqual([{ id: 'visited', jar: 'food', visited: true, latitude: 48, longitude: 11 }])
+})
+
+test('without any place there is no big map', async () => {
+  holds(recipe, { ...trip, state: 'open', folded: true })
+  render(<App />)
+  await screen.findByRole('button', { name: 'Account' })
+  await screen.findAllByText('1 note')
+  expect(screen.queryByRole('button', { name: 'Map' })).toBeNull()
+})
+
+test('the map filter and position stay while a pin is opened and closed', async () => {
+  holds(trip, dinner)
+  render(<App />)
+  await press('Map')
+  await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledOnce())
+  const filter = within(screen.getByRole('group', { name: 'Jars' }))
+  expect(filter.getAllByRole('button').map((button) => button.textContent)).toEqual(['Activities', 'Eating out', 'Tours', 'Travel'])
+  fireEvent.click(filter.getByRole('button', { name: 'Eating out' }))
+  expect(pinIds(map.show.mock.lastCall![0])).toEqual([trip.id])
+  const view = { center: [12, 46], zoom: 9 }
+  act(() => map.showPlaces.mock.calls[0][1].onMove(view))
+  act(() => map.showPlaces.mock.calls[0][1].onSelect([trip.id]))
+  expect(await screen.findByRole('heading', { name: 'Dolomiten' })).toBeTruthy()
+  await press('Edit')
+  await press(/Cancel/)
+  await press(/Map/)
+  await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledTimes(2))
+  expect(map.showPlaces.mock.calls[1][1].view).toEqual(view)
+  expect(pinIds(map.showPlaces.mock.calls[1][1].pins)).toEqual([trip.id])
+  expect(screen.getByRole('button', { name: 'Eating out' }).getAttribute('aria-pressed')).toBe('false')
+})
+
+test('several notes at one spot are listed to choose from', async () => {
+  holds(dinner, { ...dinner, id: 'second', title: 'Biergarten', state: 'done', settledAt: doneMoon.settledAt })
+  render(<App />)
+  await press('Map')
+  await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledOnce())
+  act(() => map.showPlaces.mock.calls[0][1].onSelect(['dinner', 'second']))
+  await press(/Biergarten/)
+  expect(screen.getByRole('heading', { name: 'Biergarten' })).toBeTruthy()
 })

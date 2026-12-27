@@ -691,3 +691,31 @@ textarea {
   font: inherit;
   text-align: left;
 }
+
+.map.large {
+  height: max(320px, 60dvh);
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.filter button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--jar);
+  border-radius: 22px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: line-through;
+}
+
+.filter button[aria-pressed='true'] {
+  background: var(--jar);
+  text-decoration: none;
+}

@@ -97,6 +97,10 @@ export function refOf({ match }: Note): TitleRef | undefined {
   return match ? { kind: match.kind, id: match.id } : undefined
 }
 
+export function isOnMap({ place, state, folded }: Note): boolean {
+  return place !== null && state !== 'binned' && !folded
+}
+
 export function mentions(note: Note, wanted: string): boolean {
   const { title = '', originalTitle = '', people = [] } = note.match?.about ?? {}
   return [note.title, note.text, note.comment, note.author, note.place?.name ?? '', title, originalTitle, ...people].some((part) => part.toLowerCase().includes(wanted))

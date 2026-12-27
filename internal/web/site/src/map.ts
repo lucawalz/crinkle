@@ -1,7 +1,20 @@
-import { Map, Marker, setWorkerUrl, type ExpressionSpecification, type LngLat, type LngLatLike } from 'maplibre-gl'
+import type { FeatureCollection } from 'geojson'
+import {
+  LngLatBounds,
+  Map,
+  Marker,
+  setWorkerUrl,
+  type ExpressionSpecification,
+  type GeoJSONSource,
+  type LngLat,
+  type LngLatLike,
+  type MapOptions,
+  type PointLike,
+} from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { Position } from './api.ts'
+import { JARS, type Jar } from './jars.ts'
 import type { Language, Messages } from './messages.ts'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -9,37 +22,72 @@ const GERMANY: LngLatLike = [10.4, 51.2]
 const COUNTRY_ZOOM = 4.5
 const PLACE_ZOOM = 14
 const PIN_COLOR = '#b34a1f'
+const INK = '#4a3226'
+const PAPER = '#fffaf0'
+const PIN_SIZE = 28
+const PIN_SHARPNESS = 3
+const CHECK_MARK = [[0.32, 0.52], [0.45, 0.66], [0.69, 0.36]]
+const EDGE = 50
+const TAP_REACH = 14
+const PLACES = 'places'
+const PINS = 'pins'
+const GROUPS = 'groups'
 const ENGLISH_NAME = 'name_en'
 const GERMAN_LABEL: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']]
 
 export type ShownMap = { pin: (at: Position) => void; remove: () => void }
 
-type Options = {
-  text: Messages
-  language: Language
-  place?: Position
-  onPin?: (at: Position) => void
-  onFail: () => void
+type BaseOptions = { text: Messages; language: Language; onFail: () => void }
+
+type PlaceOptions = BaseOptions & { place?: Position; onPin?: (at: Position) => void }
+
+export type Pin = Position & { id: string; jar: Jar['id']; visited: boolean }
+
+export type View = { center: LngLatLike; zoom: number }
+
+type PlacesOptions = BaseOptions & {
+  pins: Pin[]
+  view?: View
+  onMove: (view: View) => void
+  onSelect: (ids: string[]) => void
 }
+
+export type ShownPlaces = { show: (pins: Pin[]) => void; remove: () => void }
 
 setWorkerUrl(workerUrl)
 
-export function showMap(container: HTMLElement, { text, language, place, onPin, onFail }: Options): ShownMap {
+function openMap(container: HTMLElement, { text, language, onFail }: BaseOptions, options: Partial<MapOptions>): Map {
   const map = new Map({
     container,
     style: STYLE,
-    center: place ? [place.longitude, place.latitude] : GERMANY,
-    zoom: place ? PLACE_ZOOM : COUNTRY_ZOOM,
     dragRotate: false,
     touchPitch: false,
-    doubleClickZoom: !onPin,
-    cooperativeGestures: !onPin,
     locale: { 'CooperativeGesturesHandler.MobileHelpText': text.twoFingers, 'Marker.Title': text.place, 'Map.Title': text.map, 'AttributionControl.ToggleAttribution': text.mapCredit },
+    ...options,
   })
   map.touchZoomRotate.disableRotation()
+  let drawn = false
+  map.on('error', () => {
+    if (!drawn) onFail()
+  })
+  map.on('sourcedata', ({ tile, sourceId }) => {
+    if (tile && sourceId !== PLACES) drawn = true
+  })
+  map.on('style.load', () => {
+    if (language === 'de') nameInGerman(map)
+  })
+  return map
+}
+
+export function showMap(container: HTMLElement, { place, onPin, ...base }: PlaceOptions): ShownMap {
+  const map = openMap(container, base, {
+    center: place ? [place.longitude, place.latitude] : GERMANY,
+    zoom: place ? PLACE_ZOOM : COUNTRY_ZOOM,
+    doubleClickZoom: !onPin,
+    cooperativeGestures: !onPin,
+  })
   const marker = new Marker({ color: PIN_COLOR, draggable: Boolean(onPin) })
   let pinned: Position | undefined
-  let drawn = false
 
   function put(position: Position) {
     pinned = position
@@ -54,15 +102,6 @@ export function showMap(container: HTMLElement, { text, language, place, onPin, 
   }
 
   if (place) put(place)
-  map.on('error', () => {
-    if (!drawn) onFail()
-  })
-  map.on('sourcedata', ({ tile }) => {
-    if (tile) drawn = true
-  })
-  map.on('style.load', () => {
-    if (language === 'de') nameInGerman(map)
-  })
   if (onPin) {
     map.on('click', ({ lngLat, originalEvent }) => {
       const onMarker = originalEvent.target instanceof Node && marker.getElement().contains(originalEvent.target)
@@ -78,6 +117,88 @@ export function showMap(container: HTMLElement, { text, language, place, onPin, 
     },
     remove: () => map.remove(),
   }
+}
+
+export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelect, ...base }: PlacesOptions): ShownPlaces {
+  const map = openMap(container, base, { center: GERMANY, zoom: COUNTRY_ZOOM, ...view })
+  let shown = pins
+  if (!view && pins.length) {
+    const bounds = new LngLatBounds()
+    for (const { longitude, latitude } of pins) bounds.extend([longitude, latitude])
+    map.fitBounds(bounds, { padding: EDGE, maxZoom: PLACE_ZOOM, animate: false })
+  }
+
+  map.on('style.load', () => {
+    for (const { id, color } of JARS) {
+      for (const visited of [true, false]) map.addImage(`${id} ${visited}`, drawPin(color, visited), { pixelRatio: PIN_SHARPNESS })
+    }
+    map.addSource(PLACES, { type: 'geojson', data: featuresOf(shown), cluster: true, clusterRadius: 2 * TAP_REACH })
+    map.addLayer({
+      id: GROUPS, type: 'circle', source: PLACES, filter: ['has', 'point_count'],
+      paint: { 'circle-radius': 18, 'circle-color': INK, 'circle-stroke-width': 2, 'circle-stroke-color': PAPER },
+    })
+    map.addLayer({
+      id: 'group sizes', type: 'symbol', source: PLACES, filter: ['has', 'point_count'],
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-allow-overlap': true },
+      paint: { 'text-color': PAPER },
+    })
+    map.addLayer({
+      id: PINS, type: 'symbol', source: PLACES, filter: ['!', ['has', 'point_count']],
+      layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true },
+    })
+  })
+  map.on('moveend', () => onMove({ center: map.getCenter(), zoom: map.getZoom() }))
+  map.on('click', async ({ point }) => {
+    if (!map.getLayer(PINS)) return
+    const reach: [PointLike, PointLike] = [[point.x - TAP_REACH, point.y - TAP_REACH], [point.x + TAP_REACH, point.y + TAP_REACH]]
+    const [group] = map.queryRenderedFeatures(point, { layers: [GROUPS] })
+    if (group?.geometry.type === 'Point') {
+      const [longitude, latitude] = group.geometry.coordinates
+      const zoom = await map.getSource<GeoJSONSource>(PLACES)!.getClusterExpansionZoom(group.properties.cluster_id)
+      map.easeTo({ center: [longitude, latitude], zoom })
+      return
+    }
+    onSelect([...new Set(map.queryRenderedFeatures(reach, { layers: [PINS] }).map(({ properties }) => String(properties.id)))])
+  })
+  return {
+    show(next) {
+      shown = next
+      map.getSource<GeoJSONSource>(PLACES)?.setData(featuresOf(next))
+    },
+    remove: () => map.remove(),
+  }
+}
+
+function featuresOf(pins: Pin[]): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: pins.map(({ id, jar, visited, longitude, latitude }) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [longitude, latitude] },
+      properties: { id, icon: `${jar} ${visited}` },
+    })),
+  }
+}
+
+function drawPin(color: string, visited: boolean): ImageData {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = PIN_SIZE * PIN_SHARPNESS
+  const pen = canvas.getContext('2d')!
+  pen.scale(PIN_SHARPNESS, PIN_SHARPNESS)
+  pen.arc(PIN_SIZE / 2, PIN_SIZE / 2, PIN_SIZE / 2 - 3, 0, 2 * Math.PI)
+  pen.fillStyle = visited ? PAPER : color
+  pen.fill()
+  pen.lineWidth = visited ? 4 : 2
+  pen.strokeStyle = visited ? color : INK
+  pen.stroke()
+  if (visited) {
+    pen.beginPath()
+    for (const [across, down] of CHECK_MARK) pen.lineTo(across * PIN_SIZE, down * PIN_SIZE)
+    pen.lineWidth = 3
+    pen.strokeStyle = INK
+    pen.stroke()
+  }
+  return pen.getImageData(0, 0, canvas.width, canvas.height)
 }
 
 function nameInGerman(map: Map) {
