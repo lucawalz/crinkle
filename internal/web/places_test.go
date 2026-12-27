@@ -77,6 +77,7 @@ func TestPlacesAreFoundWithTownAndCountry(t *testing.T) {
 	w.photon.set(func(p *photon) {
 		p.found = []object{
 			feature(12.0858, 46.6947, object{"name": "Pragser Wildsee", "city": "Prags", "county": "Bozen", "country": "Italien"}),
+			feature(12.0858, 46.6947, object{"name": "Pragser Wildsee", "city": "Prags", "country": "Italien"}),
 			feature(8.69, 49.41, object{"street": "Hauptstraße", "housenumber": "5", "state": "Baden-Württemberg", "country": "Deutschland"}),
 			feature(8, 49, object{"country": "Deutschland"}),
 			feature(8, 91, object{"name": "Nirgendwo"}),
@@ -138,7 +139,7 @@ func TestPlaceIsAddedChangedAndRemoved(t *testing.T) {
 		want   *place
 	}{
 		{fields{"title": "Lokal"}, &place{"Pragser Wildsee", 46.6947, 12.0858}},
-		{fields{"place": fields{"name": "", "latitude": 0, "longitude": -180}}, &place{"", 0, -180}},
+		{fields{"place": fields{"name": "Bucht", "latitude": 0, "longitude": -180}}, &place{"Bucht", 0, -180}},
 		{fields{"noPlace": true}, nil},
 	}
 	for _, step := range steps {
@@ -168,6 +169,7 @@ func TestImpossiblePlacesAreRefused(t *testing.T) {
 		"too far west":  {"food", at(0, -180.01), http.StatusBadRequest},
 		"no latitude":   {"food", fields{"name": "x", "longitude": 1}, http.StatusBadRequest},
 		"no longitude":  {"food", fields{"name": "x", "latitude": 1}, http.StatusBadRequest},
+		"no name":       {"food", fields{"name": " ", "latitude": 1, "longitude": 1}, http.StatusBadRequest},
 		"long name":     {"food", fields{"name": strings.Repeat("a", 201), "latitude": 1, "longitude": 1}, http.StatusRequestEntityTooLarge},
 		"movie":         {"movies", lake, http.StatusBadRequest},
 		"recipe":        {"cooking", lake, http.StatusBadRequest},

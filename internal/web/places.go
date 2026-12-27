@@ -62,7 +62,7 @@ type photonPlace struct {
 }
 
 func (p place) validate() error {
-	if p.Latitude == nil || p.Longitude == nil || strings.Contains(p.Name, nullCharacter) {
+	if p.Latitude == nil || p.Longitude == nil || strings.TrimSpace(p.Name) == "" || strings.Contains(p.Name, nullCharacter) {
 		return errInvalidNote
 	}
 	if max(*p.Latitude, -*p.Latitude) > maxLatitude || max(*p.Longitude, -*p.Longitude) > maxLongitude {
@@ -122,7 +122,7 @@ func (c *photonClient) search(ctx context.Context, query, language string) ([]fo
 	}
 	found := []foundPlace{}
 	for _, each := range answer.Places {
-		if candidate := each.found(); candidate.validate() == nil && candidate.Name != "" {
+		if candidate := each.found(); candidate.validate() == nil && !slices.ContainsFunc(found, candidate.sameAs) {
 			found = append(found, candidate)
 		}
 	}
@@ -133,6 +133,10 @@ func (c *photonClient) search(ctx context.Context, query, language string) ([]fo
 	}
 	c.known[address] = found
 	return found, nil
+}
+
+func (p foundPlace) sameAs(other foundPlace) bool {
+	return p.Name == other.Name && *p.Latitude == *other.Latitude && *p.Longitude == *other.Longitude
 }
 
 func (p photonPlace) found() foundPlace {

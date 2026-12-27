@@ -1,7 +1,7 @@
 import { Map, Marker, setWorkerUrl, type ExpressionSpecification, type LngLat, type LngLatLike } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { Place, Position } from './api.ts'
+import type { Position } from './api.ts'
 import type { Language, Messages } from './messages.ts'
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -12,12 +12,12 @@ const PIN_COLOR = '#b34a1f'
 const ENGLISH_NAME = 'name_en'
 const GERMAN_LABEL: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']]
 
-export type ShownMap = { pin: (place: Place) => void; remove: () => void }
+export type ShownMap = { pin: (at: Position) => void; remove: () => void }
 
 type Options = {
   text: Messages
   language: Language
-  place?: Place
+  place?: Position
   onPin?: (at: Position) => void
   onFail: () => void
 }
@@ -31,42 +31,53 @@ export function showMap(container: HTMLElement, { text, language, place, onPin, 
     center: place ? [place.longitude, place.latitude] : GERMANY,
     zoom: place ? PLACE_ZOOM : COUNTRY_ZOOM,
     dragRotate: false,
+    touchPitch: false,
+    doubleClickZoom: !onPin,
     cooperativeGestures: !onPin,
-    locale: { 'CooperativeGesturesHandler.MobileHelpText': text.twoFingers, 'Marker.Title': text.place, 'Map.Title': text.map },
+    locale: { 'CooperativeGesturesHandler.MobileHelpText': text.twoFingers, 'Marker.Title': text.place, 'Map.Title': text.map, 'AttributionControl.ToggleAttribution': text.mapCredit },
   })
+  map.touchZoomRotate.disableRotation()
   const marker = new Marker({ color: PIN_COLOR, draggable: Boolean(onPin) })
-  const put = ({ latitude, longitude }: Position) => marker.setLngLat([longitude, latitude]).addTo(map)
-  let loaded = false
+  let pinned: Position | undefined
+  let drawn = false
+
+  function put(position: Position) {
+    pinned = position
+    marker.setLngLat([position.longitude, position.latitude]).addTo(map)
+  }
+
+  function pinByHand(point: LngLat) {
+    const { lat, lng } = point.wrap()
+    const position = { latitude: lat, longitude: lng }
+    put(position)
+    onPin?.(position)
+  }
 
   if (place) put(place)
   map.on('error', () => {
-    if (!loaded) onFail()
+    if (!drawn) onFail()
+  })
+  map.on('sourcedata', ({ tile }) => {
+    if (tile) drawn = true
   })
   map.on('style.load', () => {
-    loaded = true
     if (language === 'de') nameInGerman(map)
   })
   if (onPin) {
-    map.on('click', ({ lngLat }) => {
-      onPin(positionOf(lngLat))
+    map.on('click', ({ lngLat, originalEvent }) => {
+      const onMarker = originalEvent.target instanceof Node && marker.getElement().contains(originalEvent.target)
+      if (!onMarker) pinByHand(lngLat)
     })
-    marker.on('dragend', () => {
-      onPin(positionOf(marker.getLngLat()))
-    })
+    marker.on('dragend', () => pinByHand(marker.getLngLat()))
   }
   return {
     pin(next) {
+      if (pinned?.latitude === next.latitude && pinned.longitude === next.longitude) return
       put(next)
-      const position: LngLatLike = [next.longitude, next.latitude]
-      if (!map.getBounds().contains(position)) map.jumpTo({ center: position, zoom: PLACE_ZOOM })
+      map.jumpTo({ center: [next.longitude, next.latitude], zoom: PLACE_ZOOM })
     },
     remove: () => map.remove(),
   }
-}
-
-function positionOf(point: LngLat): Position {
-  const { lat, lng } = point.wrap()
-  return { latitude: lat, longitude: lng }
 }
 
 function nameInGerman(map: Map) {

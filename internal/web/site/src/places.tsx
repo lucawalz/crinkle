@@ -11,18 +11,22 @@ const GOOGLE_MAPS = 'https://www.google.com/maps/search/?'
 function PlaceMap({ text, language, place, onPin }: {
   text: Messages
   language: Language
-  place?: Place
+  place?: Position
   onPin?: (at: Position) => void
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const map = useRef<ShownMap>(null)
   const latest = useRef({ place, onPin })
+  const { latitude, longitude } = place ?? {}
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     latest.current = { place, onPin }
-    if (place) map.current?.pin(place)
   })
+
+  useEffect(() => {
+    if (latitude !== undefined && longitude !== undefined) map.current?.pin({ latitude, longitude })
+  }, [latitude, longitude])
 
   useEffect(() => {
     let left = false
@@ -57,13 +61,13 @@ function PlaceMap({ text, language, place, onPin }: {
   )
 }
 
-export function PlaceOfNote({ text, language, title, place }: { text: Messages; language: Language; title: string; place: Place }) {
+export function PlaceOfNote({ text, language, place }: { text: Messages; language: Language; place: Place }) {
   const position = `${place.latitude},${place.longitude}`
-  const apple = new URLSearchParams({ coordinate: position, name: place.name || title })
+  const apple = `coordinate=${position}&name=${encodeURIComponent(place.name)}`
   const google = new URLSearchParams({ api: '1', query: position })
   return (
     <section className="place">
-      {place.name && <p>{place.name}</p>}
+      <p>{place.name}</p>
       <PlaceMap text={text} language={language} place={place} />
       <nav>
         <a href={APPLE_MAPS + apple} target="_blank" rel="noreferrer">
@@ -78,22 +82,30 @@ export function PlaceOfNote({ text, language, title, place }: { text: Messages; 
 }
 
 export function EditPlace({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: (change: NoteChange) => void }) {
-  const [typed, setTyped] = useState(note.place?.name || note.title)
-  const [place, setPlace] = useState(note.place ?? undefined)
+  const [typed, setTyped] = useState('')
+  const [name, setName] = useState(note.place?.name ?? '')
+  const [position, setPosition] = useState<Position | undefined>(note.place ?? undefined)
+  const shownName = name.trim() || note.title
+
+  function type(value: string) {
+    setTyped(value)
+    setName(value)
+  }
+
+  function pick({ name: found, latitude, longitude }: Place) {
+    setName(found)
+    setPosition({ latitude, longitude })
+  }
+
   return (
     <>
       <h1>{text.place}</h1>
-      <input type="search" aria-label={text.searchPlace} value={typed} onChange={(event) => setTyped(event.target.value)} />
-      <FoundPlaces text={text} language={language} typed={typed} onPick={setPlace} />
-      <p className="hint">{place?.name || text.pinHint}</p>
-      <PlaceMap
-        text={text}
-        language={language}
-        place={place}
-        onPin={(at) => setPlace((current) => ({ name: current?.name ?? typed.trim(), ...at }))}
-      />
-      {place && (
-        <button type="button" className="primary" onClick={() => onEdit({ place })}>
+      <input type="search" aria-label={text.searchPlace} placeholder={text.searchPlace} value={typed} onChange={(event) => type(event.target.value)} />
+      <FoundPlaces text={text} language={language} typed={typed} onPick={pick} />
+      <p className="hint">{position ? shownName : text.pinHint}</p>
+      <PlaceMap text={text} language={language} place={position} onPin={setPosition} />
+      {position && (
+        <button type="button" className="primary" onClick={() => onEdit({ place: { name: shownName, latitude: position.latitude, longitude: position.longitude } })}>
           {text.save}
         </button>
       )}

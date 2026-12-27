@@ -423,7 +423,7 @@ function NoteDetail({ text, language, jar, note, choosable, onEdit, onMatch, onP
       <NoteSheet text={text} language={language} note={note} />
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
-      {note.place && <PlaceOfNote text={text} language={language} title={note.title} place={note.place} />}
+      {note.place && <PlaceOfNote text={text} language={language} place={note.place} />}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
           <button type="button" className="round" key={next} onClick={() => onSettle(next)}>
