@@ -134,6 +134,14 @@ func TestBookWithoutGermanEditionKeepsTheTypedTitle(t *testing.T) {
 	}
 }
 
+func TestMatchedBookCanBeDrawn(t *testing.T) {
+	_, first, _ := couple(t)
+	first.addBook(firstID, "flusskreb", crawdadMatch)
+	if response, body := first.send(http.MethodPost, "/api/jars/books/draw"); response.StatusCode != http.StatusOK {
+		t.Errorf("got %d %q, want the book", response.StatusCode, body)
+	}
+}
+
 func TestBooksAndMoviesDoNotMix(t *testing.T) {
 	w, first, _ := couple(t)
 	w.tmdb.stock()

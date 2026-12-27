@@ -110,7 +110,7 @@ func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool, autho
 		return err
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT notes.id, coalesce(jsonb_array_length(about -> 'streaming' -> 'services') > 0, false), `+isOpen+`, people.name = $3
+		SELECT notes.id, about #>> '{streaming,services,0}' IS NOT NULL, `+isOpen+`, people.name = $3
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		WHERE jar = $2 AND `+heldByJar+` AND NOT `+isResting+`
