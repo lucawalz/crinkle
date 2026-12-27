@@ -21,6 +21,7 @@ import (
 
 const (
 	googleIssuer      = "https://accounts.google.com"
+	tmdbURL           = "https://api.themoviedb.org/3"
 	listenAddress     = ":8080"
 	day               = 24 * time.Hour
 	defaultIdleLimit  = 90 * day
@@ -30,6 +31,7 @@ const (
 	readTimeout       = 15 * time.Second
 	writeTimeout      = 30 * time.Second
 	idleTimeout       = 2 * time.Minute
+	refreshInterval   = day
 )
 
 func main() {
@@ -68,11 +70,17 @@ func run() error {
 
 	startCtx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
-	handler, err := web.New(startCtx, pool, web.Config{
+	tmdbToken := os.Getenv("TMDB_TOKEN")
+	if tmdbToken == "" {
+		slog.Warn("TMDB_TOKEN is not set, so titles cannot be matched")
+	}
+	app, err := web.New(startCtx, pool, web.Config{
 		PublicURL:     os.Getenv("PUBLIC_URL"),
 		Issuer:        googleIssuer,
 		ClientID:      os.Getenv("GOOGLE_CLIENT_ID"),
 		ClientSecret:  os.Getenv("GOOGLE_CLIENT_SECRET"),
+		TMDBURL:       tmdbURL,
+		TMDBToken:     tmdbToken,
 		AllowedEmails: strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
 		IdleLimit:     idleLimit,
 		TotalLimit:    totalLimit,
@@ -84,9 +92,10 @@ func run() error {
 		return err
 	}
 
+	go every(ctx, refreshInterval, app.RefreshTitles)
 	return serve(ctx, &http.Server{
 		Addr:         listenAddress,
-		Handler:      handler,
+		Handler:      app,
 		ReadTimeout:  readTimeout,
 		WriteTimeout: writeTimeout,
 		IdleTimeout:  idleTimeout,
@@ -105,6 +114,19 @@ func serve(ctx context.Context, server *http.Server) error {
 	stopCtx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 	defer cancel()
 	return server.Shutdown(stopCtx)
+}
+
+func every(ctx context.Context, interval time.Duration, action func(context.Context)) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		action(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func durationSetting(name string, fallback time.Duration) (time.Duration, error) {

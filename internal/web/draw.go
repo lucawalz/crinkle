@@ -121,7 +121,7 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if duplicate {
-		s.refuseDuplicate(w, r, stored.Jar, stored.Title)
+		s.refuseDuplicate(w, r, stored.Jar, stored.Title, stored.Match.ref())
 		return
 	}
 	if stored.State != wanted.State {

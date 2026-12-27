@@ -28,6 +28,8 @@ type Config struct {
 	Issuer        string
 	ClientID      string
 	ClientSecret  string
+	TMDBURL       string
+	TMDBToken     string
 	AllowedEmails []string
 	IdleLimit     time.Duration
 	TotalLimit    time.Duration
@@ -41,9 +43,15 @@ type server struct {
 	allowed map[string]bool
 	pool    *pgxpool.Pool
 	google  googleProvider
+	tmdb    tmdbClient
 }
 
-func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, error) {
+type App struct {
+	http.Handler
+	RefreshTitles func(context.Context)
+}
+
+func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
@@ -53,7 +61,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 	if err := migrate(ctx, pool); err != nil {
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
-	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool}
+	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken}}
 	if err := s.endRemovedSessions(ctx); err != nil {
 		return nil, fmt.Errorf("end the sessions of removed people: %w", err)
 	}
@@ -62,6 +70,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 	api.HandleFunc("GET /api/me", s.me)
 	api.HandleFunc("POST /api/sign-out", s.signOut)
 	api.HandleFunc("POST /api/sign-out-others", s.signOutOthers)
+	api.HandleFunc("GET /api/titles", s.searchTitles)
 	api.HandleFunc("GET /api/notes", s.listNotes)
 	api.HandleFunc("POST /api/notes", s.addNote)
 	api.HandleFunc("PATCH /api/notes/{id}", s.editNote)
@@ -75,7 +84,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (http.Handler, 
 	mux.Handle("/api/", s.requireSession(api))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("/", s.site)
-	return secure(http.NewCrossOriginProtection().Handler(mux)), nil
+	return &App{secure(http.NewCrossOriginProtection().Handler(mux)), s.refreshTitles}, nil
 }
 
 func (c Config) validate() error {

@@ -1,0 +1,101 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	refreshTitlesAfter = 150 * 24 * time.Hour
+	keepTitlesFor      = 180 * 24 * time.Hour
+)
+
+type match struct {
+	titleRef
+	About *titleDetails `json:"about"`
+}
+
+func (m *match) ref() *titleRef {
+	if m == nil {
+		return nil
+	}
+	return &m.titleRef
+}
+
+func (s *server) searchTitles(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	if utf8.RuneCountInString(query) > maxTitleLength {
+		refuseNote(w, errNoteTooLong)
+		return
+	}
+	if query == "" {
+		writeJSON(w, http.StatusOK, []foundTitle{})
+		return
+	}
+	found, err := s.tmdb.search(r.Context(), query)
+	if err != nil {
+		s.refuseWithoutTMDB(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, found)
+}
+
+func (s *server) refuseWithoutTMDB(w http.ResponseWriter, r *http.Request, err error) {
+	slog.WarnContext(r.Context(), "tmdb did not help", "error", err)
+	writeJSON(w, http.StatusBadGateway, map[string]string{"error": "titles unavailable"})
+}
+
+func (s *server) knowTitle(ctx context.Context, ref titleRef) error {
+	var known bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM titles WHERE kind = $1 AND id = $2)`, ref.Kind, ref.ID).Scan(&known)
+	if err != nil || known {
+		return err
+	}
+	return s.fetchTitle(ctx, ref)
+}
+
+func (s *server) fetchTitle(ctx context.Context, ref titleRef) error {
+	about, err := s.tmdb.details(ctx, ref)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO titles (kind, id, about, refreshed_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (kind, id) DO UPDATE SET about = excluded.about, refreshed_at = excluded.refreshed_at`,
+		ref.Kind, ref.ID, about, s.config.Now())
+	return err
+}
+
+func (s *server) refreshTitles(ctx context.Context) {
+	if err := s.renewTitles(ctx); err != nil {
+		slog.ErrorContext(ctx, "refreshing titles failed", "error", err)
+	}
+}
+
+func (s *server) renewTitles(ctx context.Context) error {
+	due := s.config.Now().Add(-refreshTitlesAfter)
+	_, err := s.pool.Exec(ctx, `
+		DELETE FROM titles WHERE refreshed_at <= $1
+		AND NOT EXISTS (SELECT FROM notes WHERE title_kind = titles.kind AND title_id = titles.id)`, due)
+	if err != nil {
+		return err
+	}
+	rows, _ := s.pool.Query(ctx, `SELECT kind, id FROM titles WHERE refreshed_at <= $1 OR about IS NULL`, due)
+	refs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[titleRef])
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, ref := range refs {
+		failures = append(failures, s.fetchTitle(ctx, ref))
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE titles SET about = NULL WHERE refreshed_at <= $1`, s.config.Now().Add(-keepTitlesFor))
+	return errors.Join(append(failures, err)...)
+}

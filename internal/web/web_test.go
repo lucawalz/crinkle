@@ -36,6 +36,8 @@ type world struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
 	google *google
+	tmdb   *tmdb
+	app    *web.App
 	offset atomic.Int64
 	server *httptest.Server
 	total  time.Duration
@@ -51,14 +53,14 @@ func newWorld(t *testing.T, allowed ...string) *world {
 	w := &world{t: t, pool: newDatabase(t), total: 180 * day, random: rand.IntN}
 	w.google = startGoogle(t, w.now)
 	w.google.set(func(g *google) { g.account = alex })
+	w.tmdb = startTMDB(t)
 	w.start(allowed...)
 	return w
 }
 
 func (w *world) start(allowed ...string) {
 	w.t.Helper()
-	var app http.Handler
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { app.ServeHTTP(rw, r) }))
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { w.app.ServeHTTP(rw, r) }))
 	server.StartTLS()
 	w.t.Cleanup(server.Close)
 	app, err := web.New(w.t.Context(), w.pool, web.Config{
@@ -66,6 +68,8 @@ func (w *world) start(allowed ...string) {
 		Issuer:        w.google.url,
 		ClientID:      clientID,
 		ClientSecret:  clientSecret,
+		TMDBURL:       w.tmdb.url,
+		TMDBToken:     tmdbToken,
 		AllowedEmails: allowed,
 		IdleLimit:     90 * day,
 		TotalLimit:    w.total,
@@ -79,7 +83,12 @@ func (w *world) start(allowed ...string) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.server = server
+	w.app, w.server = app, server
+}
+
+func (w *world) refreshTitles() {
+	w.t.Helper()
+	w.app.RefreshTitles(w.t.Context())
 }
 
 func newDatabase(t *testing.T) *pgxpool.Pool {

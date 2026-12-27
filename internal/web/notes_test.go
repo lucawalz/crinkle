@@ -22,6 +22,7 @@ type note struct {
 	ID, Jar, State, Title, Text, Link, Author, Comment string
 	CreatedAt                                          time.Time
 	SettledAt                                          *time.Time
+	Match                                              *match
 }
 
 func (p *phone) sendJSON(method, path string, content fields) (int, string) {

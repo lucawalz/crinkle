@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -25,8 +26,10 @@ const (
 	binLimit = 30 * 24 * time.Hour
 
 	selectNotes = `
-		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at
+		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
+			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about) END
 		FROM notes JOIN people ON people.id = author_id
+			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		`
 )
 
@@ -48,6 +51,7 @@ type note struct {
 	Author    string      `json:"author"`
 	CreatedAt time.Time   `json:"createdAt"`
 	SettledAt *time.Time  `json:"settledAt"`
+	Match     *match      `json:"match"`
 }
 
 type newNote struct {
@@ -56,25 +60,32 @@ type newNote struct {
 	Title string      `json:"title"`
 	Text  string      `json:"text"`
 	Link  string      `json:"link"`
+	Match *titleRef   `json:"match"`
 }
 
 type noteChange struct {
-	Title   *string `json:"title"`
-	Text    *string `json:"text"`
-	Link    *string `json:"link"`
-	Comment *string `json:"comment"`
+	Title   *string   `json:"title"`
+	Text    *string   `json:"text"`
+	Link    *string   `json:"link"`
+	Comment *string   `json:"comment"`
+	Match   *titleRef `json:"match"`
 }
 
 func (n newNote) validate() error {
 	if !n.ID.Valid || !jars[n.Jar] {
 		return errInvalidNote
 	}
-	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link}.validate()
+	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link, Match: n.Match}.validate()
 }
 
 func (c noteChange) validate() error {
 	if c.Title != nil && wording(*c.Title) == "" {
 		return errInvalidNote
+	}
+	if c.Match != nil {
+		if err := c.Match.validate(); err != nil {
+			return err
+		}
 	}
 	for _, field := range []struct {
 		value *string
@@ -122,18 +133,25 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		refuseNote(w, err)
 		return
 	}
+	if content.Match != nil {
+		if err := s.knowTitle(r.Context(), *content.Match); err != nil {
+			slog.WarnContext(r.Context(), "adding a note without its match", "error", err)
+			content.Match = nil
+		}
+	}
+	kind, titleID := content.Match.columns()
 	created, err := s.pool.Exec(r.Context(), `
-		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
+		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
 		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
-		currentSession(r).personID, s.config.Now())
+		currentSession(r).personID, s.config.Now(), kind, titleID)
 	if err != nil {
 		failRequest(w, r, "add a note", err)
 		return
 	}
 	stored, err := s.findNote(r.Context(), content.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		s.refuseDuplicate(w, r, content.Jar, content.Title)
+		s.refuseDuplicate(w, r, content.Jar, content.Title, content.Match)
 		return
 	}
 	if err != nil {
@@ -171,6 +189,13 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "not done"})
 		return
 	}
+	if change.Match != nil {
+		if err := s.knowTitle(r.Context(), *change.Match); err != nil {
+			s.refuseWithoutTMDB(w, r, err)
+			return
+		}
+	}
+	kind, titleID := change.Match.columns()
 	var newWording *string
 	if change.Title != nil {
 		changed := wording(*change.Title)
@@ -178,10 +203,17 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err = s.pool.Exec(r.Context(), `
 		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
-			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment)
-		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment)
+			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment),
+			title_kind = coalesce($7, title_kind), title_id = coalesce($8, title_id)
+		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID)
 	if isUniqueViolation(err) {
-		s.refuseDuplicate(w, r, stored.Jar, *change.Title)
+		if change.Title != nil {
+			stored.Title = *change.Title
+		}
+		if change.Match == nil {
+			change.Match = stored.Match.ref()
+		}
+		s.refuseDuplicate(w, r, stored.Jar, stored.Title, change.Match)
 		return
 	}
 	if err != nil {
@@ -229,11 +261,14 @@ func refuseUnknownNote(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown note"})
 }
 
-func (s *server) refuseDuplicate(w http.ResponseWriter, r *http.Request, jar, title string) {
+func (s *server) refuseDuplicate(w http.ResponseWriter, r *http.Request, jar, title string, match *titleRef) {
+	kind, titleID := match.columns()
 	var author string
 	err := s.pool.QueryRow(r.Context(), `
 		SELECT name FROM notes JOIN people ON people.id = author_id
-		WHERE jar = $1 AND wording = $2 AND `+heldByJar, jar, wording(title)).Scan(&author)
+		WHERE jar = $1 AND `+heldByJar+`
+			AND CASE WHEN $4::bigint IS NULL THEN title_id IS NULL AND wording = $2 ELSE title_kind = $3 AND title_id = $4 END`,
+		jar, wording(title), kind, titleID).Scan(&author)
 	if err != nil {
 		failRequest(w, r, "find the author of a duplicate", err)
 		return

@@ -1,0 +1,264 @@
+package web_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+type texts struct {
+	Overview, Trailer string
+	Genres            []string
+}
+
+type title struct {
+	Title, OriginalTitle, Year, Poster string
+	People                             []string
+	Runtime                            int
+	Rating                             float64
+	De, En                             texts
+}
+
+type match struct {
+	Kind  string
+	ID    int
+	About *title
+}
+
+type foundTitle struct {
+	Kind string
+	ID   int
+	title
+}
+
+var (
+	moonMatch  = fields{"kind": "movie", "id": 11}
+	trainMatch = fields{"kind": "tv", "id": 12}
+)
+
+func (p *phone) search(query string) []foundTitle {
+	p.t.Helper()
+	response, body := p.send(http.MethodGet, "/api/titles?query="+url.QueryEscape(query))
+	var found []foundTitle
+	if err := json.Unmarshal([]byte(body), &found); response.StatusCode != http.StatusOK || err != nil || found == nil {
+		p.t.Fatalf("got %d %q, want a list of titles", response.StatusCode, body)
+	}
+	return found
+}
+
+func (p *phone) addMatched(id, title string, match fields) (int, string) {
+	p.t.Helper()
+	return p.sendJSON(http.MethodPost, "/api/notes", fields{"id": id, "jar": "movies", "title": title, "match": match})
+}
+
+func (p *phone) mustAddMatched(id, title string, match fields) {
+	p.t.Helper()
+	if status, body := p.addMatched(id, title, match); status != http.StatusCreated {
+		p.t.Fatalf("got %d %q, want 201", status, body)
+	}
+}
+
+func TestSearchShowsMoviesAndSeriesWithoutPeople(t *testing.T) {
+	w, first, _ := couple(t)
+	w.tmdb.stock()
+	w.tmdb.set(func(m *tmdb) {
+		m.found["nacht & mond"] = []object{
+			{"id": 9, "media_type": "person", "name": "Mond Nacht"},
+			{"id": 11, "media_type": "movie", "title": "Papiermond", "original_title": "Paper Moon", "release_date": "1973-05-09", "poster_path": "/moon.jpg"},
+			{"id": 12, "media_type": "tv", "name": "Nachtzug", "original_name": "Nachtzug", "first_air_date": "2021-02-01", "poster_path": nil},
+			{"id": 13, "media_type": "movie", "title": "Ohne Angaben", "original_title": "Ohne Angaben", "release_date": ""},
+		}
+	})
+	got := first.search(" nacht & mond ")
+	want := []foundTitle{
+		{"movie", 11, title{Title: "Papiermond", OriginalTitle: "Paper Moon", Year: "1973", Poster: "/moon.jpg", People: []string{"Peter Bogdanovich"}}},
+		{"tv", 12, title{Title: "Nachtzug", OriginalTitle: "Nachtzug", Year: "2021", People: []string{"Ada Beispiel", "Ben Muster"}}},
+		{"movie", 13, title{Title: "Ohne Angaben", OriginalTitle: "Ohne Angaben", People: []string{}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestAnEmptySearchIsRetriedOnceWithUmlauts(t *testing.T) {
+	for query, want := range map[string][]string{
+		"Die Bruecke":      {"Die Bruecke", "Die Brücke"},
+		"Ueber Maedchen":   {"Ueber Maedchen", "Über Mädchen"},
+		"Die neue Bruecke": {"Die neue Bruecke", "Die neue Brücke"},
+		"Oede Abenteuer":   {"Oede Abenteuer", "Öde Abenteuer"},
+		"Moon":             {"Moon"},
+	} {
+		w, first, _ := couple(t)
+		w.tmdb.stock()
+		w.tmdb.set(func(m *tmdb) {
+			m.found["Die Brücke"] = []object{{"id": 11, "media_type": "movie", "title": "Die Brücke"}}
+		})
+		found := first.search(query)
+		if len(found) == 1 != (query == "Die Bruecke") {
+			t.Errorf("%s: found %+v", query, found)
+		}
+		w.tmdb.set(func(m *tmdb) {
+			if !slices.Equal(m.searches, want) {
+				t.Errorf("%s: searched for %q, want %q", query, m.searches, want)
+			}
+		})
+	}
+}
+
+func TestSearchRefusesWhatItCannotAnswer(t *testing.T) {
+	w, first, _ := couple(t)
+	if found := first.search("  "); len(found) != 0 {
+		t.Errorf("a blank search found %+v", found)
+	}
+	if response, _ := first.send(http.MethodGet, "/api/titles?query="+strings.Repeat("a", 201)); response.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("a long search: got %d, want 413", response.StatusCode)
+	}
+	if response, _ := w.phone().send(http.MethodGet, "/api/titles?query=moon"); response.StatusCode != http.StatusUnauthorized {
+		t.Errorf("without a session: got %d, want 401", response.StatusCode)
+	}
+	w.tmdb.set(func(m *tmdb) { m.down = true })
+	if response, _ := first.send(http.MethodGet, "/api/titles?query=moon"); response.StatusCode != http.StatusBadGateway {
+		t.Errorf("while TMDB is down: got %d, want 502", response.StatusCode)
+	}
+}
+
+func TestAMatchedNoteShowsWhatIsNeededToDecide(t *testing.T) {
+	w, first, second := couple(t)
+	w.tmdb.stock()
+	first.mustAddMatched(firstID, "papierm", moonMatch)
+	note := second.wantOnlyNote("papierm")
+	want := &match{"movie", 11, &title{
+		Title: "Papiermond", OriginalTitle: "Paper Moon", Year: "1973", Poster: "/moon.jpg", People: []string{"Peter Bogdanovich"}, Runtime: 102, Rating: 7.7,
+		De: texts{Overview: "Ein Gauner und ein Kind.", Trailer: "deutsch", Genres: []string{"Komödie"}},
+		En: texts{Overview: "A con man and a child.", Trailer: "english", Genres: []string{"Comedy"}},
+	}}
+	if !reflect.DeepEqual(note.Match, want) {
+		t.Errorf("got %+v, want %+v", note.Match, want)
+	}
+}
+
+func TestMissingGermanTextsFallBackToEnglish(t *testing.T) {
+	w, first, _ := couple(t)
+	w.tmdb.stock()
+	first.mustAddMatched(firstID, "nachtzug", trainMatch)
+	about := first.wantOnlyNote("nachtzug").Match.About
+	want := texts{Overview: "A train at night.", Trailer: "train", Genres: []string{"Drama"}}
+	if !reflect.DeepEqual(about.De, want) || about.Runtime != 45 || !slices.Equal(about.People, []string{"Ada Beispiel", "Ben Muster"}) {
+		t.Errorf("got %+v", about)
+	}
+}
+
+func TestAMatchedTitleIsHeldOnceWhateverItsWording(t *testing.T) {
+	w, first, second := couple(t)
+	w.tmdb.stock()
+	first.mustAddMatched(firstID, "papierm", moonMatch)
+	status, body := second.addMatched(secondID, "paper moon", moonMatch)
+	wantDuplicateOf(t, "Alex", status, body)
+	second.mustAddMatched(secondID, "papierm", trainMatch)
+	second.mustAdd(thirdID, "papierm")
+	status, body = first.sendJSON(http.MethodPatch, "/api/notes/"+thirdID, fields{"match": moonMatch})
+	wantDuplicateOf(t, "Alex", status, body)
+	first.mustSettle(firstID, "binned")
+	if status, body := first.sendJSON(http.MethodPatch, "/api/notes/"+thirdID, fields{"match": moonMatch}); status != http.StatusOK {
+		t.Errorf("after the other was binned: got %d %q, want 200", status, body)
+	}
+	status, body = first.settle(firstID, "jar")
+	wantDuplicateOf(t, "Robin", status, body)
+}
+
+func TestAnUnmatchedNoteCanBeMatchedLater(t *testing.T) {
+	w, first, second := couple(t)
+	w.tmdb.stock()
+	first.mustAdd(firstID, "der mit dem mond")
+	if note := first.wantOnlyNote("der mit dem mond"); note.Match != nil {
+		t.Errorf("got %+v, want no match", note.Match)
+	}
+	if status, body := second.sendJSON(http.MethodPatch, "/api/notes/"+firstID, fields{"match": moonMatch}); status != http.StatusOK {
+		t.Fatalf("got %d %q, want 200", status, body)
+	}
+	if note := first.wantOnlyNote("der mit dem mond"); note.Match == nil || note.Match.About.Title != "Papiermond" {
+		t.Errorf("got %+v, want Papiermond", note.Match)
+	}
+}
+
+func TestAddingWorksWhileTMDBIsDown(t *testing.T) {
+	w, first, _ := couple(t)
+	w.tmdb.stock()
+	first.mustAddMatched(firstID, "papierm", moonMatch)
+	first.mustSettle(firstID, "done")
+	w.tmdb.set(func(m *tmdb) { m.down = true })
+	first.mustAddMatched(secondID, "nachtzug", trainMatch)
+	first.mustAddMatched(thirdID, "papierm", moonMatch)
+	for _, note := range first.notes() {
+		if matched := note.Match != nil; matched != (note.ID != secondID) {
+			t.Errorf("got %+v", note)
+		}
+	}
+	if status, body := first.sendJSON(http.MethodPatch, "/api/notes/"+secondID, fields{"match": trainMatch}); status != http.StatusBadGateway {
+		t.Errorf("matching later: got %d %q, want 502", status, body)
+	}
+}
+
+func TestInvalidMatchesAreRefused(t *testing.T) {
+	w, first, _ := couple(t)
+	first.mustAdd(firstID, "Papiermond")
+	for _, broken := range []fields{{"kind": "person", "id": 11}, {"kind": "movie", "id": 0}, {"kind": "movie", "id": -1}, {"kind": "../tv", "id": 1}, {}} {
+		if status, body := first.addMatched(secondID, "Nachtzug", broken); status != http.StatusBadRequest {
+			t.Errorf("adding %v: got %d %q, want 400", broken, status, body)
+		}
+		if status, body := first.sendJSON(http.MethodPatch, "/api/notes/"+firstID, fields{"match": broken}); status != http.StatusBadRequest {
+			t.Errorf("matching %v: got %d %q, want 400", broken, status, body)
+		}
+	}
+	w.tmdb.set(func(m *tmdb) {
+		if m.fetches != 0 {
+			t.Errorf("TMDB was asked %d times", m.fetches)
+		}
+	})
+}
+
+func TestStoredTitlesAreRefreshedBeforeSixMonths(t *testing.T) {
+	w, first, _ := couple(t)
+	w.tmdb.stock()
+	first.mustAddMatched(firstID, "papierm", moonMatch)
+	first.mustSettle(firstID, "done")
+	w.tmdb.set(func(m *tmdb) {
+		m.titles["/movie/11"]["de-DE"]["title"] = "Papiermond, neu"
+		m.fetches = 0
+	})
+	about := func() *title { return first.wantOnlyNote("papierm").Match.About }
+	w.wait(100 * day)
+	first.signIn(alex)
+	w.refreshTitles()
+	if got := about(); got.Title != "Papiermond" {
+		t.Errorf("after 100 days: got %q, want no refresh yet", got.Title)
+	}
+	w.wait(70 * day)
+	first.signIn(alex)
+	w.refreshTitles()
+	if got := about(); got.Title != "Papiermond, neu" {
+		t.Errorf("after 170 days: got %q, want a refresh", got.Title)
+	}
+
+	w.tmdb.set(func(m *tmdb) { m.down = true })
+	w.wait(170 * day)
+	first.signIn(alex)
+	w.refreshTitles()
+	if about() == nil {
+		t.Error("a failed refresh dropped data that may still be kept")
+	}
+	w.wait(11 * day)
+	w.refreshTitles()
+	if got := about(); got != nil {
+		t.Errorf("after 181 days without a refresh: got %+v, want nothing", got)
+	}
+	w.tmdb.set(func(m *tmdb) { m.down = false })
+	w.refreshTitles()
+	if about() == nil {
+		t.Error("the title did not come back once TMDB answered again")
+	}
+}
