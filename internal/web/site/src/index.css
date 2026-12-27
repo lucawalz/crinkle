@@ -45,6 +45,10 @@ small {
   font-size: 14px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 button,
 input,
 textarea {
