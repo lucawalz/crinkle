@@ -24,6 +24,7 @@ type note struct {
 	SettledAt                                          *time.Time
 	Match                                              *match
 	Place                                              *place
+	Route                                              []line
 	Folded, Resting                                    bool
 	Photos                                             []string
 }

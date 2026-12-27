@@ -65,13 +65,17 @@ func (p place) validate() error {
 	if p.Latitude == nil || p.Longitude == nil || strings.TrimSpace(p.Name) == "" || strings.Contains(p.Name, nullCharacter) {
 		return errInvalidNote
 	}
-	if max(*p.Latitude, -*p.Latitude) > maxLatitude || max(*p.Longitude, -*p.Longitude) > maxLongitude {
+	if !onEarth(*p.Latitude, *p.Longitude) {
 		return errInvalidNote
 	}
 	if utf8.RuneCountInString(p.Name) > maxPlaceNameLength {
 		return errNoteTooLong
 	}
 	return nil
+}
+
+func onEarth(latitude, longitude float64) bool {
+	return max(latitude, -latitude) <= maxLatitude && max(longitude, -longitude) <= maxLongitude
 }
 
 func (p *place) columns() (name *string, latitude, longitude *float64) {
