@@ -48,7 +48,7 @@ type server struct {
 
 type App struct {
 	http.Handler
-	RefreshTitles func(context.Context)
+	RefreshTitles func(context.Context) error
 }
 
 func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {

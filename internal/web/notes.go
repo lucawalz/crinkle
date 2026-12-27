@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -133,11 +132,25 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		refuseNote(w, err)
 		return
 	}
+	stored, err := s.findNote(r.Context(), content.ID)
+	if err == nil {
+		writeJSON(w, http.StatusOK, stored)
+		return
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		failRequest(w, r, "look for a note sent before", err)
+		return
+	}
+	added := note{ID: content.ID, Jar: content.Jar, Title: content.Title}
 	if content.Match != nil {
-		if err := s.knowTitle(r.Context(), *content.Match); err != nil {
-			slog.WarnContext(r.Context(), "adding a note without its match", "error", err)
-			content.Match = nil
-		}
+		added.Match = &match{titleRef: *content.Match}
+	}
+	if s.refusedAsDuplicate(w, r, added) {
+		return
+	}
+	if err := s.knowTitle(r.Context(), content.Match); err != nil {
+		failRequest(w, r, "store the title of a note", err)
+		return
 	}
 	kind, titleID := content.Match.columns()
 	created, err := s.pool.Exec(r.Context(), `
@@ -149,9 +162,8 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "add a note", err)
 		return
 	}
-	stored, err := s.findNote(r.Context(), content.ID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		s.refuseDuplicate(w, r, content.Jar, content.Title, content.Match)
+	stored, err = s.findNote(r.Context(), content.ID)
+	if errors.Is(err, pgx.ErrNoRows) && s.refusedAsDuplicate(w, r, added) {
 		return
 	}
 	if err != nil {
@@ -189,31 +201,30 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "not done"})
 		return
 	}
-	if change.Match != nil {
-		if err := s.knowTitle(r.Context(), *change.Match); err != nil {
-			s.refuseWithoutTMDB(w, r, err)
-			return
-		}
-	}
-	kind, titleID := change.Match.columns()
+	changed := stored
 	var newWording *string
 	if change.Title != nil {
-		changed := wording(*change.Title)
-		newWording = &changed
+		changed.Title = *change.Title
+		newWording = new(wording(changed.Title))
 	}
+	if change.Match != nil {
+		changed.Match = &match{titleRef: *change.Match}
+	}
+	held := stored.State == stateInJar || stored.State == stateOpen
+	if held && (change.Title != nil || change.Match != nil) && s.refusedAsDuplicate(w, r, changed) {
+		return
+	}
+	if err := s.knowTitle(r.Context(), change.Match); err != nil {
+		failRequest(w, r, "store the title of a note", err)
+		return
+	}
+	kind, titleID := change.Match.columns()
 	_, err = s.pool.Exec(r.Context(), `
 		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
 			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment),
 			title_kind = coalesce($7, title_kind), title_id = coalesce($8, title_id)
 		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID)
-	if isUniqueViolation(err) {
-		if change.Title != nil {
-			stored.Title = *change.Title
-		}
-		if change.Match == nil {
-			change.Match = stored.Match.ref()
-		}
-		s.refuseDuplicate(w, r, stored.Jar, stored.Title, change.Match)
+	if isUniqueViolation(err) && s.refusedAsDuplicate(w, r, changed) {
 		return
 	}
 	if err != nil {
@@ -261,17 +272,23 @@ func refuseUnknownNote(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown note"})
 }
 
-func (s *server) refuseDuplicate(w http.ResponseWriter, r *http.Request, jar, title string, match *titleRef) {
-	kind, titleID := match.columns()
+func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, candidate note) bool {
+	kind, titleID := candidate.Match.ref().columns()
 	var author string
 	err := s.pool.QueryRow(r.Context(), `
 		SELECT name FROM notes JOIN people ON people.id = author_id
-		WHERE jar = $1 AND `+heldByJar+`
-			AND CASE WHEN $4::bigint IS NULL THEN title_id IS NULL AND wording = $2 ELSE title_kind = $3 AND title_id = $4 END`,
-		jar, wording(title), kind, titleID).Scan(&author)
+			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
+		WHERE jar = $1 AND `+heldByJar+` AND notes.id <> $5 AND CASE
+			WHEN $4::bigint IS NULL THEN $2 IN (wording, lower(about->>'title'))
+			ELSE title_kind = $3 AND title_id = $4 END
+		LIMIT 1`, candidate.Jar, wording(candidate.Title), kind, titleID, candidate.ID).Scan(&author)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false
+	}
 	if err != nil {
-		failRequest(w, r, "find the author of a duplicate", err)
-		return
+		failRequest(w, r, "look for a duplicate", err)
+		return true
 	}
 	writeJSON(w, http.StatusConflict, map[string]string{"error": "duplicate", "author": author})
+	return true
 }

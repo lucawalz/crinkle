@@ -18,6 +18,12 @@ CREATE UNIQUE INDEX notes_title ON notes (jar, title_kind, title_id) WHERE state
 -- +goose Down
 DROP INDEX notes_title;
 DROP INDEX notes_wording;
+UPDATE notes SET state = 'binned', settled_at = now() WHERE id IN (
+    SELECT id FROM (
+        SELECT id, row_number() OVER (PARTITION BY jar, wording ORDER BY state = 'open' DESC, created_at, id) AS place
+        FROM notes WHERE state IN ('jar', 'open')
+    ) AS held WHERE place > 1
+);
 ALTER TABLE notes
     DROP COLUMN title_kind,
     DROP COLUMN title_id;

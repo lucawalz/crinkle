@@ -22,6 +22,20 @@ type match struct {
 	About *titleDetails `json:"about"`
 }
 
+func (r titleRef) validate() error {
+	if r.Kind != kindMovie && r.Kind != kindTV || r.ID <= 0 {
+		return errInvalidNote
+	}
+	return nil
+}
+
+func (r *titleRef) columns() (kind *string, id *int64) {
+	if r == nil {
+		return nil, nil
+	}
+	return &r.Kind, &r.ID
+}
+
 func (m *match) ref() *titleRef {
 	if m == nil {
 		return nil
@@ -41,24 +55,27 @@ func (s *server) searchTitles(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := s.tmdb.search(r.Context(), query)
 	if err != nil {
-		s.refuseWithoutTMDB(w, r, err)
+		slog.WarnContext(r.Context(), "searching for titles failed", "error", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "titles unavailable"})
 		return
 	}
 	writeJSON(w, http.StatusOK, found)
 }
 
-func (s *server) refuseWithoutTMDB(w http.ResponseWriter, r *http.Request, err error) {
-	slog.WarnContext(r.Context(), "tmdb did not help", "error", err)
-	writeJSON(w, http.StatusBadGateway, map[string]string{"error": "titles unavailable"})
-}
-
-func (s *server) knowTitle(ctx context.Context, ref titleRef) error {
+func (s *server) knowTitle(ctx context.Context, ref *titleRef) error {
+	if ref == nil {
+		return nil
+	}
 	var known bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM titles WHERE kind = $1 AND id = $2)`, ref.Kind, ref.ID).Scan(&known)
 	if err != nil || known {
 		return err
 	}
-	return s.fetchTitle(ctx, ref)
+	if err := s.fetchTitle(ctx, *ref); err != nil {
+		slog.WarnContext(ctx, "storing a title without its data for now", "error", err)
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO titles (kind, id, refreshed_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, ref.Kind, ref.ID, s.config.Now())
+	return err
 }
 
 func (s *server) fetchTitle(ctx context.Context, ref titleRef) error {
@@ -73,13 +90,7 @@ func (s *server) fetchTitle(ctx context.Context, ref titleRef) error {
 	return err
 }
 
-func (s *server) refreshTitles(ctx context.Context) {
-	if err := s.renewTitles(ctx); err != nil {
-		slog.ErrorContext(ctx, "refreshing titles failed", "error", err)
-	}
-}
-
-func (s *server) renewTitles(ctx context.Context) error {
+func (s *server) refreshTitles(ctx context.Context) error {
 	due := s.config.Now().Add(-refreshTitlesAfter)
 	_, err := s.pool.Exec(ctx, `
 		DELETE FROM titles WHERE refreshed_at <= $1

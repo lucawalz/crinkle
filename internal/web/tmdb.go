@@ -22,14 +22,19 @@ const (
 	english = "en-US"
 
 	tmdbTimeout    = 5 * time.Second
+	peopleTimeout  = 2 * time.Second
 	maxFoundTitles = 8
 	yearLength     = 4
+
+	directorJob  = "Director"
+	trailerSite  = "YouTube"
+	trailerVideo = "Trailer"
 )
 
 var (
-	digraphs = strings.NewReplacer("ae", "ä", "Ae", "Ä", "oe", "ö", "Oe", "Ö")
+	digraphs = strings.NewReplacer("ae", "ä", "Ae", "Ä", "oe", "ö", "Oe", "Ö", "AE", "Ä", "OE", "Ö")
 
-	ueAsUmlaut = regexp.MustCompile(`(^|[^aeqäAEQÄ])(ue|Ue)`)
+	ueAsUmlaut = regexp.MustCompile(`(^|[^aeqäAEQÄ])(ue|Ue|UE)`)
 )
 
 type titleRef struct {
@@ -109,20 +114,6 @@ type tmdbVideo struct {
 	Official bool   `json:"official"`
 }
 
-func (r titleRef) validate() error {
-	if r.Kind != kindMovie && r.Kind != kindTV || r.ID <= 0 {
-		return errInvalidNote
-	}
-	return nil
-}
-
-func (r *titleRef) columns() (kind *string, id *int64) {
-	if r == nil {
-		return nil, nil
-	}
-	return &r.Kind, &r.ID
-}
-
 func (c *tmdbClient) get(ctx context.Context, path string, query url.Values, into any) error {
 	ctx, cancel := context.WithTimeout(ctx, tmdbTimeout)
 	defer cancel()
@@ -151,6 +142,8 @@ func (c *tmdbClient) search(ctx context.Context, query string) ([]foundTitle, er
 		return nil, err
 	}
 	found := make([]foundTitle, len(results))
+	ctx, cancel := context.WithTimeout(ctx, peopleTimeout)
+	defer cancel()
 	var group sync.WaitGroup
 	for i, result := range results {
 		found[i] = foundTitle{titleRef{result.MediaType, result.ID}, result.summary()}
@@ -225,7 +218,7 @@ func (t tmdbTitle) summary() titleSummary {
 func (t tmdbTitle) people() []string {
 	people := names(t.Creators)
 	for _, member := range t.Credits.Crew {
-		if member.Job == "Director" {
+		if member.Job == directorJob {
 			people = append(people, member.Name)
 		}
 	}
@@ -247,7 +240,7 @@ func (t tmdbTitle) texts() titleTexts {
 func (t tmdbTitle) trailer() string {
 	key := ""
 	for _, video := range t.Videos.Results {
-		if video.Site != "YouTube" || video.Type != "Trailer" {
+		if video.Site != trailerSite || video.Type != trailerVideo {
 			continue
 		}
 		if video.Official {
@@ -276,5 +269,5 @@ func names(from []tmdbName) []string {
 }
 
 func withUmlauts(query string) string {
-	return ueAsUmlaut.ReplaceAllStringFunc(digraphs.Replace(query), strings.NewReplacer("ue", "ü", "Ue", "Ü").Replace)
+	return ueAsUmlaut.ReplaceAllStringFunc(digraphs.Replace(query), strings.NewReplacer("ue", "ü", "Ue", "Ü", "UE", "Ü").Replace)
 }

@@ -88,7 +88,9 @@ func (w *world) start(allowed ...string) {
 
 func (w *world) refreshTitles() {
 	w.t.Helper()
-	w.app.RefreshTitles(w.t.Context())
+	if err := w.app.RefreshTitles(w.t.Context()); err != nil {
+		w.t.Log(err)
+	}
 }
 
 func newDatabase(t *testing.T) *pgxpool.Pool {

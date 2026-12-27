@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,10 +93,7 @@ func moonMovie() map[string]object {
 			trailer("copied", false), trailer("deutsch", true),
 		}},
 	}
-	english := object{}
-	for name, value := range german {
-		english[name] = value
-	}
+	english := maps.Clone(german)
 	english["title"], english["overview"] = "Paper Moon", "A con man and a child."
 	english["genres"] = []object{{"id": 35, "name": "Comedy"}}
 	english["videos"] = object{"results": []object{trailer("english", false)}}
@@ -109,10 +107,7 @@ func trainSeries() map[string]object {
 		"overview": "", "genres": []object{}, "created_by": []object{{"name": "Ada Beispiel"}, {"name": "Ben Muster"}},
 		"videos": object{"results": []object{}},
 	}
-	english := object{}
-	for name, value := range german {
-		english[name] = value
-	}
+	english := maps.Clone(german)
 	english["overview"] = "A train at night."
 	english["genres"] = []object{{"id": 18, "name": "Drama"}}
 	english["videos"] = object{"results": []object{trailer("train", true)}}

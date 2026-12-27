@@ -62,7 +62,7 @@ func (p *phone) mustAddMatched(id, title string, match fields) {
 	}
 }
 
-func TestSearchShowsMoviesAndSeriesWithoutPeople(t *testing.T) {
+func TestSearchShowsMoviesAndSeriesButNoPersons(t *testing.T) {
 	w, first, _ := couple(t)
 	w.tmdb.stock()
 	w.tmdb.set(func(m *tmdb) {
@@ -88,6 +88,7 @@ func TestAnEmptySearchIsRetriedOnceWithUmlauts(t *testing.T) {
 	for query, want := range map[string][]string{
 		"Die Bruecke":      {"Die Bruecke", "Die Brücke"},
 		"Ueber Maedchen":   {"Ueber Maedchen", "Über Mädchen"},
+		"DIE BRUECKE":      {"DIE BRUECKE", "DIE BRÜCKE"},
 		"Die neue Bruecke": {"Die neue Bruecke", "Die neue Brücke"},
 		"Oede Abenteuer":   {"Oede Abenteuer", "Öde Abenteuer"},
 		"Moon":             {"Moon"},
@@ -159,7 +160,7 @@ func TestAMatchedTitleIsHeldOnceWhateverItsWording(t *testing.T) {
 	status, body := second.addMatched(secondID, "paper moon", moonMatch)
 	wantDuplicateOf(t, "Alex", status, body)
 	second.mustAddMatched(secondID, "papierm", trainMatch)
-	second.mustAdd(thirdID, "papierm")
+	second.mustAdd(thirdID, "der mit dem mond")
 	status, body = first.sendJSON(http.MethodPatch, "/api/notes/"+thirdID, fields{"match": moonMatch})
 	wantDuplicateOf(t, "Alex", status, body)
 	first.mustSettle(firstID, "binned")
@@ -191,15 +192,49 @@ func TestAddingWorksWhileTMDBIsDown(t *testing.T) {
 	first.mustAddMatched(firstID, "papierm", moonMatch)
 	first.mustSettle(firstID, "done")
 	w.tmdb.set(func(m *tmdb) { m.down = true })
-	first.mustAddMatched(secondID, "nachtzug", trainMatch)
 	first.mustAddMatched(thirdID, "papierm", moonMatch)
-	for _, note := range first.notes() {
-		if matched := note.Match != nil; matched != (note.ID != secondID) {
-			t.Errorf("got %+v", note)
-		}
+	first.mustAdd(secondID, "nachtzug")
+	if status, body := first.sendJSON(http.MethodPatch, "/api/notes/"+secondID, fields{"match": trainMatch}); status != http.StatusOK {
+		t.Errorf("matching: got %d %q, want 200", status, body)
 	}
-	if status, body := first.sendJSON(http.MethodPatch, "/api/notes/"+secondID, fields{"match": trainMatch}); status != http.StatusBadGateway {
-		t.Errorf("matching later: got %d %q, want 502", status, body)
+	train := func() *match {
+		for _, note := range first.notes() {
+			if note.ID == secondID {
+				return note.Match
+			}
+			if note.Match == nil || note.Match.About == nil {
+				t.Errorf("got %+v, want the known title", note)
+			}
+		}
+		return nil
+	}
+	if got := train(); got == nil || got.ID != 12 || got.About != nil {
+		t.Errorf("got %+v, want the picked title without its data", got)
+	}
+	w.tmdb.set(func(m *tmdb) { m.down = false })
+	w.refreshTitles()
+	if got := train(); got.About == nil || got.About.Title != "Nachtzug" {
+		t.Errorf("got %+v, want the data once TMDB answers", got)
+	}
+}
+
+func TestTypedIdeasAreComparedWithMatchedNotes(t *testing.T) {
+	w, first, second := couple(t)
+	w.tmdb.stock()
+	first.mustAdd(thirdID, "PAPIERMOND")
+	first.mustSettle(thirdID, "binned")
+	first.mustAddMatched(firstID, "papierm", moonMatch)
+	for _, typed := range []string{"Papierm ", "papiermond"} {
+		status, body := second.add(secondID, typed)
+		wantDuplicateOf(t, "Alex", status, body)
+	}
+	status, body := second.settle(thirdID, "jar")
+	wantDuplicateOf(t, "Alex", status, body)
+	second.mustAdd(secondID, "Nachtzug")
+	status, body = second.sendJSON(http.MethodPatch, "/api/notes/"+secondID, fields{"title": "Papiermond"})
+	wantDuplicateOf(t, "Alex", status, body)
+	if status, body := first.sendJSON(http.MethodPatch, "/api/notes/"+firstID, fields{"text": "Mit Untertiteln"}); status != http.StatusOK {
+		t.Errorf("editing the matched note itself: got %d %q, want 200", status, body)
 	}
 }
 

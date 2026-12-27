@@ -31,7 +31,7 @@ const (
 	readTimeout       = 15 * time.Second
 	writeTimeout      = 30 * time.Second
 	idleTimeout       = 2 * time.Minute
-	refreshInterval   = day
+	refreshInterval   = time.Hour
 )
 
 func main() {
@@ -92,7 +92,7 @@ func run() error {
 		return err
 	}
 
-	go every(ctx, refreshInterval, app.RefreshTitles)
+	go keepFresh(ctx, app.RefreshTitles)
 	return serve(ctx, &http.Server{
 		Addr:         listenAddress,
 		Handler:      app,
@@ -116,11 +116,13 @@ func serve(ctx context.Context, server *http.Server) error {
 	return server.Shutdown(stopCtx)
 }
 
-func every(ctx context.Context, interval time.Duration, action func(context.Context)) {
-	ticker := time.NewTicker(interval)
+func keepFresh(ctx context.Context, refresh func(context.Context) error) {
+	ticker := time.NewTicker(refreshInterval)
 	defer ticker.Stop()
 	for {
-		action(ctx)
+		if err := refresh(ctx); err != nil {
+			slog.Warn("not every title could be refreshed", "error", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

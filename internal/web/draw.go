@@ -102,26 +102,31 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "delete expired notes", err)
 		return
 	}
-	_, settleErr := s.pool.Exec(r.Context(), `
-		UPDATE notes SET state = $2, settled_at = CASE WHEN $2 = $5 THEN NULL ELSE $6::timestamptz END
-		WHERE id = $1 AND state = $3 AND state = ANY ($4)`,
-		id, wanted.State, wanted.From, allowedBefore[wanted.State], stateInJar, s.config.Now())
-	duplicate := isUniqueViolation(settleErr)
-	if settleErr != nil && !duplicate {
-		failRequest(w, r, "settle a note", settleErr)
-		return
-	}
 	stored, err := s.findNote(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		refuseUnknownNote(w)
 		return
 	}
 	if err != nil {
-		failRequest(w, r, "read the settled note", err)
+		failRequest(w, r, "find the note to settle", err)
 		return
 	}
-	if duplicate {
-		s.refuseDuplicate(w, r, stored.Jar, stored.Title, stored.Match.ref())
+	if stored.State == stateBinned && wanted.State == stateInJar && s.refusedAsDuplicate(w, r, stored) {
+		return
+	}
+	_, err = s.pool.Exec(r.Context(), `
+		UPDATE notes SET state = $2, settled_at = CASE WHEN $2 = $5 THEN NULL ELSE $6::timestamptz END
+		WHERE id = $1 AND state = $3 AND state = ANY ($4)`,
+		id, wanted.State, wanted.From, allowedBefore[wanted.State], stateInJar, s.config.Now())
+	if isUniqueViolation(err) && s.refusedAsDuplicate(w, r, stored) {
+		return
+	}
+	if err != nil {
+		failRequest(w, r, "settle a note", err)
+		return
+	}
+	if stored, err = s.findNote(r.Context(), id); err != nil {
+		failRequest(w, r, "read the settled note", err)
 		return
 	}
 	if stored.State != wanted.State {
