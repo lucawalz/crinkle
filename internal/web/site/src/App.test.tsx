@@ -92,9 +92,11 @@ const press = async (name: string | RegExp) => {
   fireEvent.click(button)
 }
 
-const saveAsMovie = async () => {
-  if (!screen.queryByRole('button', { name: 'Save as typed' })) await press('Movies & series')
-  await press('Save as typed')
+const saveAsMovie = () => press('Save as typed')
+
+const saveIn = async (jar: string | RegExp) => {
+  await press(jar)
+  await press('Save')
 }
 
 const write = async (label: string, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } })
@@ -212,7 +214,7 @@ test('a jar looks fuller the more notes it holds', async () => {
   expect(balls).toEqual([0, 1, 5])
 })
 
-test('an idea is saved with plus, typing and a tap on a jar', async () => {
+test('an idea is saved with plus, typing and saving', async () => {
   answers['POST /api/notes'] = { status: 201, body: { ...moon, id: 'new', title: ' Nachtzug ' } }
   render(<App />)
   await press('New idea')
@@ -223,13 +225,13 @@ test('an idea is saved with plus, typing and a tap on a jar', async () => {
   expect(sent).toEqual([{ request: 'POST /api/notes', content: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), jar: 'movies', title: ' Nachtzug ' } }])
 })
 
-test('inside a jar the jar step is skipped', async () => {
+test('the jar that was in front is already chosen', async () => {
   answers['POST /api/notes'] = { status: 201, body: { ...moon, id: 'new', title: 'Nachtzug' } }
   render(<App />)
   await press('See all notes')
   await press('New idea')
   await write('Idea', 'Nachtzug')
-  expect(screen.queryByRole('button', { name: 'Movies & series' })).toBeNull()
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Movies & series')
   await press('Save as typed')
   expect(await screen.findByRole('button', { name: /Nachtzug/ })).toBeTruthy()
   expect(sent[0].content.jar).toBe('movies')
@@ -239,7 +241,8 @@ test('an empty idea is not sent', async () => {
   render(<App />)
   await press('New idea')
   await write('Idea', '  ')
-  await press('Movies & series')
+  expect(screen.queryByRole('button', { name: 'Save as typed' })).toBeNull()
+  await saveIn('Cooking')
   expect(sent).toEqual([])
   expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
 })
@@ -259,7 +262,7 @@ const waitingRamen = async () => {
   render(<App />)
   await press('New idea')
   await write('Idea', 'Ramen')
-  await press('Cooking')
+  await saveIn('Cooking')
 }
 
 test('without a connection a note waits on the phone, marked, and is sent once online', async () => {
@@ -328,7 +331,7 @@ test('without room on the phone, trying again sends the same note and a changed 
   await press('New idea')
   for (const [idea, sends] of [['Ramen', 1], ['Ramen', 2], ['Ramen mit Ei', 3]] as const) {
     await write('Idea', idea)
-    await press('Cooking')
+    await saveIn('Cooking')
     await vi.waitFor(() => expect(sent).toHaveLength(sends))
     expect((await screen.findByRole('alert')).textContent).toBe('Crinkle cannot be reached.')
   }
@@ -342,7 +345,7 @@ test('a waiting note survives an ended session and is sent only for the person w
   render(<App />)
   await press('New idea')
   await write('Idea', 'Ramen')
-  await press('Cooking')
+  await saveIn('Cooking')
   expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('The note is kept on this phone and sent after you sign in.')
   cleanup()
@@ -409,7 +412,7 @@ test('a waiting note is sent again after a while, and one that keeps failing doe
   for (const idea of ['Ramen', 'Curry']) {
     await press('New idea')
     await write('Idea', idea)
-    await press(/^Cooking/)
+    await saveIn(/^Cooking/)
     await screen.findByRole('status')
   }
   sent = []
@@ -423,7 +426,7 @@ test('a waiting note thrown away while another is being sent is not sent', async
   for (const idea of ['Ramen', 'Curry']) {
     await press('New idea')
     await write('Idea', idea)
-    await press('Cooking')
+    await saveIn('Cooking')
     await screen.findByRole('status')
   }
   sent = []
@@ -1300,11 +1303,12 @@ test('a draw takes a note from the jar in front', async () => {
   expect(await screen.findByRole('heading', { name: 'Omas Pfannkuchen' })).toBeTruthy()
 })
 
-test('an idea from the shelf is searched as a title only after the movies jar was tapped', async () => {
+test('an idea is searched as a title only while the movies jar is chosen', async () => {
   answers[search('papierm')] = { status: 200, body: [paperMoon] }
   answers['POST /api/notes'] = { status: 201, body: { ...matchedMoon, id: 'new' } }
   render(<App />)
   await press('New idea')
+  await press('Cooking')
   await write('Idea', 'papierm')
   await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSES_MS.books + 100))
   expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain(`/api/titles?query=papierm`)
@@ -1316,12 +1320,12 @@ test('an idea from the shelf is searched as a title only after the movies jar wa
   expect(screen.getByRole('group', { name: 'Jars' })).toBeTruthy()
 })
 
-test('an idea for another jar is saved with one tap', async () => {
+test('an idea can go into another jar than the one in front', async () => {
   answers['POST /api/notes'] = { status: 201, body: recipe }
   render(<App />)
   await press('New idea')
   await write('Idea', 'Omas Pfannkuchen')
-  await press('Cooking')
+  await saveIn('Cooking')
   expect((await screen.findByRole('status')).textContent).toBe('It is in the jar “Cooking”.')
   expect(sent[0].content).toMatchObject({ jar: 'cooking', title: 'Omas Pfannkuchen' })
 })
@@ -1399,20 +1403,18 @@ test('after adding from the shelf the jar that got the note is in front', async 
   render(<App />)
   await press('New idea')
   await write('Idea', 'Omas Pfannkuchen')
-  await press('Cooking')
+  await saveIn('Cooking')
   await screen.findByRole('status')
   expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Cooking')
 })
 
-test('from the movies form the way back leads to the jars with the typed idea', async () => {
+test('choosing another jar keeps the typed idea and explains the jar', async () => {
   render(<App />)
   await press('New idea')
   await write('Idea', 'Ramen')
-  await press('Movies & series')
-  await press(/Back/)
+  await press('Travel')
   expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Ramen')
-  expect(screen.getByRole('button', { name: /Cooking/ })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Travel', description: 'With at least one night away' })).toBeTruthy()
+  expect(screen.getByText('With at least one night away')).toBeTruthy()
   await press(/Cancel/)
   expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
 })

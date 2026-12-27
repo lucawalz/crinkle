@@ -539,8 +539,25 @@ textarea {
   outline: none;
 }
 
+.blank .writing textarea {
+  min-height: 0;
+  margin-top: 26px;
+  padding: 0;
+  border: 0;
+  font-size: 52px;
+  line-height: 0.95;
+}
+
+.compose .matches {
+  margin-top: 20px;
+}
+
+.blank .writing textarea::placeholder {
+  color: inherit;
+  opacity: 0.45;
+}
+
 .compose {
-  --keyboard: 336px;
   display: flex;
   flex-direction: column;
 }
@@ -548,20 +565,7 @@ textarea {
 .compose > .primary,
 .compose > .plain {
   align-self: center;
-  margin-top: 16px;
-}
-
-.compose:has(.pick) {
-  min-height: calc(100dvh - var(--keyboard) - env(safe-area-inset-top) - 58px);
-}
-
-.compose:has(.pick) .writing {
-  display: flex;
-  flex: 1;
-}
-
-.compose .pick {
-  padding: 14px 0 8px;
+  margin-top: 28px;
 }
 
 .hint {
@@ -572,32 +576,34 @@ textarea {
 
 .compose .hint {
   margin-top: 12px;
-}
-
-.compose:has(.pick) .hint {
   text-align: left;
 }
 
 .pick {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(max(66px, 22%), 1fr));
-  gap: 10px 6px;
+  position: relative;
+  display: flex;
+  gap: 8px;
+  margin: 10px calc(-1 * var(--edge)) 0;
+  padding: 2px var(--edge);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .pick button {
-  align-self: start;
-  font-size: 13px;
-  line-height: 1.2;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  background: var(--raised);
+  font-size: 16px;
+  font-weight: 600;
 }
 
-.jar-hint {
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.jar-hint b {
-  color: var(--ink);
-  font-weight: 500;
+.pick button[aria-pressed='true'] {
+  background: #111;
+  color: #fff;
 }
 
 .streaming {
@@ -1120,8 +1126,3 @@ body:has(.paper.opening) .bar.out {
   font: 900 24px/1.1 var(--display);
 }
 
-.pick .icon {
-  width: 30px;
-  height: 30px;
-  margin: 0 auto 6px;
-}

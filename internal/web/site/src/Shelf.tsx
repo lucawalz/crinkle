@@ -27,7 +27,7 @@ type Props = {
   onOpened: (note: Note) => void
   onNote: (jar: Jar, id: string) => void
   onList: (jar: Jar) => void
-  onAdd: (jar?: Jar) => void
+  onAdd: (toList?: boolean) => void
   onAllJars: () => void
   onMap: () => void
   onAccount: () => void
@@ -177,7 +177,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
           ) : (
             loaded &&
             !held.length && (
-              <button type="button" className="primary" onClick={() => onAdd(front)}>
+              <button type="button" className="primary" onClick={() => onAdd(true)}>
                 {text.firstNote}
               </button>
             )
