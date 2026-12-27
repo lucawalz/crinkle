@@ -1,8 +1,8 @@
-import { CREASES, crumpleOf, DELAYS, FACETS, LOBES, OUTLINE_STEPS, type Crumple, type Site } from './crumple.ts'
+import { CREASES, crumpleOf, FACETS, LOBES, OUTLINE_STEPS, type Crumple, type Site } from './crumple.ts'
 import folds from './paper/folds.webp'
 
 export type PaperColor = 'red' | 'blue'
-export type Pose = { x: number; y: number; open: number; radius: number }
+type Pose = { x: number; y: number; open: number; radius: number }
 export type Sheet = { width: number; height: number; fold: number }
 
 export const PAPERS: Record<PaperColor, { fill: string; deep: string; ink: string }> = {
@@ -15,9 +15,9 @@ const LONGEST_SIDE = 4096
 const TITLE = { size: 74, smallest: 32, leading: 0.92, left: 24, top: 112, room: 0.5 }
 const WHOLE_SCREEN = new Float32Array([-1, -1, 3, -1, -1, 3])
 const UNITS = { folds: 0, outline: 1, ink: 2 }
-const UNIFORMS = ['view', 'place', 'radius', 'open', 'sheet', 'fold', 'fill', 'deep', 'lobes', 'lobeCount', 'creases', 'facets', 'grain', 'sheetGrain', 'delays', 'density', 'printed', ...(Object.keys(UNITS) as (keyof typeof UNITS)[])] as const
+const UNIFORMS = ['view', 'place', 'radius', 'open', 'sheet', 'fold', 'fill', 'deep', 'lobes', 'lobeCount', 'creases', 'facets', 'grain', 'sheetGrain', 'density', 'printed', ...(Object.keys(UNITS) as (keyof typeof UNITS)[])] as const
 
-export type Painter = {
+type Painter = {
   canvas: HTMLCanvasElement
   resize: (width: number, height: number) => void
   print: (title: string, sheet: Sheet, color: PaperColor) => void
@@ -25,7 +25,6 @@ export type Painter = {
   clear: () => void
 }
 
-export const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x))
 export const ease = (t: number) => t * t * (3 - 2 * t)
 
 const VERTEX_SHADER = `#version 300 es
@@ -36,7 +35,7 @@ const FRAGMENT_SHADER = `#version 300 es
   precision highp float;
   uniform vec2 view, place, sheet; uniform float radius, open, fold, density, printed;
   uniform vec3 fill, deep; uniform vec4 grain, sheetGrain;
-  uniform vec4 lobes[${LOBES}], creases[${CREASES}], facets[${FACETS}]; uniform int lobeCount; uniform float delays[${DELAYS}];
+  uniform vec4 lobes[${LOBES}], creases[${CREASES}], facets[${FACETS}]; uniform int lobeCount;
   uniform sampler2D folds, outline, ink;
   out vec4 color;
   const float TURN = 6.2831853;
@@ -47,17 +46,11 @@ const FRAGMENT_SHADER = `#version 300 es
     int i = int(at);
     return mix(texelFetch(outline, ivec2(i % ${OUTLINE_STEPS}, 0), 0).r, texelFetch(outline, ivec2((i + 1) % ${OUTLINE_STEPS}, 0), 0).r, fract(at));
   }
-  float grown(float angle) {
-    float at = fract(angle / TURN) * ${DELAYS}.;
-    int i = int(at);
-    float delay = mix(delays[i % ${DELAYS}], delays[(i + 1) % ${DELAYS}], smoothstep(0., 1., fract(at)));
-    return smoothstep(0., 1., clamp(open * 1.45 - delay * .45, 0., 1.));
-  }
   float flatReach(vec2 way) {
     vec2 room = vec2(sheet.x * .5, way.y > 0. ? sheet.y - fold * .5 : fold * .5);
     return min(room.x / max(abs(way.x), 1e-4), room.y / max(abs(way.y), 1e-4));
   }
-  float reach(vec2 way, float angle) { return mix(around(angle) * radius, flatReach(way), grown(angle)); }
+  float reach(vec2 way, float angle) { return mix(around(angle) * radius, flatReach(way), open); }
   float edge(vec2 p) {
     float far = length(p);
     vec2 way = p / max(far, 1e-3);
@@ -72,7 +65,7 @@ const FRAGMENT_SHADER = `#version 300 es
     vec2 p = vec2(gl_FragCoord.x, view.y * density - gl_FragCoord.y) / density - place;
     float beyond = edge(p);
     float closed = 1. - smoothstep(.75, 1., open);
-    float line = 1.75 * closed;
+    float line = .025 * radius * closed;
     vec4 shadow = vec4(0.);
     if (beyond > line - 1.) {
       vec2 drop = vec2(.06, .11) * radius;
@@ -283,7 +276,6 @@ function createPainter(image: HTMLImageElement): Painter | null {
       }
       gl.uniform4fv(at.facets, sites(sheet.facets, FACETS))
       gl.uniform4f(at.sheetGrain, sheet.grain.x, sheet.grain.y, sheet.grain.angle, sheet.grain.zoom * 0.5)
-      gl.uniform1fv(at.delays, sheet.delays)
       gl.uniform2f(at.place, x, y)
       gl.uniform1f(at.open, open)
       gl.uniform1f(at.radius, radius)
@@ -312,7 +304,6 @@ function sharedPainter(): () => Painter | null {
   }
 }
 
-export const movingPainter = sharedPainter()
 const stillPainter = sharedPainter()
 
 function copyTo(canvas: HTMLCanvasElement, from: HTMLCanvasElement) {
@@ -321,12 +312,12 @@ function copyTo(canvas: HTMLCanvasElement, from: HTMLCanvasElement) {
   canvas.getContext('2d')?.drawImage(from, 0, 0)
 }
 
-const BALL_MARGIN = 1.35
+export const SPRITE_SHARE = 1.35
 const DRAWING_MS = 6
 
-export const spriteSize = (radius: number) => 2 * radius * BALL_MARGIN
+export const spriteSize = (radius: number) => 2 * radius * SPRITE_SHARE
 
-function drawBall(seed: number, color: PaperColor, radius: number): HTMLCanvasElement | undefined {
+export function drawBall(seed: number, color: PaperColor, radius: number): HTMLCanvasElement | undefined {
   const painter = stillPainter()
   if (!painter) return
   const size = spriteSize(radius)

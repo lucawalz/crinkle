@@ -1,12 +1,11 @@
 export type Site = [x: number, y: number, tiltX: number, tiltY: number]
-export type Crumple = { outline: Float32Array<ArrayBuffer>; lobes: Site[]; creases: Site[]; facets: Site[]; grain: { x: number; y: number; angle: number; zoom: number }; delays: number[] }
+export type Crumple = { outline: Float32Array<ArrayBuffer>; lobes: Site[]; creases: Site[]; facets: Site[]; grain: { x: number; y: number; angle: number; zoom: number } }
 
 type Spot = [x: number, y: number]
 
 export const LOBES = 11
 export const CREASES = 46
 export const FACETS = 15
-export const DELAYS = 8
 export const OUTLINE_STEPS = 256
 
 const TURN = Math.PI * 2
@@ -102,7 +101,6 @@ function crumple(seed: number): Crumple {
       tilt(1),
     ]),
     grain: { x: random(), y: random(), angle: random() * TURN, zoom: mix(0.85, 1.25, random()) },
-    delays: Array.from({ length: DELAYS }, random),
   }
 }
 

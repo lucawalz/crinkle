@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, RETRY_AFTER_MS } from './App.tsx'
 import { TYPING_PAUSES_MS } from './jars.ts'
+import { bowlOf } from './pile.ts'
 
 type Answer = { status: number; body?: unknown }
 
@@ -1274,8 +1275,8 @@ test('a tap on the name of the jar in front shows all jars to jump to', async ()
 
 test('the strip follows a swipe, and the shelf stays at the jar', async () => {
   const width = 390
-  const gap = 28
-  const cooking = shelfJars.indexOf('Cooking') * (width + gap)
+  const { panel } = bowlOf(width, 600)
+  const cooking = shelfJars.indexOf('Cooking') * panel
   holds(lighthouse, recipe)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
   render(<App />)

@@ -1,16 +1,17 @@
 import { seeded } from './crumple.ts'
 
 export type Body = { x: number; y: number; oldX: number; oldY: number }
-export type BowlSize = { width: number; height: number; radius: number; rim: number; shoulder: number }
+export type BowlSize = { panel: number; height: number; reach: number; middle: number; radius: number; rim: number; floor: number }
 
-export const BOWL_VIEW = { width: 393, neck: 80, rim: 20, rimReach: 157 }
+export const GLASS = { rim: -0.86, floor: 0.84, neck: 0.66, neckHeight: 0.19 }
 
-const RADIUS = { share: 0.225, smallest: 62, largest: 110 }
+const REACH = { ofWidth: 0.402, largest: 230 }
+const BUTTONS = 128
+const GAP = 16
+const GLASS_HEIGHT = 1.85
+const RADIUS = 0.295
 const SPACING = 1.74
-const OVER_SIDE = 0.5
-const ROW_SHIFT = 0.25
-const FILL = 0.7
-const MOST_BALLS = 14
+export const MOST_BALLS = 8
 const GRAVITY = 3400
 const FRAME_SECONDS = 1 / 60
 const DAMPING = 0.97
@@ -19,23 +20,23 @@ const SETTLE_STEPS = 260
 const STILL = 0.15
 const MAX_RISE = 3
 const MAX_TRAVEL = 20
+const PER_ROW = 3
 
-const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x))
+export const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x))
 
 export function bowlOf(width: number, height: number): BowlSize {
-  const scale = width / BOWL_VIEW.width
-  return { width, height, radius: clamp(width * RADIUS.share, RADIUS.smallest, RADIUS.largest), rim: BOWL_VIEW.rim * scale, shoulder: BOWL_VIEW.neck * scale }
+  const room = Math.max(height - BUTTONS, 0)
+  const reach = Math.max(Math.min(width * REACH.ofWidth, room / GLASS_HEIGHT, REACH.largest), 60)
+  const middle = Math.max(room / 2, reach * 0.95)
+  return { panel: 2 * reach + GAP, height, reach, middle, radius: reach * RADIUS, rim: middle + GLASS.rim * reach, floor: middle + GLASS.floor * reach }
 }
 
-export function roomIn({ width, height, radius }: BowlSize): number {
-  const area = (width + 2 * OVER_SIDE * radius) * height * FILL
-  return clamp(Math.floor(area / (SPACING * radius) ** 2), 1, MOST_BALLS)
-}
-
-export function keepInside(body: Body, { width, height, radius, shoulder }: BowlSize) {
-  const reach = body.y < shoulder ? (BOWL_VIEW.rimReach / BOWL_VIEW.width) * width - radius : width / 2 + OVER_SIDE * radius - radius
-  body.x = clamp(body.x, width / 2 - Math.max(reach, 0), width / 2 + Math.max(reach, 0))
-  body.y = Math.min(body.y, height - radius)
+export function keepInside(body: Body, { panel, reach, middle, radius, rim, floor }: BowlSize) {
+  body.y = Math.min(body.y, floor - radius)
+  const away = (body.y - middle) / reach
+  const wide = body.y < rim + GLASS.neckHeight * reach ? GLASS.neck : Math.sqrt(Math.max(0, 1 - (away / (away > 0 ? 0.96 : 1.02)) ** 2))
+  const room = Math.max(wide * reach - radius, 0)
+  body.x = clamp(body.x, panel / 2 - room, panel / 2 + room)
 }
 
 function pushApart(a: Body, b: Body, spacing: number, held?: Body) {
@@ -84,12 +85,11 @@ export function tumble(solid: Body[], bowl: BowlSize, held?: Body): boolean {
 }
 
 export function settle(seeds: number[], bowl: BowlSize): Body[] {
-  const perRow = Math.max(1, Math.floor(bowl.width / (SPACING * bowl.radius)))
-  const bodies = seeds.map((seed, i) => {
+  const bodies = seeds.slice(0, MOST_BALLS).map((seed, i) => {
     const random = seeded(seed)
-    const row = Math.floor(i / perRow)
-    const x = ((i % perRow) + 0.2 + random() * 0.6 + (row % 2 ? ROW_SHIFT : -ROW_SHIFT)) * (bowl.width / perRow)
-    const y = bowl.height - (row + 0.5 + random() * 0.3) * SPACING * bowl.radius
+    const row = Math.floor(i / PER_ROW)
+    const x = bowl.panel / 2 + ((i % PER_ROW) - 1 + (random() - 0.5) * 0.7) * SPACING * bowl.radius
+    const y = bowl.floor - (row + 0.6 + random() * 0.3) * SPACING * bowl.radius
     return { x, y, oldX: x, oldY: y }
   })
   for (let step = 0; step < SETTLE_STEPS && tumble(bodies, bowl); step++);

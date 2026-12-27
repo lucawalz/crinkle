@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { isOnMap, titleOf, type Note } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { seedOf } from './crumple.ts'
@@ -6,11 +6,10 @@ import { Icon, IconButton } from './Icon.tsx'
 import { JARS, type Jar } from './jars.ts'
 import type { Messages } from './messages.ts'
 import type { PaperColor } from './paper.ts'
-import { bowlOf, roomIn } from './pile.ts'
+import { bowlOf, MOST_BALLS } from './pile.ts'
 import type { Pull } from './pull.ts'
 
 const BEFORE_LAYOUT = { width: 393, height: 600 }
-const GAP = 28
 
 type Props = {
   text: Messages
@@ -34,6 +33,11 @@ type Props = {
   onAccount: () => void
 }
 
+function moveNames(track: HTMLElement, at: number) {
+  const [left, right] = [Math.floor(at), Math.ceil(at)].map((i) => (track.children[Math.max(0, Math.min(JARS.length - 1, i))] as HTMLElement).offsetLeft)
+  track.style.transform = `translateX(${-(left + (right - left) * (at - Math.floor(at)))}px)`
+}
+
 export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, onMap, onAccount }: Props) {
   const [out, setOut] = useState(false)
   const [area, setArea] = useState(BEFORE_LAYOUT)
@@ -41,6 +45,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
   const drawn = useRef<Note>(undefined)
   const row = useRef<HTMLDivElement>(null)
   const names = useRef<HTMLDivElement>(null)
+  const placedFor = useRef(0)
   const size = bowlOf(area.width, area.height)
 
   const stateOf = (jar: Jar) => {
@@ -55,19 +60,11 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
   const limited = drawable && front.matchSource === 'titles'
   const onlyResting = !open && !drawable && held.some((note) => note.resting)
 
-  const step = () => (row.current!.clientWidth || BEFORE_LAYOUT.width) + GAP
-
-  function moveNames() {
-    const track = names.current!
-    const at = Math.max(0, Math.min(JARS.length - 1, row.current!.scrollLeft / step()))
-    const [left, right] = [Math.floor(at), Math.ceil(at)].map((i) => (track.children[i] as HTMLElement).offsetLeft)
-    track.style.transform = `translateX(${-(left + (right - left) * (at - Math.floor(at)))}px)`
-  }
 
   useLayoutEffect(() => {
     const measure = () => {
       const { clientWidth: width, clientHeight: height } = row.current!
-      if (width && height) setArea({ width, height })
+      setArea({ width: width || BEFORE_LAYOUT.width, height: height || BEFORE_LAYOUT.height })
     }
     measure()
     addEventListener('resize', measure)
@@ -75,10 +72,11 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
   }, [offline])
 
   useLayoutEffect(() => {
-    const target = JARS.indexOf(front) * step()
-    if (Math.round(row.current!.scrollLeft / step()) !== JARS.indexOf(front)) row.current!.scrollLeft = target
-    moveNames()
-  }, [front, area])
+    const at = JARS.indexOf(front)
+    if (placedFor.current !== size.panel || Math.round(row.current!.scrollLeft / size.panel) !== at) row.current!.scrollLeft = at * size.panel
+    placedFor.current = size.panel
+    moveNames(names.current!, row.current!.scrollLeft / size.panel)
+  }, [front, size.panel])
 
   const hooksFor = (jar: Jar) => ({
     draw: async (author?: string) => {
@@ -139,17 +137,18 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
       )}
       <div
         className="swipe"
+        style={{ '--panel': `${size.panel}px` } as CSSProperties}
         ref={row}
         onScroll={() => {
-          moveNames()
-          onFront(JARS[Math.round(row.current!.scrollLeft / step())] ?? front)
+          moveNames(names.current!, row.current!.scrollLeft / size.panel)
+          onFront(JARS[Math.round(row.current!.scrollLeft / size.panel)] ?? front)
         }}
       >
         {JARS.map((jar) => {
           const each = stateOf(jar)
           const shown = [...each.held, ...(each.folded ? [each.folded] : [])]
             .sort((a, b) => seedOf(a.id) - seedOf(b.id))
-            .slice(0, roomIn(size))
+            .slice(0, MOST_BALLS)
             .map(({ id, author }) => ({ id, author, color: colorOf(author) }))
           return (
             <section key={jar.id} inert={jar !== front}>
