@@ -28,6 +28,7 @@ const (
 	selectNotes = `
 		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
 			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about, 'checkedAt', refreshed_at) END,
+			CASE WHEN latitude IS NOT NULL THEN jsonb_build_object('name', place_name, 'latitude', latitude, 'longitude', longitude) END,
 			` + isOpen + ` AND coalesce(NOT $2::bigint = ANY (unfolded_by), false), ` + isResting + `
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
@@ -38,21 +39,24 @@ var (
 	jars = map[string]jarFeatures{
 		"movies":     {matchKinds: []string{kindMovie, kindTV}},
 		"books":      {matchKinds: []string{kindBook}},
-		"activities": {},
+		"activities": {places: true},
 		"cooking":    {},
-		"food":       {},
-		"tours":      {},
-		"travel":     {},
+		"food":       {places: true},
+		"tours":      {places: true},
+		"travel":     {places: true},
 	}
 
 	errInvalidNote = errors.New("invalid note")
 	errNoteTooLong = errors.New("note too long")
 )
 
-type jarFeatures struct{ matchKinds []string }
+type jarFeatures struct {
+	matchKinds []string
+	places     bool
+}
 
-func (f jarFeatures) accepts(ref *titleRef) bool {
-	return ref == nil || slices.Contains(f.matchKinds, ref.Kind)
+func (f jarFeatures) accepts(ref *titleRef, at *place) bool {
+	return (ref == nil || slices.Contains(f.matchKinds, ref.Kind)) && (at == nil || f.places)
 }
 
 type note struct {
@@ -67,6 +71,7 @@ type note struct {
 	CreatedAt time.Time   `json:"createdAt"`
 	SettledAt *time.Time  `json:"settledAt"`
 	Match     *match      `json:"match"`
+	Place     *place      `json:"place"`
 	Folded    bool        `json:"folded"`
 	Resting   bool        `json:"resting"`
 }
@@ -78,6 +83,7 @@ type newNote struct {
 	Text  string      `json:"text"`
 	Link  string      `json:"link"`
 	Match *titleRef   `json:"match"`
+	Place *place      `json:"place"`
 
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -88,14 +94,16 @@ type noteChange struct {
 	Link    *string   `json:"link"`
 	Comment *string   `json:"comment"`
 	Match   *titleRef `json:"match"`
+	Place   *place    `json:"place"`
+	NoPlace bool      `json:"noPlace"`
 }
 
 func (n newNote) validate() error {
 	features, known := jars[n.Jar]
-	if !n.ID.Valid || !known || !features.accepts(n.Match) {
+	if !n.ID.Valid || !known || !features.accepts(n.Match, n.Place) {
 		return errInvalidNote
 	}
-	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link, Match: n.Match}.validate()
+	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link, Match: n.Match, Place: n.Place}.validate()
 }
 
 func (c noteChange) validate() error {
@@ -104,6 +112,14 @@ func (c noteChange) validate() error {
 	}
 	if c.Match != nil {
 		if err := c.Match.validate(); err != nil {
+			return err
+		}
+	}
+	if c.Place != nil {
+		if c.NoPlace {
+			return errInvalidNote
+		}
+		if err := c.Place.validate(); err != nil {
 			return err
 		}
 	}
@@ -178,11 +194,12 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		createdAt = content.CreatedAt
 	}
 	kind, titleID := content.Match.columns()
+	placeName, latitude, longitude := content.Place.columns()
 	created, err := s.pool.Exec(r.Context(), `
-		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id, place_name, latitude, longitude)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING`,
 		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
-		currentSession(r).personID, createdAt, kind, titleID)
+		currentSession(r).personID, createdAt, kind, titleID, placeName, latitude, longitude)
 	if err != nil {
 		failRequest(w, r, "add a note", err)
 		return
@@ -222,7 +239,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "find the note to edit", err)
 		return
 	}
-	if !jars[stored.Jar].accepts(change.Match) {
+	if !jars[stored.Jar].accepts(change.Match, change.Place) {
 		refuseNote(w, errInvalidNote)
 		return
 	}
@@ -248,11 +265,16 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, titleID := change.Match.columns()
+	placeName, latitude, longitude := change.Place.columns()
 	_, err = s.pool.Exec(r.Context(), `
 		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
 			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment),
-			title_kind = coalesce($7, title_kind), title_id = coalesce($8, title_id)
-		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID)
+			title_kind = coalesce($7, title_kind), title_id = coalesce($8, title_id),
+			place_name = CASE WHEN $9 THEN $10 ELSE place_name END,
+			latitude = CASE WHEN $9 THEN $11 ELSE latitude END,
+			longitude = CASE WHEN $9 THEN $12 ELSE longitude END
+		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID,
+		change.NoPlace || change.Place != nil, placeName, latitude, longitude)
 	if isUniqueViolation(err) && s.refusedAsDuplicate(w, r, changed) {
 		return
 	}

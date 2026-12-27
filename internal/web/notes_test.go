@@ -23,6 +23,7 @@ type note struct {
 	CreatedAt                                          time.Time
 	SettledAt                                          *time.Time
 	Match                                              *match
+	Place                                              *place
 	Folded, Resting                                    bool
 }
 

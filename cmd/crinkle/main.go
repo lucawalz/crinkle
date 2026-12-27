@@ -24,6 +24,7 @@ const (
 	googleIssuer             = "https://accounts.google.com"
 	tmdbURL                  = "https://api.themoviedb.org/3"
 	openLibraryURL           = "https://openlibrary.org"
+	photonURL                = "https://photon.komoot.io"
 	listenAddress            = ":8080"
 	day                      = 24 * time.Hour
 	defaultIdleLimit         = 90 * day
@@ -85,6 +86,7 @@ func run() error {
 		TMDBURL:           tmdbURL,
 		TMDBToken:         tmdbToken,
 		OpenLibraryURL:    openLibraryURL,
+		PhotonURL:         photonURL,
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
 		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultStreamingServices),
 		IdleLimit:         idleLimit,
