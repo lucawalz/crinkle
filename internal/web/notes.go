@@ -29,7 +29,8 @@ const (
 		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
 			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about, 'checkedAt', refreshed_at) END,
 			CASE WHEN latitude IS NOT NULL THEN jsonb_build_object('name', place_name, 'latitude', latitude, 'longitude', longitude) END,
-			` + isOpen + ` AND coalesce(NOT $2::bigint = ANY (unfolded_by), false), ` + isResting + `
+			` + isOpen + ` AND coalesce(NOT $2::bigint = ANY (unfolded_by), false), ` + isResting + `,
+			array(SELECT photos.id FROM photos WHERE note_id = notes.id ORDER BY position)
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		`
@@ -74,6 +75,8 @@ type note struct {
 	Place     *place      `json:"place"`
 	Folded    bool        `json:"folded"`
 	Resting   bool        `json:"resting"`
+
+	Photos []pgtype.UUID `json:"photos"`
 }
 
 type newNote struct {

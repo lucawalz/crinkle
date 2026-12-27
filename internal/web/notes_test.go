@@ -25,6 +25,7 @@ type note struct {
 	Match                                              *match
 	Place                                              *place
 	Folded, Resting                                    bool
+	Photos                                             []string
 }
 
 func (p *phone) sendJSON(method, path string, content fields) (int, string) {
