@@ -116,6 +116,13 @@ function holds(...notes: unknown[]) {
   answers['GET /api/notes'] = { status: 200, body: notes }
 }
 
+test('the account greets with the first name only', async () => {
+  answers['GET /api/me'] = { status: 200, body: { id: 1, name: 'Alex Muster' } }
+  render(<App />)
+  await press('Account')
+  expect(screen.getByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
+})
+
 test('a signed-in person sees their name on the account page', async () => {
   render(<App />)
   await press('Account')
