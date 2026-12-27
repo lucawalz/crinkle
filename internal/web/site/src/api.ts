@@ -60,6 +60,10 @@ export type Position = { latitude: number; longitude: number }
 
 export type Place = Position & { name: string }
 
+export type Point = [longitude: number, latitude: number]
+
+export type Route = Point[][]
+
 export type FoundPlace = Place & { town: string; country: string }
 
 export type FoundTitle = TitleRef & TitleSummary
@@ -79,6 +83,7 @@ export type Note = {
   settledAt: string | null
   match: (TitleRef & { about: TitleAbout | null; checkedAt: string }) | null
   place: Place | null
+  route: Route | null
   photos: string[]
   folded: boolean
   resting: boolean
@@ -87,9 +92,9 @@ export type Note = {
 
 export type Refusal = { duplicateOf: string } | 'too long'
 
-export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef; place?: Place; createdAt?: string }
+export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef; place?: Place; route?: Route; createdAt?: string }
 
-export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef; place?: Place; noPlace?: true }
+export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef; place?: Place; noPlace?: true; route?: Route; noRoute?: true }
 
 export function titleOf(note: Note): string {
   const { title, originalTitle = '' } = note.match?.about ?? {}

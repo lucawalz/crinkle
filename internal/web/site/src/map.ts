@@ -13,7 +13,7 @@ import {
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { Position } from './api.ts'
+import type { Point, Position, Route } from './api.ts'
 import { JARS, type Jar } from './jars.ts'
 import type { Language, Messages } from './messages.ts'
 
@@ -35,6 +35,9 @@ const EDGE = 50
 const CREDIT_HEIGHT = 40
 const CLOSEST_ZOOM = 20
 const TAP_REACH = 14
+const FIT = { padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE + CREDIT_HEIGHT }, maxZoom: PLACE_ZOOM }
+const ROUTE = 'route'
+const ROUTE_WIDTH = 4
 const PLACES = 'places'
 const PINS = 'pins'
 const GROUPS = 'groups'
@@ -49,7 +52,7 @@ export type ShownMap = { pin: (at: Position) => void; remove: () => void }
 
 type BaseOptions = { text: Messages; language: Language; onFail: () => void }
 
-type PlaceOptions = BaseOptions & { place?: Position; onPin?: (at: Position) => void }
+type PlaceOptions = BaseOptions & { place?: Position; route?: Route; onPin?: (at: Position) => void }
 
 export type Pin = Position & { id: string; jar: Jar['id']; visited: boolean }
 
@@ -81,7 +84,7 @@ function openMap(container: HTMLElement, { text, language, onFail }: BaseOptions
     if (!drawn) onFail()
   })
   map.on('sourcedata', ({ tile, sourceId }) => {
-    if (tile && sourceId !== PLACES) drawn = true
+    if (tile && sourceId !== PLACES && sourceId !== ROUTE) drawn = true
   })
   map.on('style.load', () => {
     if (language === 'de') nameInGerman(map)
@@ -89,12 +92,13 @@ function openMap(container: HTMLElement, { text, language, onFail }: BaseOptions
   return map
 }
 
-export function showMap(container: HTMLElement, { place, onPin, ...base }: PlaceOptions): ShownMap {
+export function showMap(container: HTMLElement, { place, route, onPin, ...base }: PlaceOptions): ShownMap {
   const map = openMap(container, base, {
     center: place ? [place.longitude, place.latitude] : GERMANY,
     zoom: place ? PLACE_ZOOM : COUNTRY_ZOOM,
     doubleClickZoom: !onPin,
     cooperativeGestures: !onPin,
+    ...(route && { bounds: boundsOf(route.flat()), fitBoundsOptions: FIT }),
   })
   const marker = new Marker({ color: PIN_COLOR, draggable: Boolean(onPin) })
   let pinned: Position | undefined
@@ -112,6 +116,16 @@ export function showMap(container: HTMLElement, { place, onPin, ...base }: Place
   }
 
   if (place) put(place)
+  if (route) {
+    map.on('style.load', () => {
+      map.addSource(ROUTE, { type: 'geojson', data: { type: 'MultiLineString', coordinates: route } })
+      map.addLayer({
+        id: ROUTE, type: 'line', source: ROUTE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': PIN_COLOR, 'line-width': ROUTE_WIDTH },
+      })
+    })
+  }
   if (onPin) {
     map.on('click', ({ lngLat, originalEvent }) => {
       const onMarker = originalEvent.target instanceof Node && marker.getElement().contains(originalEvent.target)
@@ -134,9 +148,7 @@ export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelec
   let shown = pins
   let removed = false
   if (!view && pins.length) {
-    const bounds = new LngLatBounds()
-    for (const { longitude, latitude } of pins) bounds.extend([longitude, latitude])
-    map.fitBounds(bounds, { padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE + CREDIT_HEIGHT }, maxZoom: PLACE_ZOOM, animate: false })
+    map.fitBounds(boundsOf(pins.map(({ longitude, latitude }) => [longitude, latitude])), { ...FIT, animate: false })
   }
 
   map.on('style.load', () => {
@@ -189,6 +201,12 @@ export function showPlaces(container: HTMLElement, { pins, view, onMove, onSelec
       map.remove()
     },
   }
+}
+
+function boundsOf(points: Point[]): LngLatBounds {
+  const bounds = new LngLatBounds()
+  for (const point of points) bounds.extend(point)
+  return bounds
 }
 
 function idsOf(features: Feature[]): string[] {

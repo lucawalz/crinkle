@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { findPlaces, isOnMap, titleOf, type Note, type NoteChange, type Place, type Position } from './api.ts'
+import { findPlaces, isOnMap, titleOf, type Note, type NoteChange, type Place, type Position, type Route } from './api.ts'
 import { JARS, TYPING_PAUSES_MS, type Jar } from './jars.ts'
 import type { View } from './map.ts'
 import type { Language, Messages } from './messages.ts'
@@ -49,14 +49,15 @@ function MapFrame({ text, frame, failed, large }: { text: Messages; frame: RefOb
   )
 }
 
-function PlaceMap({ text, language, place, onPin }: {
+function PlaceMap({ text, language, place, route, onPin }: {
   text: Messages
   language: Language
   place?: Position
+  route?: Route
   onPin?: (at: Position) => void
 }) {
   const { latitude, longitude } = place ?? {}
-  const { frame, map, failed } = useMap((maps, container, onFail) => maps.showMap(container, { text, language, place, onPin, onFail }))
+  const { frame, map, failed } = useMap((maps, container, onFail) => maps.showMap(container, { text, language, place, route, onPin, onFail }))
 
   useEffect(() => {
     if (latitude !== undefined && longitude !== undefined) map.current?.pin({ latitude, longitude })
@@ -145,23 +146,29 @@ export function BigMap({ text, language, notes, settings, onSettings, onOpen }: 
   )
 }
 
-export function PlaceOfNote({ text, language, place }: { text: Messages; language: Language; place: Place }) {
+export function PlaceOfNote({ text, language, place, route }: { text: Messages; language: Language; place: Place | null; route: Route | null }) {
+  return (
+    <section className="place">
+      {place && <p>{place.name}</p>}
+      <PlaceMap key={JSON.stringify([place, route])} text={text} language={language} place={place ?? undefined} route={route ?? undefined} />
+      {place && <MapButtons place={place} />}
+    </section>
+  )
+}
+
+function MapButtons({ place }: { place: Place }) {
   const position = `${place.latitude},${place.longitude}`
   const apple = `coordinate=${position}&name=${encodeURIComponent(place.name)}`
   const google = new URLSearchParams({ api: '1', query: position })
   return (
-    <section className="place">
-      <p>{place.name}</p>
-      <PlaceMap text={text} language={language} place={place} />
-      <nav>
-        <a href={APPLE_MAPS + apple} target="_blank" rel="noreferrer">
-          Apple Maps
-        </a>
-        <a href={GOOGLE_MAPS + google} target="_blank" rel="noreferrer">
-          Google Maps
-        </a>
-      </nav>
-    </section>
+    <nav>
+      <a href={APPLE_MAPS + apple} target="_blank" rel="noreferrer">
+        Apple Maps
+      </a>
+      <a href={GOOGLE_MAPS + google} target="_blank" rel="noreferrer">
+        Google Maps
+      </a>
+    </nav>
   )
 }
 

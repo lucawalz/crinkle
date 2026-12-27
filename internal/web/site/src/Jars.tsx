@@ -6,6 +6,7 @@ import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
 import { BigMap, EditPlace, PlaceOfNote, type MapSettings } from './places.tsx'
 import { FullPhoto, Photos } from './photos.tsx'
+import { RouteFile } from './route.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { draft, forgetDraft, keepDraft, type Draft } from './waiting.ts'
 import { useUploads } from './uploads.ts'
@@ -290,6 +291,7 @@ export function Jars({ text, language, loaded, notes, notice, busy, account, cle
           onMatch={() => open('match')}
           onPlace={() => open('place')}
           onComment={() => open('comment')}
+          onRoute={(change) => onEdit(note.id, change, () => {})}
           photos={
             <Photos
               text={text}
@@ -464,7 +466,7 @@ const NEXT_STATES: Record<State, State[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMatch, onPlace, onComment, onAgain, onSettle }: {
+function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMatch, onPlace, onComment, onRoute, onAgain, onSettle }: {
   text: Messages
   language: Language
   jar: Jar
@@ -475,6 +477,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
   onMatch: () => void
   onPlace: () => void
   onComment: () => void
+  onRoute: (change: NoteChange) => void
   onAgain: (copy: NewNote) => void
   onSettle: (next: State) => void
 }) {
@@ -484,7 +487,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
       <NoteSheet text={text} language={language} note={note} />
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
-      {note.place && <PlaceOfNote text={text} language={language} place={note.place} />}
+      {(note.place || note.route) && <PlaceOfNote text={text} language={language} place={note.place} route={note.route} />}
       {note.state === 'done' && photos}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
@@ -494,7 +497,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
           </button>
         ))}
         {note.state === 'done' && (
-          <button type="button" className="round" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link, match: refOf(note), place: note.place ?? undefined })}>
+          <button type="button" className="round" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link, match: refOf(note), place: note.place ?? undefined, route: note.route ?? undefined })}>
             <i aria-hidden="true">↻</i>
             {text.again}
           </button>
@@ -522,6 +525,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
           </button>
         </nav>
       )}
+      {jar.routes && (note.state === 'open' || note.state === 'jar') && <RouteFile text={text} note={note} onEdit={onRoute} />}
     </>
   )
 }

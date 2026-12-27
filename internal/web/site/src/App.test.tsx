@@ -21,6 +21,7 @@ const lighthouse = {
   settledAt: null,
   match: null,
   place: null,
+  route: null,
   photos: [],
   folded: false,
   resting: false,
@@ -1671,4 +1672,126 @@ test('a photo that arrived although its answer was lost is not reported missing'
   answers[`PUT ${photoOfMoon('0-0-0-0-b')}`] = { status: 200, body: photosOfMoon('1', '2', '3', '0-0-0-0-a', '0-0-0-0-b') }
   await press('Try again')
   expect(await screen.findByAltText('Photo 5 of 5')).toBeTruthy()
+})
+
+const lakeLoop = { ...recipe, jar: 'tours', title: 'Seerunde' }
+const editLakeLoop = `PATCH /api/notes/${lakeLoop.id}`
+const oldRoute = [[[11, 47], [11.1, 47.1]]]
+const point = (kind: string, longitude: number | string, latitude: number | string) =>
+  `<${kind} lat="${latitude}" lon="${longitude}"><ele>1500</ele><time>2026-07-04T08:00:00Z</time></${kind}>`
+const gpx = (content: string) => `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">${content}</gpx>`
+
+async function openTour(note: object = lakeLoop) {
+  holds(note)
+  render(<App />)
+  await openJar('Tours')
+  await press(/Seerunde/)
+}
+
+async function chooseGpx(label: string, content: string, size?: number) {
+  const file = new File([content], 'tour.gpx')
+  if (size) Object.defineProperty(file, 'size', { value: size })
+  fireEvent.change(await screen.findByLabelText(label, { selector: 'input' }), { target: { files: [file] } })
+}
+
+const sentRoute = () => vi.waitFor(() => {
+  const [change, ...others] = sent.filter(({ request }) => request === editLakeLoop)
+  expect(change).toBeTruthy()
+  expect(others).toEqual([])
+  return change.content
+})
+
+test('the route of a GPX file is simplified without times, drawn, and its start becomes the place', async () => {
+  const twoSegments = gpx(`<wpt lat="1" lon="1"/><trk>
+    <trkseg>${point('trkpt', 12.0800001, 46.69)}${point('trkpt', 12.085, 46.69)}${point('trkpt', 12.09, 46.69)}${point('trkpt', 12.09, 46.7)}</trkseg>
+    <trkseg>${point('trkpt', 13, 46)}</trkseg>
+  </trk><trk><trkseg>${point('trkpt', 12.1, 46.71)}${point('trkpt', 12.11, 46.72)}</trkseg></trk>`)
+  const route = [[[12.08, 46.69], [12.09, 46.69], [12.09, 46.7]], [[12.1, 46.71], [12.11, 46.72]]]
+  const place = { name: 'Seerunde', latitude: 46.69, longitude: 12.08 }
+  answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, route, place } }
+  await openTour()
+  await chooseGpx('Add a GPX file', twoSegments)
+  expect(await sentRoute()).toEqual({ route, place })
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ route, place })))
+  expect(await screen.findByRole('button', { name: 'Replace the GPX file' })).toBeTruthy()
+})
+
+test('a file with only a planned route works, and a place that was set stays', async () => {
+  answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, place: lakePlace, route: oldRoute } }
+  await openTour({ ...lakeLoop, place: lakePlace })
+  await chooseGpx('Add a GPX file', gpx(`<rte>${point('rtept', 11, 47)}${point('rtept', 11.1, 47.1)}</rte>`))
+  expect(await sentRoute()).toEqual({ route: oldRoute })
+})
+
+test('a long recording is reduced to what the server takes', async () => {
+  const zigzag = Array.from({ length: 5000 }, (_, index) => point('trkpt', 11 + index / 10_000, 47 + (index % 2) / 1000))
+  answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, route: oldRoute } }
+  await openTour()
+  await chooseGpx('Add a GPX file', gpx(`<trk><trkseg>${zigzag.join('')}</trkseg></trk>`))
+  const [line] = (await sentRoute()).route as number[][][]
+  expect(line.length).toBeLessThanOrEqual(1000)
+  expect([line[0], line.at(-1)]).toEqual([[11, 47], [11.4999, 47.001]])
+})
+
+const unreadable = 'No route can be read from this file. Please choose a GPX file.'
+const tooBig = 'This file is too big for a tour. Please choose a smaller one.'
+const shortLine = `<trkseg>${point('trkpt', 11, 47)}${point('trkpt', 11.1, 47.1)}</trkseg>`
+
+test.each<[string, string, string, number?]>([
+  ['a cut-off file', gpx(shortLine).slice(0, -20), unreadable],
+  ['another kind of file', 'JFIF', unreadable],
+  ['a file without a route', gpx('<wpt lat="47" lon="11"/>'), unreadable],
+  ['a point without a latitude', gpx(`<trk><trkseg>${point('trkpt', 11, 47)}<trkpt lon="11"/></trkseg></trk>`), unreadable],
+  ['an impossible point', gpx(`<trk><trkseg>${point('trkpt', 11, 47)}${point('trkpt', 11, 91)}</trkseg></trk>`), unreadable],
+  ['a file of many megabytes', gpx(shortLine), tooBig, 21 * 1024 * 1024],
+  ['a recording in too many pieces', gpx(shortLine.repeat(501)), tooBig],
+])('%s is refused with a clear message', async (_, content, message, size) => {
+  await openTour()
+  await chooseGpx('Add a GPX file', content, size)
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+  expect(sent).toEqual([])
+})
+
+test('a GPX file is replaced and, only after asking, removed', async () => {
+  const route = [[[12, 46], [12.1, 46.1]]]
+  const confirmed = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirmed)
+  answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, route } }
+  await openTour({ ...lakeLoop, route: oldRoute })
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ route: oldRoute })))
+  await chooseGpx('Replace the GPX file', gpx(`<trk><trkseg>${point('trkpt', 12, 46)}${point('trkpt', 12.1, 46.1)}</trkseg></trk>`))
+  expect(await sentRoute()).toMatchObject({ route })
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ route })))
+
+  sent = []
+  answers[editLakeLoop] = { status: 200, body: lakeLoop }
+  await press('Remove the GPX file')
+  expect(sent).toEqual([])
+  confirmed.mockReturnValue(true)
+  await press('Remove the GPX file')
+  expect(await sentRoute()).toEqual({ noRoute: true })
+  expect(await screen.findByLabelText('Add a GPX file', { selector: 'input' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Remove the GPX file' })).toBeNull()
+})
+
+test('only tours offer a GPX file, and any file can be tapped in the picker', async () => {
+  await openTour()
+  expect((await screen.findByLabelText('Add a GPX file', { selector: 'input' })).hasAttribute('accept')).toBe(false)
+  cleanup()
+  holds(trip)
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  await screen.findByRole('button', { name: 'Change the place' })
+  expect(screen.queryByLabelText('Add a GPX file')).toBeNull()
+})
+
+test('a fresh copy of a tour keeps its route', async () => {
+  holds({ ...lakeLoop, state: 'done', settledAt: '2026-11-20T18:30:00Z', route: oldRoute })
+  render(<App />)
+  await openJar('Tours')
+  await press('Memories')
+  await press(/Seerunde/)
+  await press('Again sometime?')
+  await vi.waitFor(() => expect(sent).toMatchObject([{ request: 'POST /api/notes', content: { route: oldRoute } }]))
 })
