@@ -73,6 +73,8 @@ type newNote struct {
 	Text  string      `json:"text"`
 	Link  string      `json:"link"`
 	Match *titleRef   `json:"match"`
+
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 type noteChange struct {
@@ -166,12 +168,16 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "store the title of a note", err)
 		return
 	}
+	createdAt := s.config.Now()
+	if !content.CreatedAt.IsZero() && content.CreatedAt.Before(createdAt) {
+		createdAt = content.CreatedAt
+	}
 	kind, titleID := content.Match.columns()
 	created, err := s.pool.Exec(r.Context(), `
 		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
 		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
-		currentSession(r).personID, s.config.Now(), kind, titleID)
+		currentSession(r).personID, createdAt, kind, titleID)
 	if err != nil {
 		failRequest(w, r, "add a note", err)
 		return

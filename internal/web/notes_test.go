@@ -245,3 +245,21 @@ func TestInvalidEditsAreRefused(t *testing.T) {
 	}
 	first.wantOnlyNote("Papiermond")
 }
+
+func TestNoteSentLaterKeepsTheMomentItWasWritten(t *testing.T) {
+	w, first, _ := couple(t)
+	written := w.now().Add(-2 * day).Truncate(time.Second)
+	for id, moments := range map[string]struct{ sent, want time.Time }{
+		firstID:  {written, written},
+		secondID: {w.now().Add(day), w.now()},
+	} {
+		if status, body := first.sendJSON(http.MethodPost, "/api/notes", fields{"id": id, "jar": "cooking", "title": id, "createdAt": moments.sent}); status != http.StatusCreated {
+			t.Fatalf("got %d %q, want 201", status, body)
+		}
+		for _, got := range first.notes() {
+			if got.ID == id && got.CreatedAt.Sub(moments.want).Abs() > time.Minute {
+				t.Errorf("sent %s: created at %s, want %s", moments.sent, got.CreatedAt, moments.want)
+			}
+		}
+	}
+}
