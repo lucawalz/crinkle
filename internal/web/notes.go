@@ -308,7 +308,7 @@ func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, cand
 		SELECT name FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		WHERE jar = $1 AND `+heldByJar+` AND notes.id <> $5 AND CASE
-			WHEN $4::bigint IS NULL THEN $2 IN (wording, lower(coalesce(nullif(about->>'title', ''), about->>'originalTitle')))
+			WHEN $4::bigint IS NULL THEN $2 IN (wording, lower(about->>'title'), lower(about->>'originalTitle'))
 			ELSE title_kind = $3 AND title_id = $4 END
 		LIMIT 1`, candidate.Jar, wording(candidate.Title), kind, titleID, candidate.ID).Scan(&author)
 	if errors.Is(err, pgx.ErrNoRows) {

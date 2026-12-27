@@ -951,18 +951,34 @@ test('a book is picked by cover, author and year, starting from the shelf', asyn
 })
 
 test.each([
-  ['a German title is shown', 'flusskreb', {}, 'Der Gesang der Flusskrebse', 'Original title: Where the Crawdads Sing'],
-  ['the typed title stays with a foreign one', 'Die Vermessung der Welt', { title: '', originalTitle: 'Maailman mittaajat' }, 'Die Vermessung der Welt', 'Original title: Maailman mittaajat'],
-  ['a half-typed foreign title is completed', ' maailman mit', { title: '', originalTitle: 'Maailman mittaajat' }, 'Maailman mittaajat', undefined],
+  ['a German title is shown', 'flusskreb', {}, 'Der Gesang der Flusskrebse', ['Where the Crawdads Sing']],
+  ['the typed title stays with a foreign one', 'Die Vermessung der Welt', { title: '', originalTitle: 'Maailman mittaajat' }, 'Die Vermessung der Welt', ['Maailman mittaajat']],
+  ['a half-typed foreign title is completed', ' maailman mit', { title: '', originalTitle: 'Maailman mittaajat' }, 'Maailman mittaajat', []],
 ])('a matched book: %s', async (_, typed, about, heading, original) => {
   holds(bookNote(typed, about))
   render(<App />)
   await openJar('Books')
   await press(new RegExp(heading))
   expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
-  expect(screen.queryByText(/Original title/)?.textContent).toBe(original)
+  expect(screen.queryAllByText(/^(Where the Crawdads Sing|Maailman mittaajat)$/, { selector: 'p' }).map((line) => line.textContent)).toEqual(original)
+  expect(screen.queryByText(/Original title/)).toBeNull()
   expect(screen.getByText('Book, 2018')).toBeTruthy()
   expect(screen.queryByText(/JustWatch/)).toBeNull()
+})
+
+test('the title of a book known only in another language can be corrected', async () => {
+  const request = `PATCH /api/notes/${recipe.id}`
+  const foreign = { title: '', originalTitle: 'Maailman mittaajat' }
+  holds(bookNote('Die Vermesung der Welt', foreign))
+  answers[request] = { status: 200, body: bookNote('Die Vermessung der Welt', foreign) }
+  render(<App />)
+  await openJar('Books')
+  await press(/Die Vermesung/)
+  await press('Edit')
+  await write('Idea', 'Die Vermessung der Welt')
+  await press('Save')
+  expect(await screen.findByRole('heading', { name: 'Die Vermessung der Welt' })).toBeTruthy()
+  expect(sent).toEqual([{ request, content: { title: 'Die Vermessung der Welt' } }])
 })
 
 test('an unmatched book asks which one it is, and the books offer no streaming switch', async () => {

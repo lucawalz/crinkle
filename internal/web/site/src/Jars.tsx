@@ -564,7 +564,7 @@ function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note:
 
   return (
     <>
-      {note.match?.about ? (
+      {note.match?.about?.title ? (
         <h1>{note.match.about.title}</h1>
       ) : (
         <div className="sheet writing">

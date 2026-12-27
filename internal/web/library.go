@@ -46,15 +46,17 @@ type libraryBook struct {
 }
 
 func (c *libraryClient) search(ctx context.Context, query string) ([]foundTitle, error) {
-	spellings := bookSpellings(query)
-	if len(spellings) == 0 {
+	words := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsNumber(r)
+	})
+	if len(words) == 0 {
 		return []foundTitle{}, nil
 	}
-	found, err := c.find(ctx, anyOf(spellings, ""))
+	found, err := c.find(ctx, bookTerms(words, ""))
 	if err != nil || len(found) > 0 {
 		return found, err
 	}
-	return c.find(ctx, anyOf(spellings, anyWordEnding))
+	return c.find(ctx, bookTerms(words, anyWordEnding))
 }
 
 func (c *libraryClient) details(ctx context.Context, ref titleRef) (titleDetails, error) {
@@ -117,20 +119,17 @@ func (b libraryBook) summary() titleSummary {
 	return summary
 }
 
-func bookSpellings(query string) []string {
-	words := strings.Join(strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsNumber(r)
-	}), " ")
-	if words == "" {
-		return nil
+func bookTerms(words []string, lastEnding string) string {
+	terms := make([]string, len(words))
+	for i, word := range words {
+		ending := ""
+		if i == len(words)-1 {
+			ending = lastEnding
+		}
+		terms[i] = word + ending
+		if umlauts := withUmlauts(word); umlauts != word {
+			terms[i] = "(" + terms[i] + " OR " + umlauts + ending + ")"
+		}
 	}
-	return slices.Compact([]string{words, withUmlauts(words)})
-}
-
-func anyOf(spellings []string, ending string) string {
-	terms := make([]string, len(spellings))
-	for i, spelling := range spellings {
-		terms[i] = "(" + spelling + ending + ")"
-	}
-	return strings.Join(terms, " OR ")
+	return strings.Join(terms, " ")
 }

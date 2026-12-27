@@ -66,7 +66,7 @@ export function TitleFacts({ text, language, title, kind, about }: { text: Messa
       {about.poster && <img src={imageOf(kind, about.poster)} alt="" />}
       <div>
         <p>{facts.filter(Boolean).join(', ')}</p>
-        {about.originalTitle !== title && <p>{text.originalTitle(about.originalTitle)}</p>}
+        {about.originalTitle !== title && <p>{kind === 'book' ? about.originalTitle : text.originalTitle(about.originalTitle)}</p>}
         {about.people.length > 0 && <p>{about.people.join(', ')}</p>}
         {genres.length > 0 && <p>{genres.join(', ')}</p>}
         {trailer && (

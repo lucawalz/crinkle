@@ -120,6 +120,6 @@ func (s *server) refreshTitles(ctx context.Context) error {
 	for _, ref := range refs {
 		failures = append(failures, s.fetchTitle(ctx, ref))
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE titles SET about = NULL WHERE refreshed_at <= $1`, s.config.Now().Add(-keepTitlesFor))
+	_, err = s.pool.Exec(ctx, `UPDATE titles SET about = NULL WHERE refreshed_at <= $1 AND kind <> '`+kindBook+`'`, s.config.Now().Add(-keepTitlesFor))
 	return errors.Join(append(failures, err)...)
 }
