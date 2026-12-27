@@ -782,6 +782,7 @@ small a {
   margin-top: 24px;
 }
 
+.matches img[aria-busy='true'],
 .skeleton i,
 .skeleton b,
 .skeleton small {

@@ -32,6 +32,7 @@ type Config struct {
 	TMDBURL           string
 	TMDBToken         string
 	OpenLibraryURL    string
+	CoversURL         string
 	PhotonURL         string
 	AllowedEmails     []string
 	StreamingServices string
@@ -50,6 +51,7 @@ type server struct {
 	tmdb    tmdbClient
 	library libraryClient
 	photon  photonClient
+	covers  *coverStore
 
 	decoding sync.Mutex
 }
@@ -73,7 +75,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	if err := migrate(ctx, pool); err != nil {
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
-	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, photon: photonClient{url: config.PhotonURL}}
+	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, photon: photonClient{url: config.PhotonURL}, covers: newCoverStore(config.CoversURL)}
 	if err := s.endRemovedSessions(ctx); err != nil {
 		return nil, fmt.Errorf("end the sessions of removed people: %w", err)
 	}
@@ -83,7 +85,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	api.HandleFunc("POST /api/sign-out", s.signOut)
 	api.HandleFunc("POST /api/sign-out-others", s.signOutOthers)
 	api.HandleFunc("GET /api/titles", searchTitles(s.tmdb.search))
-	api.HandleFunc("GET /api/books", searchTitles(s.library.search))
+	api.HandleFunc("GET /api/books", searchTitles(s.searchBooks))
+	api.HandleFunc("GET /api/covers/{id}", s.showCover)
 	api.HandleFunc("GET /api/places", s.searchPlaces)
 	api.HandleFunc("GET /api/notes", s.listNotes)
 	api.HandleFunc("POST /api/notes", s.addNote)

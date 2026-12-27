@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, RETRY_AFTER_MS } from './App.tsx'
+import type { Route } from './api.ts'
+import { readRoute } from './gpx.ts'
 import { TYPING_PAUSES_MS } from './jars.ts'
 import { bowlOf } from './pile.ts'
 
@@ -979,7 +981,7 @@ test('a book is picked by cover, author and year, starting from the shelf', asyn
   await press('Books')
   const match = await vi.waitFor(() => screen.getByRole('button', { name: /Flusskrebse/ }), { timeout: 2000 })
   expect(match.textContent).toBe('Der Gesang der FlusskrebseWhere the Crawdads SingBook, 2018Delia Owens')
-  expect(match.querySelector('img')?.getAttribute('src')).toBe('https://covers.openlibrary.org/b/id/200-M.jpg')
+  expect(match.querySelector('img')?.getAttribute('src')).toBe('/api/covers/200')
   expect(screen.getByRole('button', { name: /Maailman mittaajat/ })).toBeTruthy()
   fireEvent.click(match)
   await screen.findByRole('status')
@@ -1814,6 +1816,23 @@ test.each<[string, string, string, number?]>([
   await chooseGpx('Add a GPX file', content, size)
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   expect(sent).toEqual([])
+})
+
+test('without a share sheet the GPX file is offered as a download', async () => {
+  await openTour({ ...lakeLoop, route: oldRoute })
+  expect(await screen.findByRole('button', { name: 'Download the GPX file' })).toBeTruthy()
+})
+
+test('a route is shared as a GPX file that reads back the same', async () => {
+  const route: Route = [[[12.08, 46.69], [12.09, 46.7]], [[12.1, 46.71], [12.11, 46.72]]]
+  const share = vi.fn(async (_: ShareData) => {})
+  vi.stubGlobal('navigator', { onLine: true, language: 'en', languages: ['en'], canShare: () => true, share })
+  await openTour({ ...lakeLoop, title: 'Seerunde <1/2> & zurück', route })
+  await press('Share the GPX file')
+  const [file] = share.mock.calls[0][0].files!
+  expect(file.name).toBe('Seerunde 1 2 & zurück.gpx')
+  expect(await readRoute(file)).toEqual(route)
+  expect(await file.text()).toContain('<name>Seerunde &lt;1/2&gt; &amp; zurück</name>')
 })
 
 test('a GPX file is replaced and, only after asking, removed', async () => {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -16,6 +17,10 @@ type library struct {
 	found    map[string][]object
 	searches []string
 	down     bool
+
+	covers         map[string]string
+	coverElsewhere string
+	coverLoads     int
 }
 
 var crawdadMatch = fields{"kind": "book", "id": 21}
@@ -52,6 +57,10 @@ func (l *library) set(change func(*library)) {
 func (l *library) answer(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if strings.HasPrefix(r.URL.Path, "/b/id/") {
+		l.answerCover(w, r)
+		return
+	}
 	query := r.URL.Query()
 	if l.down || r.URL.Path != "/search.json" || query.Get("lang") != "de" {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
@@ -63,6 +72,19 @@ func (l *library) answer(w http.ResponseWriter, r *http.Request) {
 		found = []object{}
 	}
 	_ = json.NewEncoder(w).Encode(object{"docs": found})
+}
+
+func (l *library) answerCover(w http.ResponseWriter, r *http.Request) {
+	l.coverLoads++
+	image, known := l.covers[r.URL.Path]
+	switch {
+	case known:
+		_, _ = w.Write([]byte(image))
+	case l.coverElsewhere != "" && r.URL.Path == "/b/id/203-M.jpg":
+		http.Redirect(w, r, l.coverElsewhere, http.StatusFound)
+	default:
+		http.NotFound(w, r)
+	}
 }
 
 func (p *phone) addBook(id, title string, match fields) int {

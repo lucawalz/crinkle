@@ -13,7 +13,7 @@ const (
 	cacheRecheck   = "no-cache"
 	cacheForever   = "public, max-age=31536000, immutable"
 	cacheNever     = "no-store"
-	securityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://archive.org https://*.us.archive.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self'"
+	securityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://image.tmdb.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self'"
 )
 
 func (s *server) site(w http.ResponseWriter, r *http.Request) {

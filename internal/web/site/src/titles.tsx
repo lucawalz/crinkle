@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { findTitles, imageOf, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import { preconnect } from 'react-dom'
+import { findTitles, imageOf, POSTER_SITE, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
 import { Icon } from './Icon.tsx'
 import { TYPING_PAUSES_MS, type MatchSource } from './jars.ts'
 import { longDate, type Language, type Messages } from './messages.ts'
@@ -21,7 +22,14 @@ const SEARCHES: Record<MatchSource, Search<FoundTitle>> = {
   books: (query, cancel) => findTitles('books', query, cancel),
 }
 
+function Cover({ address }: { address: string }) {
+  const [loading, setLoading] = useState(true)
+  const end = () => setLoading(false)
+  return <img src={address} alt="" aria-busy={loading} onLoad={end} onError={end} />
+}
+
 export function Matches({ text, source, typed, onPick }: { text: Messages; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
+  if (source === 'titles') preconnect(POSTER_SITE)
   const answer = useSearch(typed, SEARCHES[source], TYPING_PAUSES_MS[source])
 
   if (!answer) return
@@ -44,7 +52,7 @@ export function Matches({ text, source, typed, onPick }: { text: Messages; sourc
       {answer.found.map(({ kind, id, title, originalTitle, year, poster, people }) => (
         <li key={`${kind} ${id}`}>
           <button type="button" onClick={() => onPick({ kind, id })}>
-            {poster ? <img src={imageOf(kind, poster)} alt="" /> : <i aria-hidden="true" />}
+            {poster ? <Cover address={imageOf(kind, poster)} /> : <i aria-hidden="true" />}
             <b>{title || originalTitle}</b>
             {title && originalTitle !== title && <small>{originalTitle}</small>}
             <small>{[text.kinds[kind], year].filter(Boolean).join(', ')}</small>

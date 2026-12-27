@@ -75,6 +75,7 @@ func (w *world) start(allowed ...string) {
 		TMDBURL:           w.tmdb.url,
 		TMDBToken:         tmdbToken,
 		OpenLibraryURL:    w.books.url,
+		CoversURL:         w.books.url,
 		PhotonURL:         w.photon.url,
 		AllowedEmails:     allowed,
 		StreamingServices: "Netflix=8,1796; Prime Video = 9 , 2100",

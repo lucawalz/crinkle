@@ -6,9 +6,9 @@ const CONFLICT = 409
 const TOO_LONG = 413
 const REQUEST_TIMEOUT_MS = 15_000
 const UPLOAD_TIMEOUT_MS = 60_000
-const POSTERS = 'https://image.tmdb.org/t/p/w185'
-const COVERS = 'https://covers.openlibrary.org/b/id/'
-const COVER_SIZE = '-M.jpg'
+export const POSTER_SITE = 'https://image.tmdb.org'
+const POSTERS = `${POSTER_SITE}/t/p/w185`
+const COVERS = '/api/covers/'
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
@@ -163,7 +163,7 @@ export async function settleNote({ id, state: from }: Note, state: State): Promi
 }
 
 export function imageOf(kind: TitleRef['kind'], poster: string): string {
-  return kind === 'book' ? COVERS + poster + COVER_SIZE : POSTERS + poster
+  return kind === 'book' ? COVERS + poster : POSTERS + poster
 }
 
 export function photoAddress(note: string, photo: string): string {
