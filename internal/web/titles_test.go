@@ -84,7 +84,7 @@ func TestSearchShowsMoviesAndSeriesButNoPersons(t *testing.T) {
 	}
 }
 
-func TestAnEmptySearchIsRetriedOnceWithUmlauts(t *testing.T) {
+func TestBothSpellingsOfUmlautsAreSearched(t *testing.T) {
 	for query, want := range map[string][]string{
 		"Die Bruecke":      {"Die Bruecke", "Die Brücke"},
 		"Ueber Maedchen":   {"Ueber Maedchen", "Über Mädchen"},
@@ -103,10 +103,32 @@ func TestAnEmptySearchIsRetriedOnceWithUmlauts(t *testing.T) {
 			t.Errorf("%s: found %+v", query, found)
 		}
 		w.tmdb.set(func(m *tmdb) {
+			slices.Sort(m.searches)
+			slices.Sort(want)
 			if !slices.Equal(m.searches, want) {
 				t.Errorf("%s: searched for %q, want %q", query, m.searches, want)
 			}
 		})
+	}
+}
+
+func TestTheExactUmlautTitleComesFirstWithoutHidingTheRest(t *testing.T) {
+	w, first, _ := couple(t)
+	movie := func(id int, title string) object { return object{"id": id, "media_type": "movie", "title": title} }
+	w.tmdb.set(func(m *tmdb) {
+		m.found["die bruecke"] = []object{movie(1, "Brücke nach Terabithia"), movie(2, "Die letzte Brücke")}
+		m.found["die brücke"] = []object{movie(2, "Die letzte Brücke"), movie(3, "Die Brücke von Arnheim"), movie(4, "Die Brücke")}
+		m.found["joe"] = []object{movie(5, "Joe")}
+		m.found["jö"] = []object{movie(6, "Jo")}
+	})
+	for query, want := range map[string][]int{"die bruecke": {4, 1, 2, 3}, "joe": {5, 6}} {
+		var got []int
+		for _, title := range first.search(query) {
+			got = append(got, title.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", query, got, want)
+		}
 	}
 }
 

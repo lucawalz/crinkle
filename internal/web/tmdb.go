@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -134,10 +135,7 @@ func (c *tmdbClient) get(ctx context.Context, path string, query url.Values, int
 }
 
 func (c *tmdbClient) search(ctx context.Context, query string) ([]foundTitle, error) {
-	results, err := c.searchOnce(ctx, query)
-	if retry := withUmlauts(query); err == nil && len(results) == 0 && retry != query {
-		results, err = c.searchOnce(ctx, retry)
-	}
+	results, err := c.searchSpellings(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +153,38 @@ func (c *tmdbClient) search(ctx context.Context, query string) ([]foundTitle, er
 	}
 	group.Wait()
 	return found, nil
+}
+
+func (c *tmdbClient) searchSpellings(ctx context.Context, query string) ([]tmdbTitle, error) {
+	umlauts := withUmlauts(query)
+	if umlauts == query {
+		return c.searchOnce(ctx, query)
+	}
+	var respelled []tmdbTitle
+	var respelledErr error
+	var group sync.WaitGroup
+	group.Go(func() { respelled, respelledErr = c.searchOnce(ctx, umlauts) })
+	typed, err := c.searchOnce(ctx, query)
+	group.Wait()
+	if err != nil && respelledErr != nil {
+		return nil, err
+	}
+	var exact, others []tmdbTitle
+	for _, title := range respelled {
+		if strings.EqualFold(title.summary().Title, umlauts) {
+			exact = append(exact, title)
+		} else {
+			others = append(others, title)
+		}
+	}
+	seen := map[titleRef]bool{}
+	merged := slices.DeleteFunc(slices.Concat(exact, typed, others), func(title tmdbTitle) bool {
+		ref := titleRef{title.MediaType, title.ID}
+		known := seen[ref]
+		seen[ref] = true
+		return known
+	})
+	return merged[:min(maxFoundTitles, len(merged))], nil
 }
 
 func (c *tmdbClient) searchOnce(ctx context.Context, query string) ([]tmdbTitle, error) {
