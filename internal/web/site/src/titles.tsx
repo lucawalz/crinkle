@@ -5,7 +5,7 @@ import tmdbLogo from './tmdb.svg'
 
 const POSTERS = 'https://image.tmdb.org/t/p/w185'
 const TRAILERS = 'https://www.youtube.com/watch?v='
-const TYPING_PAUSE_MS = 300
+export const TYPING_PAUSE_MS = 300
 const JUSTWATCH_SITE = 'https://www.justwatch.com'
 const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
 const TMDB_SITE = 'https://www.themoviedb.org'

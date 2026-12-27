@@ -42,6 +42,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
       .sort((a, b) => Date.parse(b.settledAt ?? b.createdAt) - Date.parse(a.settledAt ?? a.createdAt))
   const inJar = (jar: Jar) => notesIn(jar, 'jar')
   const openIn = (jar: Jar) => notes.find((note) => note.jar === jar.id && note.state === 'open')
+  const ballsIn = (jar: Jar) => inJar(jar).length + (openIn(jar)?.folded ? 1 : 0)
 
   useEffect(() => {
     scrollTo(0, 0)
@@ -71,6 +72,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
             const open = openIn(jar)
             const folded = open?.folded ? open : undefined
             const drawable = !open && inJar(jar).some((note) => !note.resting)
+            const offersDraw = folded || drawable
             const label = folded ? text.unfold : text.drawAny
             const settled = notes.some((note) => note.jar === jar.id && note.settledAt)
             return (
@@ -78,13 +80,13 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                 <h2>{text.jars[jar.id]}</h2>
                 <small>{text.count(count)}</small>
                 {folded && <p className="hint">{text.drawnForYou}</p>}
-                {(folded || drawable) && jar === front ? (
+                {offersDraw && jar === front ? (
                   <DrawBowl
                     text={text}
                     language={language}
                     color={jar.color}
                     label={label}
-                    notes={folded ? count + 1 : count}
+                    notes={ballsIn(jar)}
                     onDraw={() => onDraw(jar, streamingOnly, folded)}
                     onDrawEnd={onDrawEnd}
                     onOpened={(note) => {
@@ -93,9 +95,9 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     }}
                   />
                 ) : (
-                  <Bowl color={jar.color} notes={folded ? count + 1 : count} />
+                  <Bowl color={jar.color} notes={ballsIn(jar)} />
                 )}
-                {(folded || drawable) && jar !== front && <span className="plain draw">{label}</span>}
+                {offersDraw && jar !== front && <span className="plain draw">{label}</span>}
                 {drawable && jar.titleMatches && (
                   <label className="streaming-only">
                     <input type="checkbox" role="switch" checked={streamingOnly} onChange={(event) => setStreamingOnly(event.target.checked)} />
@@ -126,7 +128,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
         <div className="strip" role="group" aria-label={text.allJars}>
           {JARS.map((jar) => (
             <button type="button" key={jar.id} aria-label={text.jars[jar.id]} aria-pressed={jar === front} onClick={() => setFront(jar)}>
-              <Bowl color={jar.color} notes={inJar(jar).length} />
+              <Bowl color={jar.color} notes={ballsIn(jar)} />
             </button>
           ))}
         </div>
@@ -453,7 +455,7 @@ function AddNote({ text, jar, count, onJar, onAdd }: {
       field.current?.focus()
       return
     }
-    const note = { jar: into.id, title, match, ...(into.recipe && jar ? details : {}) }
+    const note = { jar: into.id, title, match, ...(into.recipe ? details : {}) }
     const content = JSON.stringify(note)
     const id = sent.current?.content === content ? sent.current.id : crypto.randomUUID()
     sent.current = { id, content }
@@ -496,7 +498,7 @@ function DetailFields({ text, jar, details, onChange }: { text: Messages; jar: J
     <>
       <label>
         {jar.recipe ? text.recipe : text.details}
-        <textarea rows={6} value={details.text} onChange={(event) => onChange({ text: event.target.value })} />
+        <textarea value={details.text} onChange={(event) => onChange({ text: event.target.value })} />
       </label>
       {jar.recipe && details.link.trim() && !details.text.trim() && <p className="hint">{text.pasteRecipe}</p>}
       <label>

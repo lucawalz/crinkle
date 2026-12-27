@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
+import { TYPING_PAUSE_MS } from './titles.tsx'
 
 type Answer = { status: number; body?: unknown }
 
@@ -871,6 +872,7 @@ test('a crumpled note can be unfolded even when it was the last one in the jar',
   render(<App />)
   expect(await screen.findByRole('button', { name: 'Unfold it' })).toBeTruthy()
   expect(screen.getByRole('main').querySelectorAll('.pile img')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Movies & series' }).querySelectorAll('image')).toHaveLength(1)
 })
 
 test('a note is only marked as unfolded once it lies open', async () => {
@@ -1015,17 +1017,19 @@ test('all seven jars are on the shelf, and the strip leads to each', async () =>
 })
 
 test('the strip follows a swipe, and the shelf stays at the jar', async () => {
+  const width = 390
+  const cooking = shelfJars.indexOf('Cooking') * width
   holds(lighthouse, recipe)
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
   render(<App />)
   const swipe = (await screen.findByRole('heading', { name: 'Cooking' })).closest('.swipe')!
-  swipe.scrollLeft = 3 * 390 + 40
+  swipe.scrollLeft = cooking + width / 10
   fireEvent.scroll(swipe)
   expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
   await press('Account')
   await press(/Shelf/)
   expect(screen.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe('Cooking')
-  expect(document.querySelector('.swipe')!.scrollLeft).toBe(3 * 390)
+  expect(document.querySelector('.swipe')!.scrollLeft).toBe(cooking)
 })
 
 test('a draw takes a note from the jar in front', async () => {
@@ -1044,7 +1048,7 @@ test('an idea from the shelf is searched as a title only after the movies jar wa
   render(<App />)
   await press('New idea')
   await write('Idea', 'papierm')
-  await new Promise((resolve) => setTimeout(resolve, 400))
+  await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSE_MS + 100))
   expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain(`/api/titles?query=papierm`)
   await press('Movies & series')
   expect(sent).toEqual([])
