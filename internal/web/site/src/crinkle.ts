@@ -71,6 +71,9 @@ export const crinkle = {
     studio ??= openStudio()
     if (studio.context.state !== 'running') studio.context.resume().catch(() => {})
   },
+  resume() {
+    if (studio) crinkle.unlock()
+  },
   move(pixels: number, seconds: number) {
     const now = running()
     if (!now) return

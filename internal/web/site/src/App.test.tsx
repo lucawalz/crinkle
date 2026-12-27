@@ -386,6 +386,8 @@ test('a new note is visible even after a search', async () => {
 test('the button opens a random note and shows who wrote it and when', async () => {
   answers[drawMovies] = { status: 200, body: openMoon }
   render(<App />)
+  await screen.findByText('2 notes')
+  holds(lighthouse, openMoon)
   await press('Open any note')
   expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
   expect(screen.getByText(/Robin, October 5, 2026/)).toBeTruthy()
@@ -435,6 +437,7 @@ test('drawing without a connection explains that it needs one', async () => {
   await press('Open any note')
   expect((await screen.findByRole('alert')).textContent).toBe('Drawing needs a connection. Please try again.')
   answers[drawMovies] = { status: 200, body: openMoon }
+  holds(lighthouse, openMoon)
   await press('Open any note')
   expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
 })
@@ -444,4 +447,38 @@ test('drawing from an empty jar is not offered', async () => {
   render(<App />)
   await screen.findByRole('button', { name: 'Write the first note' })
   expect(screen.queryByRole('button', { name: 'Open any note' })).toBeNull()
+})
+
+test('news from the other person does not interrupt a draw', async () => {
+  answers[drawMovies] = { status: 200, body: openMoon }
+  const release = hold(drawMovies)
+  render(<App />)
+  await press('Open any note')
+  holds(lighthouse, moon, { ...moon, id: 'other', title: 'Nachtzug' })
+  document.dispatchEvent(new Event('visibilitychange'))
+  await new Promise((resolve) => setTimeout(resolve))
+  holds(lighthouse, openMoon, { ...moon, id: 'other', title: 'Nachtzug' })
+  release()
+  expect(await screen.findByRole('heading', { name: 'Papiermond' })).toBeTruthy()
+  await press(/Shelf/)
+  expect(await screen.findByText('2 notes')).toBeTruthy()
+})
+
+test('a note drawn while leaving the shelf is shown as the open note', async () => {
+  answers[drawMovies] = { status: 200, body: openMoon }
+  const release = hold(drawMovies)
+  render(<App />)
+  await press('Open any note')
+  await press('See all notes')
+  holds(lighthouse, openMoon)
+  release()
+  await press(/To the jar/)
+  expect(await screen.findByRole('button', { name: 'To the open note' })).toBeTruthy()
+})
+
+test('an opened note receives the focus so that it is read out', async () => {
+  holds(lighthouse, openMoon)
+  render(<App />)
+  await press('To the open note')
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Papiermond' }))
 })

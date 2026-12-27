@@ -1,13 +1,20 @@
 import { crinkle } from './crinkle.ts'
 import { BALL_RADIUS, clamp, createPainter, ease, FOLDS, mix, openFor, PAPER, shapeOf, type Painter, type Shape } from './paper.ts'
-import { BOWL_VIEW, type Spot } from './pile.ts'
+import { BALLS, BOWL_VIEW, type Spot } from './pile.ts'
 
 const BOWL = { middle: 135, neck: 71, radius: 118, centerY: 140, floor: 239, glass: 2 }
 const BALL_REACH = 29
 const BALL_SPACING = BALL_RADIUS * 1.86
 const GRAB_REACH = BALL_RADIUS * 1.5
 const OUT_AT = -14
+const LIFT_TO = OUT_AT - 40
+const DROP_FROM = OUT_AT - 30
 const MAX_RISE = 2.5
+const MAX_TRAVEL = 16
+const COLLISION_ROUNDS = 10
+const FRAME_MS = 1000 / 60
+const SHORTEST_FRAME_MS = 1
+const LONGEST_FRAME_MS = 50
 const GRAVITY = 2600
 const STILL = 0.12
 const SETTLE_SECONDS = 0.35
@@ -15,6 +22,7 @@ const RETURN_SECONDS = 0.55
 const AUTO_LIFT_SPEED = 620
 const AUTO_OPEN_SECONDS = 1.9
 const COMPLETE_AT = 0.93
+const FLAT_AT = 0.995
 const OPEN_WITHOUT_NOTE = 0.04
 const SHEET = { share: 0.88, margin: 36, widest: 330, aboveMiddle: 52 }
 const SHEET_TURN = (-2 * Math.PI) / 180
@@ -29,6 +37,7 @@ export type PullHooks = {
   draw: () => Promise<Printed | undefined>
   onOut: (out: boolean) => void
   onOpened: () => void
+  onPaperLost: () => void
 }
 
 export type Pull = { openAny: () => void; stop: () => void }
@@ -45,12 +54,12 @@ function getPainter(): Painter | null {
   return sharedPainter
 }
 
-export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpened }: PullHooks): Pull {
+export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpened, onPaperLost }: PullHooks): Pull {
   const painter = getPainter()
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   const balls: Ball[] = spots.map(({ x, y, turn }, i) => ({
     sprite: pile.children[i] as HTMLElement,
-    shape: shapeOf(i),
+    shape: shapeOf(i % BALLS.length),
     x,
     y,
     oldX: x,
@@ -78,6 +87,8 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
   const toScreen = (x: number, y: number) => ({ x: (x - BOWL_VIEW.x) * place.scale + place.left, y: (y - BOWL_VIEW.y) * place.scale + place.top })
   const sheetScale = () => Math.min((place.width - SHEET.margin) * SHEET.share, SHEET.widest) / PAPER.width
   const center = () => toBowl(place.width / 2, place.height / 2 - SHEET.aboveMiddle)
+
+  const gliding = () => mode === 'settle' || mode === 'return'
 
   function measure() {
     const { left, top, width } = pile.getBoundingClientRect()
@@ -124,7 +135,7 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
       ball.y += moveY + GRAVITY * seconds * seconds
     }
     const solid = mode === 'jar' ? balls : loose
-    for (let round = 0; round < 10; round++) {
+    for (let round = 0; round < COLLISION_ROUNDS; round++) {
       solid.forEach((a, i) => solid.slice(i + 1).forEach((b) => pushApart(a, b)))
       loose.forEach(keepInside)
     }
@@ -133,10 +144,9 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
       const x = ball.x - ball.oldX
       const y = ball.y - ball.oldY
       const travelled = Math.hypot(x, y)
-      const limit = 16
-      if (travelled > limit) {
-        ball.oldX = ball.x - (x / travelled) * limit
-        ball.oldY = ball.y - (y / travelled) * limit
+      if (travelled > MAX_TRAVEL) {
+        ball.oldX = ball.x - (x / travelled) * MAX_TRAVEL
+        ball.oldY = ball.y - (y / travelled) * MAX_TRAVEL
       }
       if (y < -MAX_RISE) ball.oldY = ball.y + MAX_RISE
       if (travelled < STILL) {
@@ -218,7 +228,7 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
       ball.x = mix(ball.x, BOWL.middle, 1 - Math.exp(-9 * seconds))
       keepInside(ball)
       if (!out && ball.y < OUT_AT) leaveJar()
-      if (ball.y < OUT_AT - 40) startMove('settle')
+      if (ball.y < LIFT_TO) startMove('settle')
     }
   }
 
@@ -234,17 +244,17 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     }
     open = clamp(open, 0, printed ? 1 : OPEN_WITHOUT_NOTE)
     ball.turn = SHEET_TURN * open
-    if (open >= 0.995) finish()
+    if (open >= FLAT_AT) finish()
   }
 
   function step(seconds: number): boolean {
     if (active) {
       if (mode === 'jar') moveInJar(active, seconds)
       else if (mode === 'ball') unfold(active, seconds)
-      else if (mode === 'settle' || mode === 'return') {
+      else if (gliding()) {
         progress += seconds / (mode === 'settle' ? SETTLE_SECONDS : RETURN_SECONDS)
         const t = calm.matches ? 1 : ease(clamp(progress, 0, 1))
-        const goal = mode === 'settle' ? center() : { x: BOWL.middle, y: OUT_AT - 30 }
+        const goal = mode === 'settle' ? center() : { x: BOWL.middle, y: DROP_FROM }
         active.x = mix(from.x, goal.x, t)
         active.y = mix(from.y, goal.y, t)
         active.turn = mix(from.turn, 0, t)
@@ -256,8 +266,8 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
         }
       }
     }
-    const tumbling = tumble(1 / 60)
-    return Boolean(fingers.size || auto || mode === 'settle' || mode === 'return' || (mode === 'ball' && open > 0) || tumbling)
+    const tumbling = tumble(FRAME_MS / 1000)
+    return Boolean(fingers.size || auto || gliding() || (mode === 'ball' && open > 0) || tumbling)
   }
 
   function show() {
@@ -289,7 +299,7 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
 
   function tick(now: number) {
     frame = 0
-    const seconds = clamp(last ? now - last : 1000 / 60, 1, 50) / 1000
+    const seconds = clamp(last ? now - last : FRAME_MS, SHORTEST_FRAME_MS, LONGEST_FRAME_MS) / 1000
     last = now
     if (mode === 'return') measure()
     const moving = step(seconds)
@@ -351,6 +361,7 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
   function arrange() {
     measure()
     painter?.resize(place.width, place.height)
+    if (active && mode === 'ball') Object.assign(active, center())
     show()
   }
 
@@ -364,9 +375,9 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     surface.addEventListener('pointermove', drag, { signal })
     surface.addEventListener('pointerup', release, { signal })
     surface.addEventListener('pointercancel', release, { signal })
-    surface.addEventListener('touchend', crinkle.unlock, { signal })
-    surface.addEventListener('click', crinkle.unlock, { signal })
   }
+  for (const tap of ['touchend', 'click']) addEventListener(tap, crinkle.unlock, { signal, capture: true })
+  painter?.canvas.addEventListener('webglcontextlost', onPaperLost, { signal })
   addEventListener('resize', arrange, { signal })
   document.addEventListener('visibilitychange', hush, { signal })
   if (painter) {
@@ -374,11 +385,12 @@ export function startPull(pile: HTMLElement, spots: Spot[], { draw, onOut, onOpe
     document.body.append(painter.canvas)
   }
   arrange()
+  crinkle.resume()
 
   return {
     openAny() {
       crinkle.unlock()
-      if (auto || mode === 'settle' || mode === 'return' || mode === 'open' || (mode === 'jar' && out)) return
+      if (auto || gliding() || mode === 'open' || (mode === 'jar' && out)) return
       if (!painter || calm.matches) {
         auto = true
         void (mode === 'ball' && printed ? Promise.resolve(true) : draw()).then((note) => {

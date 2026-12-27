@@ -22,13 +22,14 @@ type Props = {
   account: ReactNode
   clearNotice: () => void
   onDraw: (jar: Jar) => Promise<Note | undefined>
+  onDrawEnd: () => void
   onOpened: (note: Note) => void
   onSettle: (id: string, outcome: Outcome, done: () => void) => void
   onAdd: (note: NewNote, done: () => void) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
 
-export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onOpened, onSettle, onAdd, onEdit }: Props) {
+export function Jars({ text, language, notes, notice, busy, account, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onEdit }: Props) {
   const [page, setPage] = useState<Page>({ at: 'shelf' })
   const [query, setQuery] = useState('')
   const inJar = (jar: Jar) => notes.filter((note) => note.jar === jar.id && note.state === 'jar')
@@ -66,6 +67,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
                     color={jar.color}
                     notes={count}
                     onDraw={() => onDraw(jar)}
+                    onDrawEnd={onDrawEnd}
                     onOpened={(note) => {
                       onOpened(note)
                       go({ at: 'note', jar, id: note.id })
@@ -265,10 +267,15 @@ function NoteDetail({ text, language, note, onEdit, onSettle }: {
   onSettle: (outcome: Outcome) => void
 }) {
   const address = webAddress(note.link)
+  const title = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => title.current?.focus({ preventScroll: true }), [])
   return (
     <>
       <article className="sheet detail">
-        <h1>{note.title}</h1>
+        <h1 ref={title} tabIndex={-1}>
+          {note.title}
+        </h1>
         {note.text && <p className="written">{note.text}</p>}
         {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
         <small>{signature(note, language)}</small>

@@ -234,7 +234,6 @@ header {
   position: absolute;
   top: 0;
   left: 0;
-  width: 33.6%;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
@@ -274,11 +273,6 @@ header {
   left: 18px;
   text-align: center;
   pointer-events: none;
-}
-
-.bowl {
-  max-width: 280px;
-  margin: 14px auto;
 }
 
 .bowl {

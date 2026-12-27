@@ -53,11 +53,14 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const saves = useRef(0)
+  const drawing = useRef(false)
 
   const load = useCallback(
     () =>
       readShared(saves).then(
-        ([person, notes]) => setView({ at: 'signed-in', person, notes }),
+        ([person, notes]) => {
+          if (!drawing.current) setView({ at: 'signed-in', person, notes })
+        },
         (error: unknown) =>
           setView((current) => {
             if (error instanceof SignedOutError) return { at: 'signed-out' }
@@ -101,11 +104,18 @@ export function App() {
 
   async function draw(jar: Jar): Promise<Note | undefined> {
     setNotice(null)
+    drawing.current = true
     try {
       return await drawNote(jar.id)
     } catch (error) {
+      drawing.current = false
       fail(error, error instanceof ChangedError ? text.changed : text.drawOffline)
     }
+  }
+
+  function endDraw() {
+    drawing.current = false
+    void load()
   }
 
   function store(saved: Note) {
@@ -129,6 +139,7 @@ export function App() {
         busy={busy}
         clearNotice={() => setNotice(null)}
         onDraw={draw}
+        onDrawEnd={endDraw}
         onOpened={store}
         onSettle={(id, outcome, done) =>
           run(

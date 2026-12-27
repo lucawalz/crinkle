@@ -1,7 +1,6 @@
 export const PAPER = { width: 180, height: 192 }
 export const BALL_RADIUS = 25
 export const FOLDS = 24
-export const SHAPE_COUNT = 4
 
 const MESH = { columns: 150, rows: 160 }
 const MESH_SEED = 7
@@ -14,6 +13,7 @@ const CREAM = [1, 0.97, 0.9]
 const INK = { line: '#b04a20', text: '#4a3226' }
 const TITLE = { size: 15.5, smallest: 6, leading: 1.2, width: 144, height: 100, middle: 101 }
 const AUTHOR = { size: 8, baseline: 174 }
+const FULLY_FOLDED = -1
 const SHADOW_PASSES = [1, 0]
 const UNIFORMS = ['folds', 'lifts', 'angles', 'view', 'place', 'turn', 'relief', 'shadow', 'size', 'tint', 'open'] as const
 
@@ -78,7 +78,7 @@ function crumple(random: () => number): Shape {
     const lift = unit(base.map((x, i) => (x - dot(base, normal) * normal[i]) * side))
     const fold = { normal, at, lift }
     folds.push(fold)
-    points = points.map((p) => foldPoint(p, [fold], -1))
+    points = points.map((p) => foldPoint(p, [fold], FULLY_FOLDED))
   }
   const extents: number[] = []
   for (let i = 0; i <= EXTENT_STEPS; i++) {
@@ -95,8 +95,7 @@ function crumple(random: () => number): Shape {
 
 const shapes: Shape[] = []
 
-export function shapeOf(ball: number): Shape {
-  const index = ball % SHAPE_COUNT
+export function shapeOf(index: number): Shape {
   return (shapes[index] ??= crumple(seeded(index + 1)))
 }
 
