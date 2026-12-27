@@ -877,6 +877,24 @@ test('one search is sent once typing pauses, and an old answer never replaces a 
   expect(asked()).toHaveLength(2)
 })
 
+test('another search never shows the results of the last one, and a broken poster becomes a placeholder', async () => {
+  answers[search('papier')] = { status: 200, body: [paperMoon] }
+  answers[search('nacht')] = { status: 200, body: [nightTrain] }
+  hold(search('nacht'))
+  render(<App />)
+  await press('New idea')
+  await write('Idea', 'papier')
+  const match = await screen.findByRole('button', { name: /Papiermond/ })
+  fireEvent.error(match.querySelector('img')!)
+  expect(match.querySelector('img')).toBeNull()
+  expect(match.querySelector('.cover .icon')).toBeTruthy()
+  await write('Idea', 'papierm')
+  expect(screen.getByRole('button', { name: /Papiermond/ })).toBeTruthy()
+  await write('Idea', 'nacht')
+  expect(screen.queryByRole('button', { name: /Papiermond/ })).toBeNull()
+  expect(screen.getByRole('list', { name: 'Search' }).getAttribute('aria-busy')).toBe('true')
+})
+
 test('without matches or without TMDB an idea is saved as typed', async () => {
   answers[search('Nachtzug')] = { status: 502, body: { error: 'titles unavailable' } }
   answers[search('Nachtzüge')] = { status: 200, body: [] }
@@ -980,6 +998,7 @@ test('a book is picked by cover, author and year, starting from the shelf', asyn
   await write('Idea', 'flusskreb')
   await press('Books')
   const match = await vi.waitFor(() => screen.getByRole('button', { name: /Flusskrebse/ }), { timeout: 2000 })
+  fireEvent.load(match.querySelector('img')!)
   expect(match.textContent).toBe('Der Gesang der FlusskrebseWhere the Crawdads SingBook, 2018Delia Owens')
   expect(match.querySelector('img')?.getAttribute('src')).toBe('/api/covers/200')
   expect(screen.getByRole('button', { name: /Maailman mittaajat/ })).toBeTruthy()

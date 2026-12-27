@@ -20,5 +20,6 @@ export function useSearch<Found>(typed: string, search: Search<Found>, pauseMs: 
   }, [query, search, pauseMs])
 
   if (!query) return
-  return { found: answer?.found, searching: answer?.query !== query }
+  const continues = answer && (query.startsWith(answer.query) || answer.query.startsWith(query))
+  return { found: continues ? answer.found : undefined, searching: answer?.query !== query }
 }

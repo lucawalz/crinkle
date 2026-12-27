@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { preconnect } from 'react-dom'
-import { findTitles, imageOf, POSTER_SITE, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import Skeleton from 'react-loading-skeleton'
+import { findTitles, POSTER_SITE, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
+import { Cover } from './Cover.tsx'
 import { Icon } from './Icon.tsx'
 import { TYPING_PAUSES_MS, type MatchSource } from './jars.ts'
 import { longDate, type Language, type Messages } from './messages.ts'
@@ -22,12 +24,6 @@ const SEARCHES: Record<MatchSource, Search<FoundTitle>> = {
   books: (query, cancel) => findTitles('books', query, cancel),
 }
 
-function Cover({ address }: { address: string }) {
-  const [loading, setLoading] = useState(true)
-  const end = () => setLoading(false)
-  return <img src={address} alt="" aria-busy={loading} onLoad={end} onError={end} />
-}
-
 export function Matches({ text, source, typed, onPick }: { text: Messages; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
   if (source === 'titles') preconnect(POSTER_SITE)
   const answer = useSearch(typed, SEARCHES[source], TYPING_PAUSES_MS[source])
@@ -38,9 +34,10 @@ export function Matches({ text, source, typed, onPick }: { text: Messages; sourc
       <ul className="matches skeleton" aria-busy="true" aria-label={text.search}>
         {Array.from({ length: EXPECTED_MATCHES }, (_, i) => (
           <li key={i}>
-            <i />
-            <b />
-            <small />
+            <span className="cover">
+              <Skeleton />
+            </span>
+            <Skeleton count={1.6} />
           </li>
         ))}
       </ul>
@@ -52,7 +49,7 @@ export function Matches({ text, source, typed, onPick }: { text: Messages; sourc
       {answer.found.map(({ kind, id, title, originalTitle, year, poster, people }) => (
         <li key={`${kind} ${id}`}>
           <button type="button" onClick={() => onPick({ kind, id })}>
-            {poster ? <Cover address={imageOf(kind, poster)} /> : <i aria-hidden="true" />}
+            <Cover kind={kind} poster={poster} />
             <b>{title || originalTitle}</b>
             {title && originalTitle !== title && <small>{originalTitle}</small>}
             <small>{[text.kinds[kind], year].filter(Boolean).join(', ')}</small>
@@ -70,7 +67,7 @@ export function TitleFacts({ text, language, title, kind, about }: { text: Messa
   const facts = [text.kinds[kind], about.year, about.runtime > 0 && text.minutes(about.runtime), about.rating > 0 && `★ ${rating.format(about.rating)}`]
   return (
     <section className="facts">
-      {about.poster && <img src={imageOf(kind, about.poster)} alt="" />}
+      {about.poster && <Cover kind={kind} poster={about.poster} />}
       <div>
         <p>{facts.filter(Boolean).join(', ')}</p>
         {about.originalTitle !== title && <p>{kind === 'book' ? about.originalTitle : text.originalTitle(about.originalTitle)}</p>}

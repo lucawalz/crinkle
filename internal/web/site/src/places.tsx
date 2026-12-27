@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { findPlaces, isOnMap, titleOf, type Note, type NoteChange, type Place, type Position, type Route } from './api.ts'
+import Skeleton from 'react-loading-skeleton'
 import { JARS, TYPING_PAUSES_MS, type Jar } from './jars.ts'
 import type { View } from './map.ts'
 import type { Language, Messages } from './messages.ts'
@@ -248,8 +249,8 @@ export function FoundPlaces({ text, language, typed, unavailable, onPick }: { te
       <ul className="places skeleton" aria-busy="true" aria-label={text.searchPlace}>
         {Array.from({ length: EXPECTED_PLACES }, (_, i) => (
           <li key={i}>
-            <b />
-            <small />
+            <Skeleton width="70%" />
+            <Skeleton width="45%" />
           </li>
         ))}
       </ul>

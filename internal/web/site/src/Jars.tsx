@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { imageOf, mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
+import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
+import { Cover } from './Cover.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, settledOn, signature, type Language, type Messages } from './messages.ts'
@@ -437,7 +438,7 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
                 {note.state === 'jar' && jar.matchSource && !note.match && !note.waiting && <small className="mark">{text.whichOne[jar.matchSource]}</small>}
                 <small>{settledOn(note, text, language) ?? `${note.author}, ${month.format(new Date(note.createdAt))}`}</small>
               </span>
-              {note.match?.about?.poster && <img src={imageOf(note.match.kind, note.match.about.poster)} alt="" loading="lazy" />}
+              {note.match?.about?.poster && <Cover kind={note.match.kind} poster={note.match.about.poster} lazy />}
             </button>
           </li>
         ))}
