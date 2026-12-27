@@ -82,7 +82,6 @@ type tmdbClient struct {
 	url      string
 	token    string
 	services []streamingService
-	http     http.Client
 }
 
 type tmdbName struct {
@@ -135,20 +134,26 @@ type tmdbVideo struct {
 }
 
 func (c *tmdbClient) get(ctx context.Context, path string, query url.Values, into any) error {
-	ctx, cancel := context.WithTimeout(ctx, tmdbTimeout)
+	return getJSON(ctx, tmdbTimeout, c.url+path+"?"+query.Encode(), c.token, into)
+}
+
+func getJSON(ctx context.Context, timeout time.Duration, address, token string, into any) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url+path+"?"+query.Encode(), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Authorization", "Bearer "+c.token)
-	response, err := c.http.Do(request)
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("tmdb answered %s to %s", response.Status, path)
+		return fmt.Errorf("%s answered %s to %s", request.URL.Host, response.Status, request.URL.Path)
 	}
 	return json.NewDecoder(response.Body).Decode(into)
 }

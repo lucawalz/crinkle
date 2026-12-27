@@ -23,6 +23,7 @@ import (
 const (
 	googleIssuer             = "https://accounts.google.com"
 	tmdbURL                  = "https://api.themoviedb.org/3"
+	openLibraryURL           = "https://openlibrary.org"
 	listenAddress            = ":8080"
 	day                      = 24 * time.Hour
 	defaultIdleLimit         = 90 * day
@@ -83,6 +84,7 @@ func run() error {
 		ClientSecret:      os.Getenv("GOOGLE_CLIENT_SECRET"),
 		TMDBURL:           tmdbURL,
 		TMDBToken:         tmdbToken,
+		OpenLibraryURL:    openLibraryURL,
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
 		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultStreamingServices),
 		IdleLimit:         idleLimit,

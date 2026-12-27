@@ -37,6 +37,7 @@ type world struct {
 	pool   *pgxpool.Pool
 	google *google
 	tmdb   *tmdb
+	books  *library
 	app    *web.App
 	offset atomic.Int64
 	server *httptest.Server
@@ -54,6 +55,7 @@ func newWorld(t *testing.T, allowed ...string) *world {
 	w.google = startGoogle(t, w.now)
 	w.google.set(func(g *google) { g.account = alex })
 	w.tmdb = startTMDB(t)
+	w.books = startLibrary(t)
 	w.start(allowed...)
 	return w
 }
@@ -70,6 +72,7 @@ func (w *world) start(allowed ...string) {
 		ClientSecret:      clientSecret,
 		TMDBURL:           w.tmdb.url,
 		TMDBToken:         tmdbToken,
+		OpenLibraryURL:    w.books.url,
 		AllowedEmails:     allowed,
 		StreamingServices: "Netflix=8,1796; Prime Video = 9 , 2100",
 		IdleLimit:         90 * day,

@@ -47,7 +47,12 @@ var (
 
 func (p *phone) search(query string) []foundTitle {
 	p.t.Helper()
-	response, body := p.send(http.MethodGet, "/api/titles?query="+url.QueryEscape(query))
+	return p.searchAt("/api/titles", query)
+}
+
+func (p *phone) searchAt(path, query string) []foundTitle {
+	p.t.Helper()
+	response, body := p.send(http.MethodGet, path+"?query="+url.QueryEscape(query))
 	var found []foundTitle
 	if err := json.Unmarshal([]byte(body), &found); response.StatusCode != http.StatusOK || err != nil || found == nil {
 		p.t.Fatalf("got %d %q, want a list of titles", response.StatusCode, body)

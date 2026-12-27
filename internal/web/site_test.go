@@ -60,7 +60,7 @@ func TestEveryAnswerCarriesTheSecurityHeaders(t *testing.T) {
 	for _, path := range []string{"/", "/api/me", "/healthz"} {
 		response, _ := phone.send(http.MethodGet, path)
 		policy := response.Header.Get("Content-Security-Policy")
-		for _, rule := range []string{"default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'", "img-src 'self' https://image.tmdb.org;"} {
+		for _, rule := range []string{"default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'", "img-src 'self' https://image.tmdb.org https://covers.openlibrary.org https://archive.org https://*.us.archive.org;"} {
 			if !strings.Contains(policy, rule) {
 				t.Errorf("%s: %q misses %s", path, policy, rule)
 			}

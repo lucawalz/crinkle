@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -35,8 +36,8 @@ const (
 
 var (
 	jars = map[string]jarFeatures{
-		"movies":     {titleMatches: true},
-		"books":      {},
+		"movies":     {matches: []string{kindMovie, kindTV}},
+		"books":      {matches: []string{kindBook}},
 		"activities": {},
 		"cooking":    {},
 		"food":       {},
@@ -48,7 +49,11 @@ var (
 	errNoteTooLong = errors.New("note too long")
 )
 
-type jarFeatures struct{ titleMatches bool }
+type jarFeatures struct{ matches []string }
+
+func (f jarFeatures) accepts(ref *titleRef) bool {
+	return ref == nil || slices.Contains(f.matches, ref.Kind)
+}
 
 type note struct {
 	ID        pgtype.UUID `json:"id"`
@@ -87,7 +92,7 @@ type noteChange struct {
 
 func (n newNote) validate() error {
 	features, known := jars[n.Jar]
-	if !n.ID.Valid || !known || n.Match != nil && !features.titleMatches {
+	if !n.ID.Valid || !known || !features.accepts(n.Match) {
 		return errInvalidNote
 	}
 	return noteChange{Title: &n.Title, Text: &n.Text, Link: &n.Link, Match: n.Match}.validate()
@@ -217,7 +222,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "find the note to edit", err)
 		return
 	}
-	if change.Match != nil && !jars[stored.Jar].titleMatches {
+	if !jars[stored.Jar].accepts(change.Match) {
 		refuseNote(w, errInvalidNote)
 		return
 	}
@@ -303,7 +308,7 @@ func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, cand
 		SELECT name FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		WHERE jar = $1 AND `+heldByJar+` AND notes.id <> $5 AND CASE
-			WHEN $4::bigint IS NULL THEN $2 IN (wording, lower(about->>'title'))
+			WHEN $4::bigint IS NULL THEN $2 IN (wording, lower(coalesce(nullif(about->>'title', ''), about->>'originalTitle')))
 			ELSE title_kind = $3 AND title_id = $4 END
 		LIMIT 1`, candidate.Jar, wording(candidate.Title), kind, titleID, candidate.ID).Scan(&author)
 	if errors.Is(err, pgx.ErrNoRows) {

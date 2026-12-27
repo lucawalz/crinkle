@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,7 +26,7 @@ type match struct {
 }
 
 func (r titleRef) validate() error {
-	if r.Kind != kindMovie && r.Kind != kindTV || r.ID <= 0 {
+	if !slices.Contains([]string{kindMovie, kindTV, kindBook}, r.Kind) || r.ID <= 0 {
 		return errInvalidNote
 	}
 	return nil
@@ -45,23 +46,25 @@ func (m *match) ref() *titleRef {
 	return &m.titleRef
 }
 
-func (s *server) searchTitles(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("query"))
-	if utf8.RuneCountInString(query) > maxTitleLength {
-		refuseNote(w, errNoteTooLong)
-		return
+func searchTitles(search func(context.Context, string) ([]foundTitle, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		query := strings.TrimSpace(r.URL.Query().Get("query"))
+		if utf8.RuneCountInString(query) > maxTitleLength {
+			refuseNote(w, errNoteTooLong)
+			return
+		}
+		if query == "" {
+			writeJSON(w, http.StatusOK, []foundTitle{})
+			return
+		}
+		found, err := search(r.Context(), query)
+		if err != nil {
+			slog.WarnContext(r.Context(), "searching for titles failed", "error", err)
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "titles unavailable"})
+			return
+		}
+		writeJSON(w, http.StatusOK, found)
 	}
-	if query == "" {
-		writeJSON(w, http.StatusOK, []foundTitle{})
-		return
-	}
-	found, err := s.tmdb.search(r.Context(), query)
-	if err != nil {
-		slog.WarnContext(r.Context(), "searching for titles failed", "error", err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "titles unavailable"})
-		return
-	}
-	writeJSON(w, http.StatusOK, found)
 }
 
 func (s *server) knowTitle(ctx context.Context, ref *titleRef) error {
@@ -82,7 +85,11 @@ func (s *server) knowTitle(ctx context.Context, ref *titleRef) error {
 }
 
 func (s *server) fetchTitle(ctx context.Context, ref titleRef) error {
-	about, err := s.tmdb.details(ctx, ref)
+	details := s.tmdb.details
+	if ref.Kind == kindBook {
+		details = s.library.details
+	}
+	about, err := details(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -103,7 +110,7 @@ func (s *server) refreshTitles(ctx context.Context) error {
 	}
 	rows, _ := s.pool.Query(ctx, `
 		SELECT kind, id FROM titles WHERE refreshed_at <= $1 OR about -> 'streaming' IS NULL
-		OR refreshed_at <= $2 AND EXISTS (SELECT FROM notes WHERE title_kind = titles.kind AND title_id = titles.id AND `+heldByJar+`)`,
+		OR kind <> '`+kindBook+`' AND refreshed_at <= $2 AND EXISTS (SELECT FROM notes WHERE title_kind = titles.kind AND title_id = titles.id AND `+heldByJar+`)`,
 		due, s.config.Now().Add(-refreshHeldAfter))
 	refs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[titleRef])
 	if err != nil {
