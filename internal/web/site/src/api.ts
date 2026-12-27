@@ -81,6 +81,6 @@ export async function drawNote(jar: Jar['id']): Promise<Note> {
   return (await request('POST', `/api/jars/${jar}/draw`)).json()
 }
 
-export async function settleNote(id: string, state: Outcome): Promise<Note> {
-  return (await request('PUT', `/api/notes/${id}/state`, { state })).json()
+export async function settleNote({ id, state: from }: Note, state: Outcome): Promise<Note> {
+  return (await request('PUT', `/api/notes/${id}/state`, { from, state })).json()
 }

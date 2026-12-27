@@ -412,14 +412,13 @@ test.each([
   ['Throw away', 'binned', 'Thrown away.', '1 note', binnedMoon],
   ['Back in the jar', 'jar', 'It is back in the jar.', '2 notes', moon],
 ])('an open note can be settled with %s', async (label, state, message, left, settled) => {
-  const request = settleMoon
   holds(lighthouse, openMoon)
-  answers[request] = { status: 200, body: settled }
+  answers[settleMoon] = { status: 200, body: settled }
   render(<App />)
   await press('To the open note')
   await press(label)
   expect((await screen.findByRole('status')).textContent).toBe(message)
-  expect(sent).toEqual([{ request, content: { state } }])
+  expect(sent).toEqual([{ request: settleMoon, content: { from: 'open', state } }])
   expect(screen.getByText(left)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Open any note' })).toBeTruthy()
 })
@@ -506,7 +505,7 @@ test.each([
   await write('Comment', 'Wunderbar')
   await press('Save')
   expect(await screen.findByText('Wunderbar')).toBeTruthy()
-  expect(sent.map(({ content }) => content)).toEqual([{ state: 'done' }, { comment: 'Wunderbar' }])
+  expect(sent.map(({ content }) => content)).toEqual([{ from: note.state, state: 'done' }, { comment: 'Wunderbar' }])
 })
 
 test('a comment can be changed later and stays in the form when saving fails', async () => {

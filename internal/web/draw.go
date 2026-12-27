@@ -93,6 +93,7 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var wanted struct {
+		From  string `json:"from"`
 		State string `json:"state"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxStateBytes)).Decode(&wanted); err != nil || allowedBefore[wanted.State] == nil {
@@ -104,8 +105,9 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, settleErr := s.pool.Exec(r.Context(), `
-		UPDATE notes SET state = $2, settled_at = CASE WHEN $2 = $4 THEN NULL ELSE $5::timestamptz END
-		WHERE id = $1 AND state = ANY ($3)`, id, wanted.State, allowedBefore[wanted.State], stateInJar, s.config.Now())
+		UPDATE notes SET state = $2, settled_at = CASE WHEN $2 = $5 THEN NULL ELSE $6::timestamptz END
+		WHERE id = $1 AND state = $3 AND state = ANY ($4)`,
+		id, wanted.State, wanted.From, allowedBefore[wanted.State], stateInJar, s.config.Now())
 	var conflict *pgconn.PgError
 	duplicate := errors.As(settleErr, &conflict) && conflict.Code == uniqueViolation
 	if settleErr != nil && !duplicate {

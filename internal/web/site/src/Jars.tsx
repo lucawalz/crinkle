@@ -30,7 +30,7 @@ type Props = {
   onDraw: (jar: Jar) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onSettle: (id: string, outcome: Outcome, done: () => void) => void
+  onSettle: (note: Note, outcome: Outcome, done: () => void) => void
   onAdd: (note: NewNote, done: () => void) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
 }
@@ -170,7 +170,7 @@ export function Jars({ text, language, notes, notice, busy, account, clearNotice
           onComment={() => go({ at: 'comment', jar, id: note.id })}
           onAgain={(copy) => onAdd(copy, () => setPage(origin))}
           onSettle={(outcome) =>
-            onSettle(note.id, outcome, () => {
+            onSettle(note, outcome, () => {
               if (outcome === 'done') setQuery('')
               else setPage(origin)
             })

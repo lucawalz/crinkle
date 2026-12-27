@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	binLimit = 30 * day
-	moment   = time.Minute
+	binLimit  = 30 * day
+	tolerance = time.Minute
 )
 
 func (p *phone) wantOnlyNoteIs(state string) note {
@@ -45,7 +45,7 @@ func TestADoneNoteBecomesAMemoryWithItsDate(t *testing.T) {
 		if memory.SettledAt == nil {
 			t.Fatalf("%s: got no date in %+v", from, memory)
 		}
-		if age := doneBy.Sub(*memory.SettledAt); age < 0 || age > moment {
+		if age := doneBy.Sub(*memory.SettledAt); age < 0 || age > tolerance {
 			t.Errorf("%s: done at %s, want %s", from, memory.SettledAt, doneBy)
 		}
 	}
@@ -94,7 +94,7 @@ func TestABinnedNoteIsRecoverableFor30Days(t *testing.T) {
 	first.mustAdd(firstID, "Papiermond")
 	w.wait(2 * binLimit)
 	first.mustSettle(firstID, "binned")
-	w.wait(binLimit - moment)
+	w.wait(binLimit - tolerance)
 	if binned := second.wantOnlyNoteIs("binned"); binned.SettledAt == nil {
 		t.Errorf("got no date in %+v", binned)
 	}
@@ -104,7 +104,7 @@ func TestABinnedNoteIsRecoverableFor30Days(t *testing.T) {
 	}
 	first.mustSettle(firstID, "binned")
 	w.wait(binLimit)
-	if status, body := first.settle(firstID, "jar"); status != http.StatusNotFound {
+	if status, body := first.settleFrom(firstID, "binned", "jar"); status != http.StatusNotFound {
 		t.Errorf("after 30 days: got %d %q, want 404", status, body)
 	}
 }

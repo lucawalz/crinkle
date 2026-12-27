@@ -21,7 +21,18 @@ func (p *phone) draw() note {
 
 func (p *phone) settle(id, state string) (int, string) {
 	p.t.Helper()
-	return p.sendJSON(http.MethodPut, "/api/notes/"+id+"/state", fields{"state": state})
+	seen := "jar"
+	for _, note := range p.notes() {
+		if note.ID == id {
+			seen = note.State
+		}
+	}
+	return p.settleFrom(id, seen, state)
+}
+
+func (p *phone) settleFrom(id, seen, state string) (int, string) {
+	p.t.Helper()
+	return p.sendJSON(http.MethodPut, "/api/notes/"+id+"/state", fields{"from": seen, "state": state})
 }
 
 func (p *phone) mustSettle(id, state string) {
@@ -190,5 +201,30 @@ func TestSimultaneousDrawsOfTheLastNoteBothGetIt(t *testing.T) {
 			t.Fatalf("got %v, want the note twice", statuses)
 		}
 		first.mustSettle(firstID, "jar")
+	}
+}
+
+func TestAStaleScreenDoesNotUndoWhatTheOtherPersonDid(t *testing.T) {
+	_, first, second := couple(t)
+	first.mustAdd(firstID, "Papiermond")
+	for _, test := range []struct{ now, seen, wanted string }{
+		{"open", "jar", "done"},
+		{"open", "jar", "binned"},
+		{"open", "binned", "jar"},
+		{"binned", "open", "jar"},
+	} {
+		if test.now == "open" {
+			first.draw()
+		} else {
+			first.mustSettle(firstID, test.now)
+		}
+		if status, body := second.settleFrom(firstID, test.seen, test.wanted); status != http.StatusConflict {
+			t.Errorf("%+v: got %d %q, want 409", test, status, body)
+		}
+		first.wantOnlyNoteIs(test.now)
+	}
+	first.mustSettle(firstID, "jar")
+	if status, body := first.settleFrom(firstID, "binned", "jar"); status != http.StatusOK {
+		t.Errorf("sending it again: got %d %q, want 200", status, body)
 	}
 }

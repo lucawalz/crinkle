@@ -140,9 +140,9 @@ export function App() {
         onDraw={draw}
         onDrawEnd={endDraw}
         onOpened={store}
-        onSettle={(id, outcome, done) =>
+        onSettle={(note, outcome, done) =>
           run(
-            () => settleNote(id, outcome),
+            () => settleNote(note, outcome),
             (saved) => {
               store(saved)
               setNotice({ role: 'status', text: text.settled[outcome] })
