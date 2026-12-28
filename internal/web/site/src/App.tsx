@@ -305,7 +305,7 @@ export function App() {
         }
         account={
           <>
-            <h1>{text.hello(view.person.name.split(' ')[0])}</h1>
+            <h1>{text.hello(view.person.name)}</h1>
             <button type="button" className="plain" onClick={() => run(signOut, endSession)}>
               {text.signOut}
             </button>

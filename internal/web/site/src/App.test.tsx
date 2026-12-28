@@ -116,11 +116,18 @@ function holds(...notes: unknown[]) {
   answers['GET /api/notes'] = { status: 200, body: notes }
 }
 
-test('the account greets with the first name only', async () => {
+test('people are shown with their first name only', async () => {
+  holds({ ...recipe, author: 'Robin Muster' })
   answers['GET /api/me'] = { status: 200, body: { id: 1, name: 'Alex Muster' } }
   render(<App />)
   await press('Account')
   expect(screen.getByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
+  cleanup()
+  render(<App />)
+  await openJar('Cooking')
+  expect((await screen.findByRole('button', { name: /Omas Pfannkuchen/ })).textContent).toContain('Robin, ')
+  await press(/Omas Pfannkuchen/)
+  expect(screen.getByText(/^Robin, /)).toBeTruthy()
 })
 
 test('a signed-in person sees their name on the account page', async () => {

@@ -3,13 +3,15 @@ import type { Jar } from './jars.ts'
 
 type JarHints = Partial<Record<Jar['id'], string>>
 
+export const firstName = (name: string) => name.split(' ')[0]
+
 export const messages = {
   en: {
-    tagline: 'Ideas for two, crumpled up in jars.',
+    tagline: 'Reach in. Head out.',
     signIn: 'Sign in with Google',
     refused: 'This Google account has no access to Crinkle.',
     failed: 'Signing in did not work. Please try again.',
-    hello: (name: string) => `Hello, ${name}`,
+    hello: (name: string) => `Hello, ${firstName(name)}`,
     signOut: 'Sign out',
     signOutOthers: 'Sign out my other devices',
     othersSignedOut: 'Your other devices are signed out.',
@@ -87,7 +89,7 @@ export const messages = {
     placesFrom: 'Place search',
     privacy: 'Privacy',
     saved: (jar: string) => `It is in the jar “${jar}”.`,
-    duplicate: (author: string) => `This is already in the jar, added by ${author}.`,
+    duplicate: (author: string) => `This is already in the jar, added by ${firstName(author)}.`,
     tooLong: 'That is too long. Please shorten it.',
     keptOnPhone: 'Crinkle cannot be reached. The note is kept on this phone and sent later.',
     keptUntilSignIn: 'The note is kept on this phone and sent after you sign in.',
@@ -120,11 +122,11 @@ export const messages = {
     reallyDeletePhoto: 'Delete this photo for both of you?',
   },
   de: {
-    tagline: 'Ideen für zwei, zerknüllt im Glas.',
+    tagline: 'Reingreifen. Rausgehen.',
     signIn: 'Mit Google anmelden',
     refused: 'Dieses Google-Konto hat keinen Zugang zu Crinkle.',
     failed: 'Die Anmeldung hat nicht geklappt. Bitte noch einmal versuchen.',
-    hello: (name: string) => `Hallo, ${name}`,
+    hello: (name: string) => `Hallo, ${firstName(name)}`,
     signOut: 'Abmelden',
     signOutOthers: 'Meine anderen Geräte abmelden',
     othersSignedOut: 'Deine anderen Geräte sind abgemeldet.',
@@ -202,7 +204,7 @@ export const messages = {
     placesFrom: 'Ortssuche',
     privacy: 'Datenschutz',
     saved: (jar: string) => `Liegt im Glas „${jar}“.`,
-    duplicate: (author: string) => `Das liegt schon im Glas, von ${author}.`,
+    duplicate: (author: string) => `Das liegt schon im Glas, von ${firstName(author)}.`,
     tooLong: 'Das ist zu lang. Bitte kürzen.',
     keptOnPhone: 'Crinkle ist nicht erreichbar. Der Zettel bleibt auf diesem Handy und wird später gesendet.',
     keptUntilSignIn: 'Der Zettel bleibt auf diesem Handy und wird nach der Anmeldung gesendet.',
@@ -250,7 +252,7 @@ export function explainRefusal(refused: Refusal, text: Messages): string {
 
 export function signature(note: Note, language: Language): string {
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' })
-  return `${note.author}, ${time.format(new Date(note.createdAt))}`
+  return `${firstName(note.author)}, ${time.format(new Date(note.createdAt))}`
 }
 
 export function longDate(moment: string, language: Language): string {
