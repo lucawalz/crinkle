@@ -1,24 +1,27 @@
-import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
 const localServer = 'http://127.0.0.1:8080'
-const MAP_FILES = 'assets/map'
+const MAP_FILES = ['assets/map*']
 
-function serviceWorker(): Plugin {
-  return {
-    name: 'service-worker',
-    apply: 'build',
-    enforce: 'post',
-    generateBundle(_, bundle) {
-      const files = ['/', '/favicon.ico', '/icon-192.png', ...Object.keys(bundle).filter((name) => name.startsWith('assets/') && !name.startsWith(MAP_FILES)).map((name) => `/${name}`)]
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const FILES = ${JSON.stringify(files)}\n${readFileSync('src/sw.js', 'utf8')}` })
-    },
-  }
-}
+const offline = VitePWA({
+  registerType: 'autoUpdate',
+  injectRegister: false,
+  manifest: false,
+  workbox: {
+    globPatterns: ['index.html', 'favicon.ico', 'icon-192.png', 'assets/*'],
+    globIgnores: MAP_FILES,
+    navigateFallbackDenylist: [/^\/(api|auth)\//, /^\/healthz$/],
+    skipWaiting: true,
+    clientsClaim: true,
+    inlineWorkboxRuntime: true,
+    sourcemap: false,
+  },
+})
 
 export default defineConfig({
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), offline],
   build: { assetsInlineLimit: 0 },
   server: { proxy: { '/api': localServer, '/auth': localServer } },
 })

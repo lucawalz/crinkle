@@ -1165,6 +1165,31 @@ small a {
   scroll-snap-stop: always;
 }
 
+.starting {
+  animation: none;
+  opacity: 1;
+}
+
+.starting label {
+  visibility: hidden;
+}
+
+.starting .swipe {
+  --reach: max(min(40.2cqw, (100cqh - 128px) / 1.85, 230px), 60px);
+  position: relative;
+  container-type: size;
+  overflow: visible;
+}
+
+.starting svg {
+  position: absolute;
+  top: calc(max((100cqh - 128px) / 2, 0.95 * var(--reach)) - var(--reach));
+  left: calc(50% - var(--reach));
+  width: calc(2 * var(--reach));
+  height: calc(2 * var(--reach));
+  overflow: visible;
+}
+
 .bowl {
   position: relative;
   height: 100%;

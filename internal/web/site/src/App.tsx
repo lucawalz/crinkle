@@ -70,16 +70,16 @@ function knownShared(): Shared | undefined {
   return person && { person, notes: knownNotes() }
 }
 
-export function App() {
+export function App({ starting = '' }: { starting?: string }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always', refetchOnReconnect: true } } }))
   return (
     <QueryClientProvider client={client}>
-      <Crinkle />
+      <Crinkle starting={starting} />
     </QueryClientProvider>
   )
 }
 
-function Crinkle() {
+function Crinkle({ starting }: { starting: string }) {
   const client = useQueryClient()
   const [language] = useState(browserLanguage)
   const text = messages[language]
@@ -344,9 +344,11 @@ function Crinkle() {
     )
   }
 
+  if (shared === undefined && !isFetched) return <div dangerouslySetInnerHTML={{ __html: starting }} />
+
   return (
     <main className="welcome">
-      {(shared === null || isFetched) && <img src="/icon-512.png" alt="" width="160" height="160" />}
+      <img src="/icon-512.png" alt="" width="160" height="160" />
       {shared === null && (
         <>
           <h1>Crinkle</h1>
@@ -357,7 +359,7 @@ function Crinkle() {
           {waitingNotes().some(({ refused }) => !refused) && <p role="status">{text.keptUntilSignIn}</p>}
         </>
       )}
-      {shared === undefined && isFetched && (
+      {shared === undefined && (
         <>
           <h1>Crinkle</h1>
           <p>{text.unreachable}</p>
