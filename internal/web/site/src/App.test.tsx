@@ -130,6 +130,13 @@ test('people are shown with their first name only', async () => {
   expect(screen.getByText(/^Robin, /)).toBeTruthy()
 })
 
+test('an empty jar keeps its list button and opens an empty list', async () => {
+  holds()
+  render(<App />)
+  await press('See all notes')
+  expect(screen.getByText('Nothing in here yet.')).toBeTruthy()
+})
+
 test('a signed-in person sees their name on the account page', async () => {
   render(<App />)
   await press('Account')

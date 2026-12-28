@@ -56,7 +56,6 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
     return { held, open, folded, drawable, offersDraw: Boolean(folded || drawable) }
   }
   const { held, open, folded, drawable, offersDraw } = stateOf(front)
-  const settled = notes.some((note) => note.jar === front.id && note.settledAt)
   const limited = drawable && front.matchSource === 'titles'
   const onlyResting = !open && !drawable && held.some((note) => note.resting)
 
@@ -159,7 +158,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
         })}
       </div>
       <div className={out ? 'bar out' : 'bar'}>
-        {!out && (held.length > 0 || settled) && <IconButton shape="list" label={text.seeAll} onClick={() => onList(front)} />}
+        {!out && <IconButton shape="list" label={text.seeAll} onClick={() => onList(front)} />}
         <div>
           {out && <p role="status">{text.pullApart}</p>}
           {out ? (
