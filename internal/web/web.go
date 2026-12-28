@@ -36,6 +36,10 @@ type Config struct {
 	CoversURL         string
 	PlacesURL         string
 	PlacesKey         string
+	InstagramURL      string
+	ModelURL          string
+	ModelKey          string
+	ModelName         string
 	AllowedEmails     []string
 	StreamingServices string
 	IdleLimit         time.Duration
@@ -54,13 +58,19 @@ type server struct {
 	library libraryClient
 	places  placesClient
 	covers  *coverStore
+	ideas   *ideasClient
+	arrived chan struct{}
+
+	captions *captionClient
 
 	decoding sync.Mutex
 }
 
 type App struct {
 	http.Handler
-	Refresh func(context.Context) error
+	Refresh    func(context.Context) error
+	ReadShares func(context.Context) error
+	Arrived    <-chan struct{}
 }
 
 func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
@@ -77,7 +87,13 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	if err := migrate(ctx, pool); err != nil {
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
-	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, places: placesClient{url: config.PlacesURL, key: config.PlacesKey}, covers: newCoverStore(config.CoversURL)}
+	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, places: placesClient{url: config.PlacesURL, key: config.PlacesKey}, covers: newCoverStore(config.CoversURL), arrived: make(chan struct{}, 1)}
+	if s.ideas, err = newIdeasClient(config.ModelURL, config.ModelKey, config.ModelName); err != nil {
+		return nil, err
+	}
+	if config.InstagramURL != "" {
+		s.captions = newCaptionClient(config.InstagramURL)
+	}
 	if err := s.endRemovedAccess(ctx); err != nil {
 		return nil, fmt.Errorf("end the access of removed people: %w", err)
 	}
@@ -110,7 +126,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	mux.Handle("/api/", s.requireSession(api))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("/", s.site)
-	return &App{gzhttp.GzipHandler(secure(http.NewCrossOriginProtection().Handler(mux))), s.refresh}, nil
+	return &App{gzhttp.GzipHandler(secure(http.NewCrossOriginProtection().Handler(mux))), s.refresh, s.readShares, s.arrived}, nil
 }
 
 func (s *server) refresh(ctx context.Context) error {

@@ -30,7 +30,8 @@ const (
 			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about, 'checkedAt', refreshed_at) END,
 			CASE WHEN latitude IS NOT NULL THEN jsonb_build_object('name', place_name, 'latitude', latitude, 'longitude', longitude, 'googleId', google_place_id) END, route,
 			` + isOpen + ` AND coalesce(NOT $1::bigint = ANY (unfolded_by), false),
-			array(SELECT photos.id FROM photos WHERE note_id = notes.id ORDER BY position)
+			array(SELECT photos.id FROM photos WHERE note_id = notes.id ORDER BY position),
+			unchecked, coalesce((SELECT shares.text FROM shares WHERE shares.id = share_id), ''), versions
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		`
@@ -49,6 +50,7 @@ var (
 
 	errInvalidNote = errors.New("invalid note")
 	errNoteTooLong = errors.New("note too long")
+	errNoteExists  = errors.New("note exists")
 )
 
 type jarFeatures struct {
@@ -78,6 +80,10 @@ type note struct {
 	Folded    bool        `json:"folded"`
 
 	Photos []pgtype.UUID `json:"photos"`
+
+	Unchecked bool                   `json:"unchecked"`
+	Original  string                 `json:"original"`
+	Versions  map[string]noteVersion `json:"versions"`
 }
 
 type newNote struct {
@@ -193,11 +199,11 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "look for a note sent before", err)
 		return
 	}
-	added := note{ID: content.ID, Jar: content.Jar, Title: content.Title}
+	candidate := note{ID: content.ID, Jar: content.Jar, Title: content.Title}
 	if content.Match != nil {
-		added.Match = &match{titleRef: *content.Match}
+		candidate.Match = &match{titleRef: *content.Match}
 	}
-	if s.refusedAsDuplicate(w, r, added) {
+	if s.refusedAsDuplicate(w, r, candidate) {
 		return
 	}
 	if err := s.knowTitle(r.Context(), content.Match); err != nil {
@@ -208,19 +214,13 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 	if !content.CreatedAt.IsZero() && content.CreatedAt.Before(createdAt) {
 		createdAt = content.CreatedAt
 	}
-	kind, titleID := content.Match.columns()
-	placeName, latitude, longitude, googleID := content.Place.columns()
-	created, err := s.pool.Exec(r.Context(), `
-		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id, place_name, latitude, longitude, route, google_place_id, located_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $15::text IS NOT NULL THEN $16::timestamptz END) ON CONFLICT DO NOTHING`,
-		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
-		currentSession(r).personID, createdAt, kind, titleID, placeName, latitude, longitude, content.Route, googleID, s.config.Now())
+	added, err := s.insertNote(r.Context(), s.pool, content, currentSession(r).personID, createdAt, nil)
 	if err != nil {
 		failRequest(w, r, "add a note", err)
 		return
 	}
 	stored, err = s.findNote(r, content.ID)
-	if errors.Is(err, pgx.ErrNoRows) && s.refusedAsDuplicate(w, r, added) {
+	if errors.Is(err, pgx.ErrNoRows) && s.refusedAsDuplicate(w, r, candidate) {
 		return
 	}
 	if err != nil {
@@ -228,10 +228,40 @@ func (s *server) addNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusOK
-	if created.RowsAffected() > 0 {
+	if added {
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, stored)
+}
+
+type noteVersion struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+}
+
+type noteOrigin struct {
+	shareID  int64
+	versions map[string]noteVersion
+}
+
+type executor interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
+func (s *server) insertNote(ctx context.Context, db executor, content newNote, authorID int64, createdAt time.Time, origin *noteOrigin) (added bool, err error) {
+	var shareID *int64
+	var versions map[string]noteVersion
+	if origin != nil {
+		shareID, versions = &origin.shareID, origin.versions
+	}
+	kind, titleID := content.Match.columns()
+	placeName, latitude, longitude, googleID := content.Place.columns()
+	created, err := db.Exec(ctx, `
+		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id, place_name, latitude, longitude, route, google_place_id, located_at, share_id, unchecked, versions)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $15::text IS NOT NULL THEN $16::timestamptz END, $17, $17::bigint IS NOT NULL, $18) ON CONFLICT DO NOTHING`,
+		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
+		authorID, createdAt, kind, titleID, placeName, latitude, longitude, content.Route, googleID, s.config.Now(), shareID, versions)
+	return created.RowsAffected() > 0, err
 }
 
 func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
@@ -282,7 +312,7 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	kind, titleID := change.Match.columns()
 	placeName, latitude, longitude, googleID := change.Place.columns()
 	_, err = s.pool.Exec(r.Context(), `
-		UPDATE notes SET title = coalesce($2, title), wording = coalesce($3, wording),
+		UPDATE notes SET unchecked = false, versions = CASE WHEN $2::text IS NULL AND $4::text IS NULL THEN versions END, title = coalesce($2, title), wording = coalesce($3, wording),
 			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment),
 			title_kind = coalesce($7, title_kind), title_id = coalesce($8, title_id),
 			place_name = CASE WHEN $9 THEN $10 ELSE place_name END,
@@ -308,7 +338,10 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteExpired(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM notes WHERE state = $1 AND settled_at <= $2`, stateBinned, s.config.Now().Add(-binLimit))
+	if _, err := s.pool.Exec(ctx, `DELETE FROM notes WHERE state = $1 AND settled_at <= $2`, stateBinned, s.config.Now().Add(-binLimit)); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM shares WHERE settled_at IS NOT NULL AND NOT EXISTS (SELECT FROM notes WHERE share_id = shares.id)`)
 	return err
 }
 
@@ -341,10 +374,9 @@ func refuseUnknownNote(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown note"})
 }
 
-func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, candidate note) bool {
+func (s *server) findDuplicate(ctx context.Context, candidate note) (author string, err error) {
 	kind, titleID := candidate.Match.ref().columns()
-	var author string
-	err := s.pool.QueryRow(r.Context(), `
+	err = s.pool.QueryRow(ctx, `
 		SELECT name FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		WHERE jar = $1 AND `+heldByJar+` AND notes.id <> $5 AND CASE
@@ -352,11 +384,19 @@ func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, cand
 			ELSE title_kind = $3 AND title_id = $4 END
 		LIMIT 1`, candidate.Jar, wording(candidate.Title), kind, titleID, candidate.ID).Scan(&author)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false
+		return "", nil
 	}
+	return author, err
+}
+
+func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, candidate note) bool {
+	author, err := s.findDuplicate(r.Context(), candidate)
 	if err != nil {
 		failRequest(w, r, "look for a duplicate", err)
 		return true
+	}
+	if author == "" {
+		return false
 	}
 	writeJSON(w, http.StatusConflict, map[string]string{"error": "duplicate", "author": author})
 	return true

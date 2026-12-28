@@ -26,6 +26,9 @@ const (
 	openLibraryURL           = "https://openlibrary.org"
 	coversURL                = "https://covers.openlibrary.org"
 	placesURL                = "https://places.googleapis.com"
+	instagramURL             = "https://www.instagram.com"
+	settingOn                = "on"
+	readingInterval          = time.Minute
 	listenAddress            = ":8080"
 	day                      = 24 * time.Hour
 	defaultIdleLimit         = 90 * day
@@ -83,6 +86,13 @@ func run() error {
 	if placesKey == "" {
 		slog.Warn("GOOGLE_PLACES_KEY is not set, so places cannot be searched")
 	}
+	modelURL, captionsURL := os.Getenv("MODEL_URL"), ""
+	if modelURL == "" {
+		slog.Warn("MODEL_URL is not set, so shares wait for a person")
+	}
+	if os.Getenv("REEL_CAPTIONS") == settingOn {
+		captionsURL = instagramURL
+	}
 	app, err := web.New(startCtx, pool, web.Config{
 		PublicURL:         os.Getenv("PUBLIC_URL"),
 		Issuer:            googleIssuer,
@@ -94,6 +104,10 @@ func run() error {
 		CoversURL:         coversURL,
 		PlacesURL:         placesURL,
 		PlacesKey:         placesKey,
+		InstagramURL:      captionsURL,
+		ModelURL:          modelURL,
+		ModelKey:          os.Getenv("MODEL_KEY"),
+		ModelName:         os.Getenv("MODEL_NAME"),
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
 		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultStreamingServices),
 		IdleLimit:         idleLimit,
@@ -107,6 +121,7 @@ func run() error {
 	}
 
 	go keepFresh(ctx, app.Refresh)
+	go keepReading(ctx, app)
 	return serve(ctx, &http.Server{
 		Addr:         listenAddress,
 		Handler:      app,
@@ -140,6 +155,22 @@ func keepFresh(ctx context.Context, refresh func(context.Context) error) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func keepReading(ctx context.Context, app *web.App) {
+	ticker := time.NewTicker(readingInterval)
+	defer ticker.Stop()
+	for {
+		if err := app.ReadShares(ctx); err != nil {
+			slog.Warn("shares could not be read", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-app.Arrived:
 		case <-ticker.C:
 		}
 	}

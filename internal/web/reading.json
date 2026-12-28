@@ -1,0 +1,347 @@
+{
+  "type": "object",
+  "properties": {
+    "name_missing": {
+      "type": "boolean"
+    },
+    "ideas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "jar": {
+            "type": "string",
+            "enum": [
+              "movies",
+              "books",
+              "activities",
+              "cooking",
+              "food",
+              "tours",
+              "travel",
+              "unsure"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "street": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "town": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "street",
+                  "town",
+                  "country"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "de": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "servings": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ingredients": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "steps": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "servings",
+                      "ingredients",
+                      "steps"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tour": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "distance": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ascent": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "duration": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "difficulty": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "distance",
+                      "ascent",
+                      "duration",
+                      "difficulty"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "highlights": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "price": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dates": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "title",
+              "recipe",
+              "tour",
+              "highlights",
+              "price",
+              "dates",
+              "missing"
+            ],
+            "additionalProperties": false
+          },
+          "en": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "servings": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ingredients": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "steps": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "servings",
+                      "ingredients",
+                      "steps"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tour": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "distance": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ascent": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "duration": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "difficulty": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "distance",
+                      "ascent",
+                      "duration",
+                      "difficulty"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "highlights": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "price": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dates": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "title",
+              "recipe",
+              "tour",
+              "highlights",
+              "price",
+              "dates",
+              "missing"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "jar",
+          "year",
+          "place",
+          "de",
+          "en"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "name_missing",
+    "ideas"
+  ],
+  "additionalProperties": false
+}

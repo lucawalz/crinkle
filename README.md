@@ -23,6 +23,8 @@ Each release publishes the container image `ghcr.io/lucawalz/crinkle:<version>`,
 | `ALLOWED_EMAILS` | Comma-separated addresses that may sign in; empty admits nobody |
 | `TMDB_TOKEN` | TMDB API read access token; without it, movies and series cannot be matched |
 | `GOOGLE_PLACES_KEY` | Google API key limited to Places API (New); without it, places cannot be searched, only pinned by hand |
+| `MODEL_URL`, `MODEL_KEY`, `MODEL_NAME` | Address, key and model name of a server that speaks the Anthropic Messages API; without an address, shared links, texts and screenshots are only stored |
+| `REEL_CAPTIONS` | `on` looks up the caption of a shared Instagram reel without signing in; off by default, because Instagram's terms forbid automated access |
 | `STREAMING_SERVICES` | Optional list of highlighted streaming services with their TMDB provider numbers, for example `Netflix=8,1796;Disney+=337`; by default Netflix, Prime Video, Disney+ and Paramount+ |
 | `SESSION_IDLE_LIMIT`, `SESSION_TOTAL_LIMIT` | Optional session limits, by default `2160h` and `4320h` |
 

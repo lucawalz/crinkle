@@ -69,6 +69,7 @@ var (
 
 type share struct {
 	text, link  string
+	language    string
 	screenshots [][]byte
 }
 
@@ -113,6 +114,7 @@ func (s *server) receiveShare(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), apiTimeout)
 	defer cancel()
+	received.language = languageOf(r)
 	knownFrom, err := s.storeShare(ctx, from, received)
 	switch {
 	case err != nil:
@@ -121,6 +123,7 @@ func (s *server) receiveShare(w http.ResponseWriter, r *http.Request) {
 		firstName, _, _ := strings.Cut(knownFrom, " ")
 		answerShare(w, r, http.StatusOK, shareRepeated, firstName+".")
 	default:
+		s.announceShare()
 		answerShare(w, r, http.StatusCreated, shareSaved, "")
 	}
 }
@@ -255,8 +258,8 @@ func (s *server) storeShare(ctx context.Context, from sharer, received share) (k
 		}
 		var id int64
 		err := tx.QueryRow(ctx, `
-			INSERT INTO shares (author_id, created_at, text, link, source) VALUES ($1, $2, $3, $4, nullif($5, ''))
-			ON CONFLICT (source) DO NOTHING RETURNING id`, from.personID, now, received.text, received.link, source).Scan(&id)
+			INSERT INTO shares (author_id, created_at, text, link, source, language, next_reading_at) VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $2)
+			ON CONFLICT (source) WHERE settled_at IS NULL DO NOTHING RETURNING id`, from.personID, now, received.text, received.link, source, received.language).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			knownFrom, err = findSource(ctx, tx, source)
 			return err
@@ -277,7 +280,7 @@ func (s *server) storeShare(ctx context.Context, from sharer, received share) (k
 func findSource(ctx context.Context, tx pgx.Tx, source string) (author string, err error) {
 	var link string
 	rows, _ := tx.Query(ctx, `
-		SELECT link, name FROM shares JOIN people ON people.id = author_id WHERE source = $1
+		SELECT link, name FROM shares JOIN people ON people.id = author_id WHERE source = $1 AND settled_at IS NULL
 		UNION ALL
 		SELECT link, name FROM notes JOIN people ON people.id = author_id WHERE link <> '' AND `+heldByJar, source)
 	_, err = pgx.ForEachRow(rows, []any{&link, &author}, func() error {
@@ -295,7 +298,7 @@ func findSource(ctx context.Context, tx pgx.Tx, source string) (author string, e
 func sourceOf(link string) string {
 	link = strings.TrimSpace(link)
 	if reel := reelLink.FindStringSubmatch(link); reel != nil && !strings.EqualFold(reel[1], instagramSharePath) {
-		return "instagram:" + reel[2]
+		return instagramSource + reel[2]
 	}
 	return link
 }
@@ -314,9 +317,16 @@ func refuseShare(w http.ResponseWriter, r *http.Request, step string, err error)
 	failShare(w, r, step, err)
 }
 
+func languageOf(r *http.Request) string {
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), inGerman) {
+		return inGerman
+	}
+	return inEnglish
+}
+
 func answerShare(w http.ResponseWriter, r *http.Request, status int, answer shareAnswer, detail string) {
 	sentence := answer.english
-	if strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "de") {
+	if languageOf(r) == inGerman {
 		sentence = answer.german
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

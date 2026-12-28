@@ -27,6 +27,9 @@ type note struct {
 	Route                                              []line
 	Folded                                             bool
 	Photos                                             []string
+	Unchecked                                          bool
+	Original                                           string
+	Versions                                           map[string]struct{ Title, Text string }
 }
 
 func (p *phone) sendJSON(method, path string, content fields) (int, string) {

@@ -39,6 +39,10 @@ type world struct {
 	tmdb   *tmdb
 	books  *library
 	places *places
+
+	outside               *outside
+	modelOff, captionsOff bool
+
 	app    *web.App
 	offset atomic.Int64
 	server *httptest.Server
@@ -58,6 +62,7 @@ func newWorld(t *testing.T, allowed ...string) *world {
 	w.tmdb = startTMDB(t)
 	w.books = startLibrary(t)
 	w.places = startPlaces(t)
+	w.outside = startOutside(t)
 	w.start(allowed...)
 	return w
 }
@@ -67,6 +72,13 @@ func (w *world) start(allowed ...string) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { w.app.ServeHTTP(rw, r) }))
 	server.StartTLS()
 	w.t.Cleanup(server.Close)
+	modelURL, instagramURL := w.outside.url, w.outside.url
+	if w.modelOff {
+		modelURL = ""
+	}
+	if w.captionsOff {
+		instagramURL = ""
+	}
 	app, err := web.New(w.t.Context(), w.pool, web.Config{
 		PublicURL:         server.URL,
 		Issuer:            w.google.url,
@@ -78,6 +90,10 @@ func (w *world) start(allowed ...string) {
 		CoversURL:         w.books.url,
 		PlacesURL:         w.places.url,
 		PlacesKey:         placesKey,
+		InstagramURL:      instagramURL,
+		ModelURL:          modelURL,
+		ModelKey:          modelKey,
+		ModelName:         modelName,
 		AllowedEmails:     allowed,
 		StreamingServices: "Netflix=8,1796; Prime Video = 9 , 2100",
 		IdleLimit:         90 * day,
