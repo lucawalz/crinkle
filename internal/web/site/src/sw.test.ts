@@ -9,7 +9,7 @@ const files = ['/', '/icon-192.png', '/assets/app.js']
 
 function worker(network: () => Promise<Response>) {
   const listeners: Record<string, (event: FetchEvent) => void> = {}
-  const caches = { match: async (request: string | { url: string }) => (files.includes(typeof request === 'string' ? request : new URL(request.url).pathname) ? new Response('stored') : undefined) }
+  const caches = { match: async (request: string | { url: string }, options?: CacheQueryOptions) => (options?.ignoreVary && files.includes(typeof request === 'string' ? request : new URL(request.url).pathname) ? new Response('stored') : undefined) }
   const self = { location: { origin }, addEventListener: (name: string, listener: (event: FetchEvent) => void) => (listeners[name] = listener) }
   new Function('self', 'caches', 'fetch', `const FILES = ${JSON.stringify(files)}\n${readFileSync('src/sw.js', 'utf8')}`)(self, caches, network)
   return async (path: string, mode = 'cors', method = 'GET') => {

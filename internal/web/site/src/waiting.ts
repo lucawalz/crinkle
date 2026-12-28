@@ -2,6 +2,8 @@ import type { NewNote, Note, Person, Refusal } from './api.ts'
 
 const WAITING = 'waiting-notes'
 const PERSON = 'person'
+const NOTES = 'notes'
+const BUILD = import.meta.url
 const DRAFTS = 'draft'
 const SEEN_NEWS = 'seen-news'
 
@@ -24,7 +26,9 @@ function write(key: string, value: unknown): boolean {
     localStorage.setItem(key, JSON.stringify(value))
     return true
   } catch {
-    return false
+    if (read(NOTES) === undefined) return false
+    forget(NOTES)
+    return key !== NOTES && write(key, value)
   }
 }
 
@@ -44,8 +48,18 @@ export function rememberPerson(person: Person) {
   write(PERSON, person)
 }
 
+export function knownNotes(): Note[] | undefined {
+  const known = read<{ build: string; notes: Note[] }>(NOTES)
+  return known?.build === BUILD ? known.notes : undefined
+}
+
+export function rememberNotes(notes: Note[]) {
+  write(NOTES, { build: BUILD, notes })
+}
+
 export function forgetPerson() {
   forget(PERSON)
+  forget(NOTES)
 }
 
 export function seenNews(): string | undefined {

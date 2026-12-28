@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { notifyManager, onlineManager, QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addNote,
   addPhoto,
@@ -27,11 +28,16 @@ import {
 import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
-import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownPerson, markRefused, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
+import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownNotes, knownPerson, markRefused, rememberNotes, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 import { markNewsSeen, unseenNews } from './news.ts'
 import { WhatsNew } from './WhatsNew.tsx'
 
-type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[]; loaded: boolean; unreachable?: boolean }
+type Shared = { person: Person; notes?: Note[] }
+
+const SHARED = ['shared']
+
+notifyManager.setScheduler(queueMicrotask)
+onlineManager.setOnline(navigator.onLine)
 
 export const RETRY_AFTER_MS = 30_000
 
@@ -59,22 +65,25 @@ function refusalOf(error: unknown): Refusal | undefined {
   return error instanceof TooLongError ? 'too long' : undefined
 }
 
-function openingView(): View {
+function knownShared(): Shared | undefined {
   const person = knownPerson()
-  return person ? { at: 'signed-in', person, notes: [], loaded: false } : { at: 'loading' }
-}
-
-async function readShared(saves: RefObject<number>): Promise<[Person, Note[]]> {
-  const savesBefore = saves.current
-  const answer = await Promise.all([me(), listNotes()])
-  return saves.current === savesBefore ? answer : readShared(saves)
+  return person && { person, notes: knownNotes() }
 }
 
 export function App() {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always', refetchOnReconnect: true } } }))
+  return (
+    <QueryClientProvider client={client}>
+      <Crinkle />
+    </QueryClientProvider>
+  )
+}
+
+function Crinkle() {
+  const client = useQueryClient()
   const [language] = useState(browserLanguage)
   const text = messages[language]
   const [unseen, setUnseen] = useState(unseenNews)
-  const [view, setView] = useState(openingView)
   const [waiting, setWaiting] = useState(waitingNotes)
   const [notice, setNotice] = useState(() => signInNotice(text))
   const [busy, setBusy] = useState(false)
@@ -83,10 +92,43 @@ export function App() {
   const drawing = useRef(false)
   const sending = useRef(false)
 
-  const store = useCallback((saved: Note) => {
-    saves.current += 1
-    setView((current) => (current.at === 'signed-in' ? { ...current, notes: keep(current.notes, saved) } : current))
-  }, [])
+  const readShared = async (): Promise<Shared | null> => {
+    const savesBefore = saves.current
+    try {
+      const [person, notes] = await Promise.all([me(), listNotes()])
+      if (drawing.current) return client.getQueryData<Shared | null>(SHARED) ?? { person, notes }
+      return saves.current === savesBefore ? { person, notes } : readShared()
+    } catch (error) {
+      if (error instanceof SignedOutError) return null
+      throw error
+    }
+  }
+
+  const {
+    data: shared,
+    isError: unreachable,
+    isFetched,
+    refetch,
+  } = useQuery({
+    queryKey: SHARED,
+    queryFn: readShared,
+    initialData: knownShared,
+    refetchInterval: ({ state: { data, status } }) => {
+      const unsent = waiting.some(({ person, refused }) => person.id === data?.person.id && !refused)
+      return data && (!data.notes || status === 'error' || unsent) ? RETRY_AFTER_MS : false
+    },
+  })
+  const person = shared?.person
+
+  const leave = useCallback(() => client.setQueryData<Shared | null>(SHARED, null), [client])
+
+  const store = useCallback(
+    (saved: Note) => {
+      saves.current += 1
+      client.setQueryData<Shared | null>(SHARED, (current) => current?.notes ? { ...current, notes: keep(current.notes, saved) } : current)
+    },
+    [client],
+  )
 
   const sendWaiting = useCallback(
     async (person: Person) => {
@@ -101,7 +143,7 @@ export function App() {
             stopWaiting(note.id)
           } catch (error) {
             if (error instanceof SignedOutError) {
-              setView({ at: 'signed-out' })
+              leave()
               return
             }
             const refused = refusalOf(error)
@@ -115,58 +157,34 @@ export function App() {
         setWaiting(waitingNotes())
       }
     },
-    [store, text],
+    [leave, store, text],
   )
 
-  const load = useCallback(
+  useEffect(
     () =>
-      readShared(saves).then(
-        ([person, notes]) => {
-          if (!drawing.current) setView({ at: 'signed-in', person, notes, loaded: true })
-          void sendWaiting(person)
-        },
-        (error: unknown) =>
-          setView((current) => {
-            if (error instanceof SignedOutError) return { at: 'signed-out' }
-            return current.at === 'signed-in' ? { ...current, unreachable: true } : { at: 'unreachable' }
-          }),
-      ),
-    [sendWaiting],
+      client.getQueryCache().subscribe((event) => {
+        const loaded = event.type === 'updated' && event.action.type === 'success' && !event.action.manual
+        const now = client.getQueryData<Shared | null>(SHARED)
+        if (loaded && now) void sendWaiting(now.person)
+      }),
+    [client, sendWaiting],
   )
 
   useEffect(() => {
-    if (view.at === 'signed-in') rememberPerson(view.person)
-    else if (view.at === 'signed-out') forgetPerson()
-  }, [view])
+    if (shared) {
+      rememberPerson(shared.person)
+      if (shared.notes) rememberNotes(shared.notes)
+    } else if (shared === null) forgetPerson()
+  }, [shared])
 
   useEffect(() => {
-    if (view.at === 'signed-in' && !unseen.length) markNewsSeen()
-  }, [view.at, unseen])
-
-  const incomplete = view.at === 'signed-in' && (!view.loaded || waiting.some(({ person, refused }) => person.id === view.person.id && !refused))
-
-  useEffect(() => {
-    if (!incomplete) return
-    const retry = setInterval(() => {
-      if (document.visibilityState === 'visible') void load()
-    }, RETRY_AFTER_MS)
-    return () => clearInterval(retry)
-  }, [incomplete, load])
+    if (person && !unseen.length) markNewsSeen()
+  }, [person, unseen])
 
   useEffect(() => {
     document.documentElement.lang = language
     history.replaceState(null, '', location.pathname)
-    void load()
-    const refresh = () => {
-      if (document.visibilityState === 'visible') void load()
-    }
-    document.addEventListener('visibilitychange', refresh)
-    addEventListener('online', refresh)
-    return () => {
-      document.removeEventListener('visibilitychange', refresh)
-      removeEventListener('online', refresh)
-    }
-  }, [language, load])
+  }, [language])
 
   async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void) {
     if (running.current) return
@@ -184,9 +202,9 @@ export function App() {
   }
 
   function fail(error: unknown, explanation: string) {
-    if (error instanceof SignedOutError) setView({ at: 'signed-out' })
+    if (error instanceof SignedOutError) leave()
     else setNotice({ role: 'alert', text: explanation })
-    if (error instanceof ChangedError) void load()
+    if (error instanceof ChangedError) void refetch()
   }
 
   async function draw(jar: Jar, streamingOnly: boolean, folded?: Note, author?: string): Promise<Note | undefined> {
@@ -202,7 +220,7 @@ export function App() {
 
   function endDraw() {
     drawing.current = false
-    void load()
+    void refetch()
   }
 
   async function add(person: Person, note: NewNote): Promise<Note | undefined> {
@@ -222,7 +240,7 @@ export function App() {
   function endSession() {
     saves.current += 1
     forgetDrafts()
-    setView({ at: 'signed-out' })
+    leave()
   }
 
   function markUnfolded(opened: Note) {
@@ -247,21 +265,22 @@ export function App() {
     </p>
   )
 
-  if (view.at === 'signed-in') {
-    const ownWaiting = waiting.filter(({ person, note }) => person.id === view.person.id && !view.notes.some(({ id }) => id === note.id)).map(asNote)
+  if (shared) {
+    const { person: self, notes } = shared
+    const ownWaiting = waiting.filter(({ person, note }) => person.id === self.id && !notes?.some(({ id }) => id === note.id)).map(asNote)
     return (
       <>
         {unseen.length > 0 && <WhatsNew text={text} language={language} versions={unseen} onClose={() => setUnseen([])} />}
         <Jars
           text={text}
           language={language}
-          loaded={view.loaded}
-          offline={!view.loaded && view.unreachable}
-          onRetry={load}
-          notes={[...ownWaiting, ...view.notes.map((note) => inLanguage(note, language))]}
+          loaded={notes !== undefined}
+          offline={!notes && unreachable}
+          onRetry={() => void refetch()}
+          notes={[...ownWaiting, ...(notes ?? []).map((note) => inLanguage(note, language))]}
           notice={shownNotice}
           busy={busy}
-          me={view.person.name}
+          me={self.name}
           clearNotice={() => setNotice(null)}
           onDraw={draw}
           onDrawEnd={endDraw}
@@ -278,7 +297,7 @@ export function App() {
           }
           onAdd={(note, done) =>
             run(
-              () => add(view.person, note),
+              () => add(self, note),
               (saved) => {
                 if (saved) store(saved)
                 setWaiting(waitingNotes())
@@ -312,7 +331,7 @@ export function App() {
           }
           account={
             <>
-              <h1>{text.hello(view.person.name)}</h1>
+              <h1>{text.hello(self.name)}</h1>
               <button type="button" className="plain" onClick={() => run(signOut, endSession)}>
                 {text.signOut}
               </button>
@@ -328,8 +347,8 @@ export function App() {
 
   return (
     <main className="welcome">
-      {view.at !== 'loading' && <img src="/icon-512.png" alt="" width="160" height="160" />}
-      {view.at === 'signed-out' && (
+      {(shared === null || isFetched) && <img src="/icon-512.png" alt="" width="160" height="160" />}
+      {shared === null && (
         <>
           <h1>Crinkle</h1>
           <p>{text.tagline}</p>
@@ -339,11 +358,11 @@ export function App() {
           {waitingNotes().some(({ refused }) => !refused) && <p role="status">{text.keptUntilSignIn}</p>}
         </>
       )}
-      {view.at === 'unreachable' && (
+      {shared === undefined && isFetched && (
         <>
           <h1>Crinkle</h1>
           <p>{text.unreachable}</p>
-          <button type="button" className="plain" onClick={load}>
+          <button type="button" className="plain" onClick={() => void refetch()}>
             {text.retry}
           </button>
         </>

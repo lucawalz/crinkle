@@ -3,6 +3,7 @@ const SHELL = '/'
 const ASSETS = '/assets/'
 const PRIVATE = /^\/(api|auth)\//
 const SLOW_NETWORK_MS = 3000
+const ANY_VARIANT = { ignoreVary: true }
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -27,11 +28,11 @@ self.addEventListener('fetch', (event) => {
 })
 
 async function stored(request) {
-  return (await caches.match(request)) ?? fetch(request)
+  return (await caches.match(request, ANY_VARIANT)) ?? fetch(request)
 }
 
 async function openShell(request) {
-  const shell = await caches.match(SHELL)
+  const shell = await caches.match(SHELL, ANY_VARIANT)
   if (!shell) return fetch(request)
   const slow = new Promise((resolve) => setTimeout(resolve, SLOW_NETWORK_MS, shell))
   return Promise.race([fetch(request).then((fresh) => (fresh.ok ? fresh : shell), () => shell), slow])
