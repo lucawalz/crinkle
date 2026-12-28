@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { isOnMap, titleOf, type Note } from './api.ts'
 import { Bowl } from './Bowl.tsx'
 import { seedOf } from './crumple.ts'
+import { Otter } from './Otter.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { JARS, type Jar } from './jars.ts'
 import type { Messages } from './messages.ts'
@@ -33,6 +34,7 @@ type Props = {
   waitingShares: number
   onWaiting: () => void
   onMap: () => void
+  otter?: boolean
   onAccount: () => void
 }
 
@@ -41,7 +43,7 @@ function moveNames(track: HTMLElement, at: number) {
   track.style.transform = `translateX(${-(left + (right - left) * (at - Math.floor(at)))}px)`
 }
 
-export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, waitingShares, onWaiting, onMap, onAccount }: Props) {
+export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, waitingShares, onWaiting, onMap, otter, onAccount }: Props) {
   const [out, setOut] = useState(false)
   const [arrivedAt] = useState(front)
   const [area, setArea] = useState(lastArea)
@@ -109,7 +111,13 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
         <nav>
           {waitingShares > 0 && <IconButton shape="tray" label={text.waitingCount(waitingShares)} count={waitingShares} onClick={onWaiting} />}
           {notes.some(isOnMap) && <IconButton shape="map" label={text.map} onClick={onMap} />}
-          <IconButton shape="person" label={text.account} onClick={onAccount} />
+          {otter ? (
+            <button type="button" className="icon-button" aria-label={text.account} onClick={onAccount}>
+              <Otter />
+            </button>
+          ) : (
+            <IconButton shape="person" label={text.account} onClick={onAccount} />
+          )}
         </nav>
       </header>
       <div className="names" role="group" aria-label={text.allJars}>

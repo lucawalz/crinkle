@@ -46,7 +46,7 @@ async function request(method: string, path: string, content?: unknown, cancel?:
   return response
 }
 
-export type Person = { id: number; name: string }
+export type Person = { id: number; name: string; otter?: boolean }
 
 export type Outcome = 'done' | 'jar' | 'binned'
 

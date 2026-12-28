@@ -109,6 +109,7 @@ func run() error {
 		ModelKey:          os.Getenv("MODEL_KEY"),
 		ModelName:         os.Getenv("MODEL_NAME"),
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
+		OtterEmail:        os.Getenv("OTTER_EMAIL"),
 		StreamingServices: cmp.Or(os.Getenv("STREAMING_SERVICES"), defaultStreamingServices),
 		IdleLimit:         idleLimit,
 		TotalLimit:        totalLimit,

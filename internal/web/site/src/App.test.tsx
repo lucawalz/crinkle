@@ -271,6 +271,29 @@ test('a session that ended meanwhile opens the sign-in page', async () => {
   expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeTruthy()
 })
 
+test('one person finds an otter and an egg that opens after a few taps', async () => {
+  answers['GET /api/me'] = { status: 200, body: { id: 2, name: 'Robin', otter: true } }
+  render(<App />)
+  await press('Account')
+  const bubble = () => document.querySelector('.egg [role=status]')!.textContent
+  for (let tap = 0; tap < 3; tap++) await press('An egg')
+  expect(bubble()).toBe('')
+  await press('An egg')
+  const first = bubble()
+  expect(first).not.toBe('')
+  await press('An egg')
+  expect(bubble()).toBe('')
+  for (let tap = 0; tap < 4; tap++) await press('An egg')
+  expect(bubble()).not.toBe('')
+  expect(bubble()).not.toBe(first)
+})
+
+test('everyone else has no egg', async () => {
+  render(<App />)
+  await press('Account')
+  expect(screen.queryByRole('button', { name: 'An egg' })).toBeNull()
+})
+
 test('a failed sign-out is reported and does not look signed out', async () => {
   answers['POST /api/sign-out'] = 'offline'
   render(<App />)

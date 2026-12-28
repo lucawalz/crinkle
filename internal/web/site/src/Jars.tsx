@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type PickedIdea, type WaitingShare, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
 import { Cover } from './Cover.tsx'
+import { Egg } from './Egg.tsx'
 import { Icon, IconButton } from './Icon.tsx'
+import { Otter } from './Otter.tsx'
 import { JarPick } from './JarPick.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, firstName, settledOn, signature, type Language, type Messages } from './messages.ts'
@@ -58,6 +60,7 @@ type Props = {
   busy: boolean
   account: ReactNode
   me: string
+  otter?: boolean
   clearNotice: () => void
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
@@ -70,7 +73,7 @@ type Props = {
   onDeletePhoto: (note: string, photo: string, done: () => void) => void
 }
 
-export function Jars({ text, language, loaded, offline, onRetry, notes, shares, onFile, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
+export function Jars({ text, language, loaded, offline, onRetry, notes, shares, onFile, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, otter, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
   const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, moveOf, clearNotice)
   const [front, setFront] = useState(JARS[0])
@@ -135,6 +138,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
             setMapSettings({ hidden: [] })
             go({ at: 'map' })
           }}
+          otter={otter}
           onAccount={() => go({ at: 'account' })}
         />
       </Screen>
@@ -172,6 +176,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
     return (
       <Screen notice={notice} busy={busy} back={text.toShelf} onBack={() => back({ at: 'shelf' })}>
         <div className="account">
+          {otter && <Otter />}
           <h1>{text.hello(me)}</h1>
           {newsVersions.length > 0 && (
             <button type="button" onClick={() => go({ at: 'news' })}>
@@ -183,6 +188,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
           </button>
           {account}
         </div>
+        {otter && <Egg text={text} />}
       </Screen>
     )
   }

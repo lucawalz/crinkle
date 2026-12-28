@@ -334,6 +334,88 @@ header nav {
   display: grid;
 }
 
+.icon-button .otter {
+  width: 30px;
+  height: 30px;
+}
+
+.account .otter {
+  width: 64px;
+  height: 64px;
+  margin: 0 0 8px -6px;
+}
+
+.egg {
+  position: fixed;
+  right: var(--edge);
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  display: grid;
+  gap: 16px;
+  justify-items: end;
+}
+
+.egg button {
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+}
+
+.egg svg {
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 90%;
+}
+
+.egg path {
+  fill: #111;
+}
+
+.egg polyline {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke-dashoffset 0.25s ease-out;
+}
+
+.egg-top {
+  transform-origin: 216px 118px;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.open .egg-top {
+  transform: translate(18px, -52px) rotate(24deg);
+}
+
+.egg p {
+  margin: 0;
+}
+
+.egg p span {
+  display: block;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: #ffd9e0;
+  font: 700 0.941rem/1.2 var(--display);
+  transform-origin: 85% 100%;
+  animation: hatch 0.45s 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+@keyframes hatch {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egg * {
+    animation: none;
+    transition: none;
+  }
+}
+
 .account h1 {
   margin-bottom: 20px;
 }

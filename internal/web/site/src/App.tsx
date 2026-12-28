@@ -345,6 +345,7 @@ function Crinkle() {
           notice={shownNotice}
           busy={busy}
           me={self.name}
+          otter={self.otter}
           clearNotice={() => setNotice(null)}
           onDraw={draw}
           onDrawEnd={endDraw}

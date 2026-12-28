@@ -23,6 +23,15 @@ func TestAllowlistedPersonSignsInAndSeesTheirName(t *testing.T) {
 	phone.wantSignedIn("Alex")
 }
 
+func TestOnlyOnePersonGetsAnOtter(t *testing.T) {
+	_, first, second := couple(t)
+	for phone, want := range map[*phone]string{first: `"otter":false`, second: `"otter":true`} {
+		if _, body := phone.send(http.MethodGet, "/api/me"); !strings.Contains(body, want) {
+			t.Errorf("got %q, want %s", body, want)
+		}
+	}
+}
+
 func TestAllowlistIgnoresCaseAndSpaces(t *testing.T) {
 	phone := newWorld(t, " Alex@Example.COM ").phone()
 	phone.signIn(alex)

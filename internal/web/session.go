@@ -23,6 +23,7 @@ type session struct {
 	tokenHash []byte
 	personID  int64
 	name      string
+	otter     bool
 }
 
 type sessionKey struct{}
@@ -93,6 +94,7 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			refuseUnauthenticated(w)
 			return
 		}
+		current.otter = email == normalizeEmail(s.config.OtterEmail)
 		setCookie(w, sessionCookie, cookie.Value, min(s.config.IdleLimit, createdAt.Add(s.config.TotalLimit).Sub(now)))
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, current)))
 	})
