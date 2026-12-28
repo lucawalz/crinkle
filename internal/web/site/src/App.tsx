@@ -331,12 +331,11 @@ function Crinkle() {
           }
           account={
             <>
-              <h1>{text.hello(self.name)}</h1>
-              <button type="button" className="plain" onClick={() => run(signOut, endSession)}>
-                {text.signOut}
-              </button>
-              <button type="button" className="plain" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
+              <button type="button" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
                 {text.signOutOthers}
+              </button>
+              <button type="button" onClick={() => run(signOut, endSession)}>
+                {text.signOut}
               </button>
             </>
           }

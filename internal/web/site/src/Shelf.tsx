@@ -116,12 +116,13 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
         </div>
       </div>
       <div className="status">
-        <small>{!loaded ? text.notLoaded : folded ? text.drawnForYou : limited && streamingOnly ? text.streamingOnly : text.count(held.length)}</small>
+        <small>{!loaded ? text.notLoaded : folded ? text.drawnForYou : text.count(held.length)}</small>
         {text.jarHints[front.id] && <small>{text.jarHints[front.id]}</small>}
         {limited && (
           <label>
-            <input type="checkbox" role="switch" aria-label={text.streamingOnly} checked={streamingOnly} onChange={(event) => onStreamingOnly(event.target.checked)} />
+            <input type="checkbox" role="switch" checked={streamingOnly} onChange={(event) => onStreamingOnly(event.target.checked)} />
             <Icon shape="streaming" />
+            <span>{text.streamingOnly}</span>
           </label>
         )}
       </div>

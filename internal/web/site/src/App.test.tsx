@@ -1385,7 +1385,7 @@ test('a draw is limited to our services only when the switch is on', async () =>
   answers[`${drawMovies}?streaming=true`] = { status: 409, body: { error: 'nothing streams' } }
   answers[`POST /api/notes/${moon.id}/unfold`] = { status: 200, body: openMoon }
   render(<App />)
-  const limit = await screen.findByRole<HTMLInputElement>('switch', { name: 'Only what streams on our services' })
+  const limit = await screen.findByRole<HTMLInputElement>('switch', { name: 'Only our services' })
   expect(limit.checked).toBe(false)
   fireEvent.click(limit)
   await press('Draw a note')

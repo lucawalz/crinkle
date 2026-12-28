@@ -168,15 +168,16 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
     return (
       <Screen notice={notice} busy={busy} back={text.toShelf} onBack={() => back({ at: 'shelf' })}>
         <div className="account">
-          {account}
+          <h1>{text.hello(me)}</h1>
           {newsVersions.length > 0 && (
-            <button type="button" className="quiet" onClick={() => go({ at: 'news' })}>
+            <button type="button" onClick={() => go({ at: 'news' })}>
               {text.whatsNew}
             </button>
           )}
-          <button type="button" className="quiet" onClick={() => go({ at: 'about' })}>
+          <button type="button" onClick={() => go({ at: 'about' })}>
             {text.about}
           </button>
+          {account}
         </div>
       </Screen>
     )
