@@ -1,1 +1,14 @@
-{}
+{
+  "0.4.0": {
+    "en": [
+      "You can both draw from a jar as often as you like now.",
+      "Films and books are now shown in the language of your browser.",
+      "The list button stays visible when a jar is empty."
+    ],
+    "de": [
+      "Ihr könnt jetzt beide so oft aus einem Glas ziehen, wie ihr wollt.",
+      "Filme und Bücher werden jetzt in der Sprache eures Browsers angezeigt.",
+      "Der Listen-Knopf bleibt auch sichtbar, wenn ein Glas leer ist."
+    ]
+  }
+}
