@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"image/jpeg"
 	"image/png"
@@ -240,6 +241,30 @@ func TestScreenshotsAreStoredWithoutMetadata(t *testing.T) {
 	}
 	if len(widths) != 2 || widths[0] != 1_206 || widths[1] != photoWidth {
 		t.Errorf("got the widths %v", widths)
+	}
+}
+
+func TestSeveralScreenshotsArriveInOneSimpleForm(t *testing.T) {
+	w, first, _ := couple(t)
+	key := first.shareKey()
+	photo := base64.StdEncoding.EncodeToString([]byte(jpegOf(t, photoWidth, photoHeight)))
+	for _, share := range []struct {
+		pictures []string
+		status   int
+		stored   int
+	}{
+		{[]string{photo, photo, photo, photo}, http.StatusCreated, 4},
+		{[]string{photo, photo, photo, photo, photo}, http.StatusBadRequest, 4},
+		{[]string{photo, "not a picture"}, http.StatusUnsupportedMediaType, 4},
+	} {
+		response, answer := w.phone().sendBody(http.MethodPost, "/api/shares", url.Values{"screenshot": {strings.Join(share.pictures, "\n")}}.Encode(),
+			"Authorization", "Bearer "+key, "Content-Type", "application/x-www-form-urlencoded")
+		if stored := w.count("screenshots"); response.StatusCode != share.status || stored != share.stored {
+			t.Errorf("%d pictures: got %d %q and %d stored, want %d and %d", len(share.pictures), response.StatusCode, answer, stored, share.status, share.stored)
+		}
+	}
+	if stored := w.count("shares"); stored != 1 {
+		t.Errorf("got %d shares, want 1", stored)
 	}
 }
 

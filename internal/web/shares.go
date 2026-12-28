@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"image"
 	_ "image/png"
@@ -23,7 +24,7 @@ const (
 	maxScreenshots      = 4
 	maxScreenshotBytes  = 10 << 20
 	maxScreenshotPixels = 8 << 20
-	maxShareBytes       = maxScreenshots*maxScreenshotBytes + maxNoteBytes
+	maxShareBytes       = 2*maxScreenshots*maxScreenshotBytes + maxNoteBytes
 	maxSharesPerDay     = 100
 	shareDay            = 24 * time.Hour
 
@@ -154,6 +155,15 @@ func (s *server) readShare(r *http.Request) (share, error) {
 			return received, unreadable(err)
 		}
 		received.text = cleanShareText(r.PostForm.Get(shareTextField))
+		for encoded := range strings.Lines(r.PostForm.Get(shareScreenshotField)) {
+			sent, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(strings.TrimSpace(encoded), " ", "+"))
+			if err != nil {
+				return received, errNotAScreenshot
+			}
+			if err := s.addScreenshot(&received, sent); err != nil {
+				return received, err
+			}
+		}
 		return received.withLink()
 	}
 	if err != nil {
@@ -179,20 +189,29 @@ func (s *server) readShare(r *http.Request) (share, error) {
 			if err != nil {
 				return received, err
 			}
-			if len(sent) == 0 {
-				continue
-			}
-			if len(received.screenshots) == maxScreenshots {
-				return received, errTooManyScreenshots
-			}
-			screenshot, err := s.encodeScreenshot(sent)
-			if err != nil {
+			if err := s.addScreenshot(&received, sent); err != nil {
 				return received, err
 			}
-			received.screenshots = append(received.screenshots, screenshot)
 		}
 	}
 	return received.withLink()
+}
+
+func (s *server) addScreenshot(received *share, sent []byte) error {
+	switch {
+	case len(sent) == 0:
+		return nil
+	case len(sent) > maxScreenshotBytes:
+		return errShareTooLarge
+	case len(received.screenshots) == maxScreenshots:
+		return errTooManyScreenshots
+	}
+	screenshot, err := s.encodeScreenshot(sent)
+	if err != nil {
+		return err
+	}
+	received.screenshots = append(received.screenshots, screenshot)
+	return nil
 }
 
 func cleanShareText(sent string) string {
