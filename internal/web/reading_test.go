@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	modelKey  = "model-key"
-	modelName = "reading-model"
-	reelPath  = "/reel/AbC-12_x/embed/captioned/"
+	modelKey        = "model-key"
+	modelName       = "reading-model"
+	maxSchemaUnions = 16
+	reelPath        = "/reel/AbC-12_x/embed/captioned/"
 )
 
 type outside struct {
@@ -68,11 +69,14 @@ func (o *outside) serve(w http.ResponseWriter, r *http.Request) {
 		Tools    []any
 		Messages []struct{ Content []map[string]any }
 		Output   struct {
-			Format struct{ Type string }
+			Format struct {
+				Type   string
+				Schema any
+			}
 		} `json:"output_config"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&question)
-	if r.Header.Get("X-Api-Key") != modelKey || question.Model != modelName || question.Output.Format.Type != "json_schema" || question.Tools != nil || len(question.Messages) != 1 {
+	if r.Header.Get("X-Api-Key") != modelKey || question.Model != modelName || question.Output.Format.Type != "json_schema" || question.Tools != nil || len(question.Messages) != 1 || unions(question.Output.Format.Schema) > maxSchemaUnions {
 		http.Error(w, `{"type":"error"}`, http.StatusBadRequest)
 		return
 	}
@@ -92,6 +96,24 @@ func (o *outside) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(object{"type": "message", "role": "assistant", "stop_reason": o.stopped, "content": []object{{"type": "text", "text": text}}})
+}
+
+func unions(schema any) int {
+	count := 0
+	switch part := schema.(type) {
+	case map[string]any:
+		if _, list := part["type"].([]any); list || part["anyOf"] != nil {
+			count++
+		}
+		for _, each := range part {
+			count += unions(each)
+		}
+	case []any:
+		for _, each := range part {
+			count += unions(each)
+		}
+	}
+	return count
 }
 
 func reelPage(caption string) string {

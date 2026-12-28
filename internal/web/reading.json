@@ -34,28 +34,16 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   },
                   "street": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   },
                   "town": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   },
                   "country": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -83,10 +71,7 @@
                     "type": "object",
                     "properties": {
                       "servings": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "ingredients": {
                         "type": "array",
@@ -119,34 +104,19 @@
                     "type": "object",
                     "properties": {
                       "start": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "distance": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "ascent": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "duration": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "difficulty": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -170,16 +140,10 @@
                 }
               },
               "price": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": "string"
               },
               "dates": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": "string"
               },
               "missing": {
                 "type": "array",
@@ -211,10 +175,7 @@
                     "type": "object",
                     "properties": {
                       "servings": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "ingredients": {
                         "type": "array",
@@ -247,34 +208,19 @@
                     "type": "object",
                     "properties": {
                       "start": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "distance": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "ascent": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "duration": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       },
                       "difficulty": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -298,16 +244,10 @@
                 }
               },
               "price": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": "string"
               },
               "dates": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": "string"
               },
               "missing": {
                 "type": "array",
