@@ -28,6 +28,7 @@ import {
 import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
+import { endStart } from './start.ts'
 import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownNotes, knownPerson, markRefused, rememberNotes, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 import { markNewsSeen, unseenNews } from './news.ts'
 import { WhatsNew } from './WhatsNew.tsx'
@@ -39,6 +40,7 @@ const SHARED = ['shared']
 notifyManager.setScheduler(queueMicrotask)
 onlineManager.setOnline(navigator.onLine)
 
+const SLOW_START_MS = 4000
 export const RETRY_AFTER_MS = 30_000
 
 type Notice = { role: 'alert' | 'status'; text: string }
@@ -70,16 +72,16 @@ function knownShared(): Shared | undefined {
   return person && { person, notes: knownNotes() }
 }
 
-export function App({ starting = '' }: { starting?: string }) {
+export function App() {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always', refetchOnReconnect: true } } }))
   return (
     <QueryClientProvider client={client}>
-      <Crinkle starting={starting} />
+      <Crinkle />
     </QueryClientProvider>
   )
 }
 
-function Crinkle({ starting }: { starting: string }) {
+function Crinkle() {
   const client = useQueryClient()
   const [language] = useState(browserLanguage)
   const text = messages[language]
@@ -119,6 +121,15 @@ function Crinkle({ starting }: { starting: string }) {
     },
   })
   const person = shared?.person
+
+  const settled = shared ? Boolean(shared.notes) || unreachable : isFetched
+  const known = Boolean(shared)
+  useEffect(() => {
+    if (settled) return void endStart()
+    if (!known) return
+    const timer = setTimeout(endStart, SLOW_START_MS)
+    return () => clearTimeout(timer)
+  }, [settled, known])
 
   const leave = useCallback(() => client.setQueryData<Shared | null>(SHARED, null), [client])
 
@@ -344,7 +355,7 @@ function Crinkle({ starting }: { starting: string }) {
     )
   }
 
-  if (shared === undefined && !isFetched) return <div dangerouslySetInnerHTML={{ __html: starting }} />
+  if (shared === undefined && !isFetched) return null
 
   return (
     <main className="welcome">

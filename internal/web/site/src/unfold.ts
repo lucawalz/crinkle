@@ -1,318 +1,208 @@
-import { crumpleOf, mix, seeded } from './crumple.ts'
-import { channels, ease, PAPERS, SPRITE_SHARE, type PaperColor } from './paper.ts'
+import { mix, seeded } from './crumple.ts'
+import { foldsOf, shadeFolds, SMOOTHED, traceFace, type Folds, type Spot } from './folds.ts'
+import { channels, drawPaper, PAPERS, SPRITE_SHARE, type PaperColor } from './paper.ts'
 
-type Crease = { u: number; v: number; ballX: number; ballY: number; depth: number; height: number; late: number }
-export type Folds = { creases: Crease[]; faces: number[][]; edges: number[][] }
 export type Pose = { x: number; y: number; open: number; radius: number }
+type Print = { seed: number; color: PaperColor; image: HTMLCanvasElement; isPage?: boolean }
+type Printed = Print & { folds: Folds; blank: HTMLCanvasElement; wrinkles: HTMLCanvasElement }
 
 export type Unfolder = {
   canvas: HTMLCanvasElement
   resize: () => void
-  hold: (ball: HTMLCanvasElement) => void
-  print: (sheet: HTMLCanvasElement) => void
-  paint: (pose: Pose, color: PaperColor, folds?: Folds) => void
+  hold: (ball: CanvasImageSource) => void
+  print: (print: Print) => void
+  paint: (pose: Pose) => void
   clear: () => void
 }
 
-const TURN = Math.PI * 2
-const FRONT = 0.55
-const RING = 40
-const BORDER = { across: 5, down: 9 }
-const CREASED = { front: 24, back: 44 }
-const TRIES = 8
-const TUCKED = { reach: 0.5, inset: 0.84 }
-const FAR = 20
+const SQUASHED = [[1.1, 0.86], [0.92, 1.12]]
+const SHEETS = [
+  { across: 0.47, down: 0.27, rough: 0.13, turn: 18, ink: 0, smooth: 0, round: true },
+  { across: 0.56, down: 0.39, rough: 0.17, turn: -12, ink: 0, smooth: 0 },
+  { across: 0.71, down: 0.58, rough: 0.12, turn: 8, ink: 0.3, smooth: 0 },
+  { across: 0.84, down: 0.76, rough: 0.08, turn: -5, ink: 1, smooth: 0.25 },
+  { across: 0.93, down: 0.91, rough: 0.045, turn: 2.5, ink: 1, smooth: 0.5 },
+  { across: 0.985, down: 0.985, rough: 0.016, turn: 0, ink: 1, smooth: 0.8 },
+]
+export const POSES = SQUASHED.length + SHEETS.length
+const WAVER = 0.5
+const DENT = { across: 0.2, down: 0.1 }
 const MAX_DENSITY = 2
-const SUN = [-0.46, -0.66, 0.6]
-const FACING = 0.6
-const UNCURLED = 0.4
-const INSIDE_LINE = 0.97
-const DEPTH = { crumpled: 26, opened: 30 }
-const LAST_CREASE = 1.5
-const OUTLINE = 0.025
-const SHADOW = { x: 10, y: 18, blur: 26, alpha: 0.4 }
-const BALL_SHADOW = { x: 0.06, y: 0.11, blur: 0.14 }
-const LIFTED = 0.15
-const FACE_FLOATS = 9
-const EDGE_FLOATS = 6
+const OUTLINE = 4
+const INK = '#111'
+const SHADOW = { x: 12, y: 20, blur: 26, color: 'rgb(11 26 51 / 0.32)' }
+const WRINKLES = { strength: 1.5, most: 130, alpha: 0.8, dark: 30 }
+const PAGE_FOLDS_LEFT = 0.1
+const SEAM = { solid: 1.2, sheer: 0.2 }
 
-type Spot = [x: number, y: number]
+export const poseOf = (open: number) => Math.min(POSES - 1, Math.floor(open * POSES))
 
-function triangulate(spots: Spot[]): number[][] {
-  const all: Spot[] = [...spots, [-FAR, -FAR], [FAR, -FAR], [0, FAR]]
-  const around = (corners: number[]) => {
-    const [[ax, ay], [bx, by], [cx, cy]] = corners.map((i) => all[i])
-    const twice = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
-    const [a, b, c] = [ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy]
-    const x = (a * (by - cy) + b * (cy - ay) + c * (ay - by)) / twice
-    const y = (a * (cx - bx) + b * (ax - cx) + c * (bx - ax)) / twice
-    return { corners, x, y, reach: (ax - x) ** 2 + (ay - y) ** 2, flipped: twice < 0 }
-  }
-  let faces = [around([spots.length, spots.length + 1, spots.length + 2])]
-  spots.forEach(([x, y], i) => {
-    const hit = faces.filter((face) => (face.x - x) ** 2 + (face.y - y) ** 2 < face.reach)
-    const rim = new Map<string, number[]>()
-    for (const { corners: [a, b, c] } of hit) {
-      for (const edge of [[a, b], [b, c], [c, a]]) {
-        const key = edge.toSorted((one, other) => one - other).join()
-        if (!rim.delete(key)) rim.set(key, edge)
-      }
-    }
-    faces = [...faces.filter((face) => !hit.includes(face)), ...[...rim.values()].map(([a, b]) => around([a, b, i]))]
-  })
-  return faces.filter(({ corners }) => corners.every((i) => i < spots.length)).map(({ corners: [a, b, c], flipped }) => (flipped ? [a, c, b] : [a, b, c]))
-}
-
-const span = ([x, y]: Spot) => Math.max(Math.abs(x), Math.abs(y))
-
-export function foldsOf(seed: number, ball = seed): Folds {
-  const random = seeded(seed)
-  const spread = (strength: number) => (random() - 0.5) * strength
-  const { outline } = crumpleOf(ball)
-  const [first, second] = [random() * TURN, random() * TURN]
-  const along = (count: number) => Array.from({ length: count }, (_, i) => ((i + 1 + spread(0.5)) / (count + 1)) * 2 - 1)
-  const spots: Spot[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
-  for (const side of [-1, 1]) {
-    spots.push(...along(BORDER.across).map((x): Spot => [x, side]), ...along(BORDER.down).map((y): Spot => [side, y]))
-  }
-  for (let i = 0; i < RING; i++) {
-    const angle = ((i + 0.5) / RING) * TURN
-    const way: Spot = [Math.cos(angle), Math.sin(angle)]
-    spots.push([(way[0] / span(way)) * FRONT, (way[1] / span(way)) * FRONT])
-  }
-  const scatter = (count: number, from: number, to: number) => {
-    for (let i = 0; i < count; i++) {
-      const tries = Array.from({ length: TRIES }, (): Spot => {
-        const way: Spot = [spread(2), spread(2)]
-        const goal = Math.sqrt(mix(from * from, to * to, random()))
-        return [(way[0] / span(way)) * goal, (way[1] / span(way)) * goal]
-      })
-      const room = ([x, y]: Spot) => Math.min(...spots.map((spot) => Math.hypot(spot[0] - x, spot[1] - y)))
-      spots.push(tries.reduce((best, spot) => (room(spot) > room(best) ? spot : best)))
-    }
-  }
-  scatter(CREASED.front, 0, FRONT * 0.88)
-  scatter(CREASED.back, FRONT * 1.12, 0.92)
-
-  const creases = spots.map((spot) => {
-    const angle = Math.atan2(spot[1], spot[0])
-    const tucked = Math.max(0, (span(spot) - FRONT) / (1 - FRONT))
-    const hidden = tucked > 1e-6
-    const share = hidden ? mix(1, TUCKED.reach, tucked) * TUCKED.inset : Math.min(1, span(spot) / FRONT)
-    const reach = share * (outline[Math.floor((((angle + TURN) % TURN) / TURN) * outline.length) % outline.length] - OUTLINE)
-    const gust = 0.5 + 0.25 * Math.sin(angle * 2 + first) + 0.25 * Math.sin(angle * 3 + second)
-    return {
-      u: (spot[0] + 1) / 2,
-      v: (spot[1] + 1) / 2,
-      ballX: Math.cos(angle) * reach,
-      ballY: Math.sin(angle) * reach,
-      depth: hidden ? -DEPTH.crumpled * (1 + tucked) : DEPTH.crumpled * Math.sqrt(1 - share * share),
-      height: spread(2),
-      late: gust * 0.32 + random() * 0.12,
-    }
-  })
-  const faces = triangulate(spots)
-  const edges = new Map(faces.flatMap(([a, b, c]) => [[a, b], [b, c], [c, a]]).map((edge) => [edge.toSorted((one, other) => one - other).join(), edge]))
-  return { creases, faces, edges: [...edges.values()] }
-}
-
-const inSprite = (at: number) => 0.5 + (at * INSIDE_LINE) / (2 * SPRITE_SHARE)
-const clampShare = (x: number) => Math.min(1, Math.max(0, x))
-
-export function shapeAt({ creases }: Folds, { x, y, open, radius }: Pose, width: number, height: number) {
-  return creases.map((crease) => {
-    const flat = ease(clampShare(open * LAST_CREASE - crease.late))
-    return {
-      x: mix(x + crease.ballX * radius, crease.u * width, flat),
-      y: mix(y + crease.ballY * radius, crease.v * height, flat),
-      z: crease.depth * (1 - flat) + crease.height * DEPTH.opened * 4 * flat * (1 - flat),
-      flat,
-    }
+export function sheetAt({ seed, spots, rim }: Folds, pose: number, { x, y }: Pick<Pose, 'x' | 'y'>, width: number, height: number): Spot[] {
+  const { across, down, rough, turn, round } = SHEETS[pose - SQUASHED.length]
+  const steady = seeded(seed)
+  const angle = ((steady() < 0.5 ? -turn : turn) * Math.PI) / 180
+  const waver = seeded(seed + pose)
+  const share = pose / (POSES - 1)
+  const [middleX, middleY] = [mix(x, width / 2, share), mix(y, height / 2, share)]
+  return spots.map(([u, v], i) => {
+    const [first, second] = [steady(), steady()]
+    const inset = i < rim ? 1 - rough * first * (1 + (waver() - 0.5) * WAVER) : 1
+    const curl = round ? Math.max(Math.abs(u), Math.abs(v)) / (Math.hypot(u, v) || 1) : 1
+    const dent = i < rim ? [0, 0] : [(first * 2 - 1) * rough * DENT.across * across * width, (second * 2 - 1) * rough * DENT.down * down * height]
+    const spotX = ((u * across * width) / 2) * inset * curl + dent[0]
+    const spotY = ((v * down * height) / 2) * inset * curl + dent[1]
+    return [middleX + spotX * Math.cos(angle) - spotY * Math.sin(angle), middleY + spotX * Math.sin(angle) + spotY * Math.cos(angle)]
   })
 }
 
-const FACE_VERTEX = `#version 300 es
-  layout(location = 0) in vec2 spot; layout(location = 1) in vec2 at; layout(location = 2) in vec2 inBall; layout(location = 3) in vec3 look;
-  uniform vec2 view; out vec2 onSheet, onBall; flat out vec3 state;
-  void main() { onSheet = at; onBall = inBall; state = look; gl_Position = vec4(spot / view * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }`
-
-const FACE_FRAGMENT = `#version 300 es
-  precision highp float;
-  in vec2 onSheet, onBall; flat in vec3 state; uniform sampler2D sheet, ball; uniform vec3 fill, deep; out vec4 color;
-  void main() {
-    vec4 crumpled = texture(ball, onBall);
-    vec3 page = state.z > .5 ? fill : texture(sheet, onSheet).rgb;
-    float light = max(state.x, 0.) * .42, dark = min(.85, max(-state.x, 0.) * .95);
-    page = mix(mix(page, vec3(1.), light), deep, dark);
-    color = mix(crumpled, vec4(page, 1.), state.y);
-  }`
-
-const EDGE_VERTEX = `#version 300 es
-  layout(location = 0) in vec4 ends; layout(location = 1) in vec2 corner;
-  uniform vec2 view, shift; uniform float reach; out vec2 p; flat out vec4 line;
-  void main() {
-    vec2 a = ends.xy, b = ends.zw, way = b - a;
-    way = length(way) > .01 ? normalize(way) : vec2(1., 0.);
-    vec2 side = vec2(-way.y, way.x);
-    p = mix(a, b, corner.x * .5 + .5) + (way * corner.x + side * corner.y) * (reach + 1.);
-    line = ends;
-    gl_Position = vec4((p + shift) / view * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
-  }`
-
-const EDGE_FRAGMENT = `#version 300 es
-  precision highp float;
-  in vec2 p; flat in vec4 line; uniform float reach, soft; uniform vec4 ink; out vec4 color;
-  void main() {
-    vec2 way = line.zw - line.xy, to = p - line.xy;
-    float far = length(to - way * clamp(dot(to, way) / max(dot(way, way), 1e-3), 0., 1.));
-    color = ink * (1. - smoothstep(reach - soft, reach, far));
-  }`
-
-function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram | null {
-  const program = gl.createProgram()
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-    const shader = gl.createShader(type)
-    if (!shader) return null
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
+function wrinklesOf(blank: HTMLCanvasElement, fill: string): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = innerWidth
+  canvas.height = innerHeight
+  const pen = canvas.getContext('2d')!
+  pen.drawImage(blank, 0, 0, canvas.width, canvas.height)
+  const pixels = pen.getImageData(0, 0, canvas.width, canvas.height)
+  const { data } = pixels
+  const plain = channels(fill).reduce((sum, part) => sum + part * 255, 0)
+  for (let i = 0; i < data.length; i += 4) {
+    const light = data[i] + data[i + 1] + data[i + 2] - plain
+    data.fill(light > 0 ? 255 : WRINKLES.dark, i, i + 3)
+    data[i + 3] = Math.min(WRINKLES.most, Math.abs(light) * WRINKLES.strength)
   }
-  gl.linkProgram(program)
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null
+  pen.putImageData(pixels, 0, 0)
+  return canvas
 }
 
-const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]
+function grown(corners: Spot[], by: number): Spot[] {
+  const [x, y] = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length)
+  return corners.map((corner) => {
+    const scale = 1 + by / (Math.hypot(corner[0] - x, corner[1] - y) || 1)
+    return [x + (corner[0] - x) * scale, y + (corner[1] - y) * scale]
+  })
+}
 
-function createUnfolder(): Unfolder | null {
+function stretch([[ax, ay], [bx, by], [cx, cy]]: Spot[], to: Spot[]): [number, number, number, number, number, number] {
+  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+  const [x, y] = [0, 1].map((axis) => {
+    const [a, b, c] = to.map((corner) => corner[axis])
+    const across = ((b - a) * (cy - ay) - (c - a) * (by - ay)) / area
+    const down = ((c - a) * (bx - ax) - (b - a) * (cx - ax)) / area
+    return [across, down, a - across * ax - down * ay]
+  })
+  return [x[0], y[0], x[1], y[1], x[2], y[2]]
+}
+
+export function createUnfolder(): Unfolder | null {
   if (typeof WebGL2RenderingContext === 'undefined') return null
   const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
-  if (!gl) return null
-  const face = link(gl, FACE_VERTEX, FACE_FRAGMENT)
-  const edge = link(gl, EDGE_VERTEX, EDGE_FRAGMENT)
-  if (!face || !edge) return null
-  const at = (program: WebGLProgram, name: string) => gl.getUniformLocation(program, name)
-  const faceAt = { view: at(face, 'view'), deep: at(face, 'deep'), fill: at(face, 'fill') }
-  gl.useProgram(face)
-  gl.uniform1i(at(face, 'sheet'), 0)
-  gl.uniform1i(at(face, 'ball'), 1)
-  const edgeAt = { view: at(edge, 'view'), shift: at(edge, 'shift'), reach: at(edge, 'reach'), soft: at(edge, 'soft'), ink: at(edge, 'ink') }
+  const layer = document.createElement('canvas')
+  const pen = canvas.getContext('2d')
+  const layerPen = layer.getContext('2d')
+  if (!pen || !layerPen) return null
+  let ball: CanvasImageSource | undefined
+  let printed: Printed | undefined
+  let shown = ''
 
-  const layout = (sizes: number[]) => {
-    const array = gl.createVertexArray()
-    const buffer = gl.createBuffer()
-    gl.bindVertexArray(array)
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    const stride = sizes.reduce((sum, size) => sum + size) * Float32Array.BYTES_PER_ELEMENT
-    let offset = 0
-    sizes.forEach((size, i) => {
-      gl.enableVertexAttribArray(i)
-      gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset)
-      offset += size * Float32Array.BYTES_PER_ELEMENT
-    })
-    return (data: number[]) => {
-      gl.bindVertexArray(array)
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW)
+  function wipe() {
+    pen!.save()
+    pen!.resetTransform()
+    pen!.clearRect(0, 0, canvas.width, canvas.height)
+    pen!.restore()
+  }
+
+  function spread(image: HTMLCanvasElement, { faces, spots }: Folds, at: Spot[], alpha: number, seam: number, blend: GlobalCompositeOperation = 'source-over') {
+    if (!alpha) return
+    layerPen!.clearRect(0, 0, innerWidth, innerHeight)
+    for (const { corners } of faces) {
+      const goal = corners.map((i) => at[i])
+      const source = corners.map((i): Spot => [((spots[i][0] + 1) / 2) * innerWidth, ((spots[i][1] + 1) / 2) * innerHeight])
+      layerPen!.save()
+      traceFace(layerPen!, grown(goal, seam))
+      layerPen!.clip()
+      layerPen!.transform(...stretch(source, goal))
+      layerPen!.drawImage(image, 0, 0, innerWidth, innerHeight)
+      layerPen!.restore()
     }
-  }
-  const faceData = layout([2, 2, 2, 3])
-  const edgeData = layout([4, 2])
-  const textures = [gl.createTexture(), gl.createTexture()]
-  const fill = (unit: number, image: HTMLCanvasElement) => {
-    gl.activeTexture(gl.TEXTURE0 + unit)
-    gl.bindTexture(gl.TEXTURE_2D, textures[unit])
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
-    gl.generateMipmap(gl.TEXTURE_2D)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE)
-  }
-  gl.enable(gl.BLEND)
-
-  const drawFaces = (data: number[], color: PaperColor) => {
-    gl.useProgram(face)
-    gl.uniform2f(faceAt.view, innerWidth, innerHeight)
-    gl.uniform3fv(faceAt.deep, channels(PAPERS[color].deep))
-    gl.uniform3fv(faceAt.fill, channels(PAPERS[color].fill))
-    faceData(data)
-    gl.drawArrays(gl.TRIANGLES, 0, data.length / FACE_FLOATS)
+    pen!.save()
+    pen!.globalAlpha = alpha
+    pen!.globalCompositeOperation = blend
+    pen!.drawImage(layer, 0, 0, innerWidth, innerHeight)
+    pen!.restore()
   }
 
-  function drawSheet(pose: Pose, color: PaperColor, folds: Folds) {
-    const points = shapeAt(folds, pose, innerWidth, innerHeight)
-    const faces = folds.faces.map((corners) => {
-      const [a, b, c] = corners.map((i) => points[i])
-      const [ux, uy, uz, vx, vy, vz] = [b.x - a.x, b.y - a.y, b.z - a.z, c.x - a.x, c.y - a.y, c.z - a.z]
-      const normal = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
-      const back = normal[2] < 0
-      const length = (Math.hypot(...normal) || 1) * (back ? -1 : 1)
-      const flat = (a.flat + b.flat + c.flat) / 3
-      const lit = normal.reduce((sum, part, i) => sum + (part / length) * SUN[i], 0) - FACING
-      return { corners, depth: a.z + b.z + c.z, look: [lit * (1 - flat ** 5), back ? 1 : ease(clampShare(flat / UNCURLED)), Number(back)] }
-    })
-    const edges = folds.edges.flatMap(([a, b]) => CORNERS.flatMap((corner) => [points[a].x, points[a].y, points[b].x, points[b].y, ...corner]))
-    const vertices = faces
-      .toSorted((a, b) => a.depth - b.depth)
-      .flatMap(({ corners, look }) =>
-        corners.flatMap((i) => {
-          const { u, v, ballX, ballY } = folds.creases[i]
-          return [points[i].x, points[i].y, u, v, inSprite(ballX), inSprite(ballY), ...look]
-        }),
-      )
-    const leaving = clampShare((1 - pose.open) * 6)
+  function paintSheet({ folds, color, blank, wrinkles, image, isPage }: Printed, pose: number, place: Pose) {
+    const { ink, smooth } = SHEETS[pose - SQUASHED.length]
+    const at = sheetAt(folds, pose, place, innerWidth, innerHeight)
+    const { fill, deep } = PAPERS[color]
+    const edge = folds.outline.map((i) => at[i])
+    pen!.save()
+    pen!.shadowColor = SHADOW.color
+    pen!.shadowBlur = SHADOW.blur * canvas.width / innerWidth
+    pen!.shadowOffsetX = SHADOW.x * canvas.width / innerWidth
+    pen!.shadowOffsetY = SHADOW.y * canvas.width / innerWidth
+    traceFace(pen!, edge)
+    pen!.fillStyle = fill
+    pen!.fill()
+    pen!.restore()
 
-    gl!.useProgram(edge)
-    gl!.uniform2f(edgeAt.view, innerWidth, innerHeight)
-    edgeData(edges)
-    const drawEdges = (reach: number, soft: number, shift: number[], ink: number[]) => {
-      gl!.uniform1f(edgeAt.reach, reach)
-      gl!.uniform1f(edgeAt.soft, soft)
-      gl!.uniform2fv(edgeAt.shift, shift)
-      gl!.uniform4fv(edgeAt.ink, ink)
-      gl!.drawArrays(gl!.TRIANGLES, 0, edges.length / EDGE_FLOATS)
-    }
-    const shade = SHADOW.alpha * leaving
-    const lifted = clampShare(pose.open / LIFTED)
-    const drop = (of: 'x' | 'y' | 'blur') => mix(BALL_SHADOW[of] * pose.radius, SHADOW[of], lifted)
-    gl!.blendEquation(gl!.MAX)
-    drawEdges(drop('blur'), drop('blur'), [drop('x'), drop('y')], [0.043 * shade, 0.1 * shade, 0.2 * shade, shade])
-    gl!.blendEquation(gl!.FUNC_ADD)
-    const line = OUTLINE * 2 * pose.radius * leaving
-    if (line > 0.1) drawEdges(line + 0.5, 1, [0, 0], [0.067, 0.067, 0.067, 1])
-    drawFaces(vertices, color)
+    pen!.save()
+    traceFace(pen!, edge)
+    pen!.clip()
+    if (isPage || ink < 1) spread(blank, folds, at, 1, SEAM.solid)
+    spread(image, folds, at, ink, SEAM.solid, isPage ? 'multiply' : 'source-over')
+    if (isPage) spread(image, folds, at, smooth, SEAM.solid)
+    spread(wrinkles, folds, at, WRINKLES.alpha * (1 - smooth), SEAM.sheer)
+    shadeFolds(pen!, folds, at, deep, isPage ? mix(1, PAGE_FOLDS_LEFT, smooth) : (1 - smooth) * (1 - SMOOTHED * ink))
+    pen!.restore()
+
+    traceFace(pen!, edge)
+    pen!.lineJoin = 'round'
+    pen!.lineWidth = OUTLINE
+    pen!.strokeStyle = INK
+    pen!.stroke()
   }
 
   return {
     canvas,
     resize() {
       const density = Math.min(devicePixelRatio || 1, MAX_DENSITY)
-      canvas.width = Math.round(innerWidth * density)
-      canvas.height = Math.round(innerHeight * density)
-      gl.viewport(0, 0, canvas.width, canvas.height)
+      for (const [surface, brush] of [[canvas, pen], [layer, layerPen]] as const) {
+        surface.width = Math.round(innerWidth * density)
+        surface.height = Math.round(innerHeight * density)
+        brush.setTransform(density, 0, 0, density, 0, 0)
+      }
+      shown = ''
     },
-    hold: (ball) => fill(1, ball),
-    print: (sheet) => fill(0, sheet),
-    clear: () => gl.clear(gl.COLOR_BUFFER_BIT),
-    paint(pose, color, folds) {
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-      const { x, y, open, radius } = pose
-      if (folds && open > 0) return drawSheet(pose, color, folds)
-      const half = radius * SPRITE_SHARE
-      drawFaces(CORNERS.flatMap(([i, j]) => [x + i * half, y + j * half, 0, 0, i * 0.5 + 0.5, j * 0.5 + 0.5, 0, 0, 0]), color)
+    hold(sprite) {
+      ball = sprite
+      printed = undefined
+      shown = ''
+    },
+    print(print) {
+      const blank = document.createElement('canvas')
+      drawPaper(blank, print.seed, print.color, '', { width: innerWidth, height: innerHeight, fold: innerHeight })
+      printed = { ...print, folds: foldsOf(print.seed), blank, wrinkles: wrinklesOf(blank, PAPERS[print.color].fill) }
+      shown = ''
+    },
+    clear() {
+      wipe()
+      shown = ''
+    },
+    paint(place) {
+      const { x, y, open, radius } = place
+      const pose = printed && open > 0 ? poseOf(open) : -1
+      const next = [pose, x, y, radius].join()
+      if (next === shown) return
+      shown = next
+      wipe()
+      if (printed && pose >= SQUASHED.length) return paintSheet(printed, pose, place)
+      if (!ball) return
+      const [across, down] = (SQUASHED[pose] ?? [1, 1]).map((scale) => scale * radius * SPRITE_SHARE)
+      pen.drawImage(ball, x - across, y - down, 2 * across, 2 * down)
     },
   }
 }
 
 let shared: Unfolder | null | undefined
 
-export function unfolder(): Unfolder | null {
-  if (shared === undefined) {
-    shared = createUnfolder()
-    shared?.canvas.addEventListener('webglcontextlost', () => {
-      shared = undefined
-    })
-  }
-  return shared
-}
+export const unfolder = () => (shared ??= createUnfolder())

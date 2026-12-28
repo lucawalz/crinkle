@@ -2,7 +2,8 @@ import { expect, test } from 'vitest'
 import { JARS } from './jars.ts'
 import { crumpleOf, seedOf } from './crumple.ts'
 import { bowlOf, MOST_BALLS, settle } from './pile.ts'
-import { foldsOf, shapeAt } from './unfold.ts'
+import { foldsOf } from './folds.ts'
+import { POSES, sheetAt } from './unfold.ts'
 
 const ids = Array.from({ length: 200 }, (_, i) => `3f1b1c52-6a0e-4a57-9d0e-${i}`)
 
@@ -19,17 +20,29 @@ test.each([[320, 390], [393, 610], [430, 780]])('notes come to rest inside a bow
   }
 })
 
-test('an unfolded note lies flat on the whole screen and a crumpled one stays as small as the ball', () => {
+test('a note opens from the size of the ball to nearly the whole screen, pose by pose', () => {
   const [width, height, radius] = [393, 760, 86]
-  const folds = foldsOf(seedOf(ids[0]))
-  const pose = { x: width / 2, y: height / 2, radius }
-  const flat = shapeAt(folds, { ...pose, open: 1 }, width, height)
-  folds.creases.forEach(({ u, v }, i) => {
-    expect(flat[i].x).toBeCloseTo(u * width)
-    expect(flat[i].y).toBeCloseTo(v * height)
-    expect(flat[i].z).toBeCloseTo(0)
-  })
-  for (const { x, y } of shapeAt(folds, { ...pose, open: 0 }, width, height)) expect(Math.hypot(x - pose.x, y - pose.y)).toBeLessThan(1.25 * radius)
+  for (const id of ids) {
+    const folds = foldsOf(seedOf(id))
+    const poses = Array.from({ length: POSES - 2 }, (_, i) => sheetAt(folds, i + 2, { x: width / 2, y: height / 2 }, width, height))
+    const reach = (pose: number[][]) => Math.max(...pose.map(([, y]) => Math.abs(y - height / 2)))
+    expect(reach(poses[0])).toBeLessThan(1.35 * radius)
+    for (const [i, pose] of poses.slice(1).entries()) expect(reach(pose)).toBeGreaterThan(reach(poses[i]))
+    expect(reach(poses.at(-1)!)).toBeGreaterThan(0.47 * height)
+    expect(reach(poses.at(-1)!)).toBeLessThanOrEqual(height / 2)
+  }
+})
+
+test('the folds of a note cover the whole sheet once and always stay the same', () => {
+  for (const id of ids) {
+    const { spots, faces } = foldsOf(seedOf(id))
+    const area = faces.reduce((sum, { corners }) => {
+      const [[ax, ay], [bx, by], [cx, cy]] = corners.map((i) => spots[i])
+      return sum + Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 2
+    }, 0)
+    expect(area).toBeCloseTo(4)
+    expect(foldsOf(seedOf(id)).faces).toEqual(faces)
+  }
 })
 
 test('every note is crumpled differently, always the same way, and without spikes', () => {

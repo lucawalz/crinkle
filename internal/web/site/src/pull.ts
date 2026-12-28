@@ -1,7 +1,7 @@
 import { mix, seedOf } from './crumple.ts'
 import { drawBall, drawSheet, ease, type PaperColor } from './paper.ts'
 import { clamp, keepInside, tumble, type Body, type BowlSize } from './pile.ts'
-import { foldsOf, unfolder, type Folds } from './unfold.ts'
+import { unfolder } from './unfold.ts'
 
 const GRAB_REACH = 1.1
 const SIDEWAYS = 1.2
@@ -14,7 +14,7 @@ const LONGEST_FRAME_MS = 50
 const SETTLE_SECONDS = 0.35
 const RETURN_SECONDS = 0.55
 const AUTO_LIFT_SPEED = 900
-const AUTO_OPEN_SECONDS = 1.7
+const AUTO_OPEN_SECONDS = 0.8
 const HELD = { ofWidth: 0.22, largest: 100 }
 const OPEN_DISTANCE = 0.45
 const COMPLETE_AT = 0.6
@@ -32,7 +32,6 @@ export type PullHooks = {
   draw: (author?: string) => Promise<Printed | undefined>
   onOut: (out: boolean) => void
   onOpened: () => void
-  onPaperLost: () => void
 }
 
 export type Pull = { openAny: () => void; stop: () => void }
@@ -41,7 +40,7 @@ export function place(sprite: HTMLElement, { x, y }: Pick<Body, 'x' | 'y'>) {
   sprite.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, 0)`
 }
 
-export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], bowl: BowlSize, { draw, onOut, onOpened, onPaperLost }: PullHooks): Pull {
+export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], bowl: BowlSize, { draw, onOut, onOpened }: PullHooks): Pull {
   const painter = unfolder()
   const heldRadius = Math.max(bowl.radius, Math.min(innerWidth * HELD.ofWidth, HELD.largest))
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
@@ -50,7 +49,6 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
   let mode: Mode = 'jar'
   let active: Ball | null = null
   let note: Printed | undefined
-  let folds: Folds | undefined
   let radius = bowl.radius
   let out = false
   let auto = false
@@ -78,17 +76,15 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
     if (sprite) painter?.hold(sprite)
   }
 
-  function printSheet({ id, title, color }: Printed, ball: Ball) {
-    const sheet = document.createElement('canvas')
-    drawSheet(sheet, seedOf(id), color, title, { width: innerWidth, height: innerHeight, fold: innerHeight })
-    painter?.print(sheet)
-    folds = foldsOf(seedOf(id), seedOf(ball.look.id))
+  function printSheet({ id, title, color }: Printed) {
+    const image = document.createElement('canvas')
+    drawSheet(image, seedOf(id), color, title, { width: innerWidth, height: innerHeight, fold: innerHeight })
+    painter?.print({ seed: seedOf(id), color, image })
   }
 
   function grab(ball: Ball) {
     active = ball
     radius = bowl.radius
-    folds = undefined
     hold(ball, ball.look.color)
     out = false
     note = undefined
@@ -119,7 +115,7 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
       note = drawn
       if (drawn) {
         if (drawn.color !== ball.look.color) hold(ball, drawn.color)
-        printSheet(drawn, ball)
+        printSheet(drawn)
       } else {
         auto = false
         startMove('return')
@@ -209,7 +205,7 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
       painter.clear()
       return
     }
-    painter.paint({ x: active.x + corner.left, y: active.y + corner.top, open, radius }, note?.color ?? active.look.color, folds)
+    painter.paint({ x: active.x + corner.left, y: active.y + corner.top, open, radius })
   }
 
   function tick(now: number) {
@@ -288,7 +284,6 @@ export function startPull(pile: HTMLElement, looks: BallLook[], spots: Body[], b
     surface.addEventListener('pointercancel', release, { signal })
   }
   if (painter) {
-    painter.canvas.addEventListener('webglcontextlost', onPaperLost, { signal })
     painter.canvas.className = 'paper'
     painter.resize()
     document.body.append(painter.canvas)

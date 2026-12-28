@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { seedOf } from './crumple.ts'
 import { ballSprite, PAPERS, spriteSize } from './paper.ts'
 import { GLASS, settle, type BowlSize } from './pile.ts'
@@ -32,13 +32,12 @@ type Props = {
   looks: BallLook[]
   size: BowlSize
   front: boolean
-  hooks?: Omit<PullHooks, 'onPaperLost'>
+  hooks?: PullHooks
   pullRef: RefObject<Pull | null>
 }
 
 export function Bowl({ looks, size, front, hooks, pullRef }: Props) {
   const ready = usePaper()
-  const [papersLost, setPapersLost] = useState(0)
   const pile = useRef<HTMLDivElement>(null)
   const key = JSON.stringify([looks, size])
   const [balls, bowl, spots] = useMemo(() => {
@@ -60,7 +59,6 @@ export function Bowl({ looks, size, front, hooks, pullRef }: Props) {
       draw: (author) => draw(author),
       onOut: (out) => onOut(out),
       onOpened: () => onOpened(),
-      onPaperLost: () => setPapersLost((count) => count + 1),
     })
     pullRef.current = started
     return () => {
@@ -68,7 +66,7 @@ export function Bowl({ looks, size, front, hooks, pullRef }: Props) {
       pullRef.current = null
       onOut(false)
     }
-  }, [balls, bowl, spots, pullable, papersLost, ready, pullRef])
+  }, [balls, bowl, spots, pullable, ready, pullRef])
 
   const frame = { left: (size.panel - 2 * size.reach) / 2, top: size.middle - size.reach, width: 2 * size.reach, height: 2 * size.reach }
   return (

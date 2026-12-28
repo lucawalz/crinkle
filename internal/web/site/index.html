@@ -12,26 +12,12 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/start-1206x2622.png" />
     <link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/start-1320x2868.png" />
+    <link rel="stylesheet" href="/src/index.css" />
     <title>Crinkle</title>
   </head>
   <body>
-    <div id="root">
-      <main class="screen shelf starting" aria-busy="true" inert>
-        <header><h1>Crinkle</h1><nav><button type="button" class="icon-button"></button></nav></header>
-        <div class="names"><div><button type="button">&nbsp;</button></div></div>
-        <div class="status"><small>&nbsp;</small><label>&nbsp;</label></div>
-        <div class="swipe">
-          <svg viewBox="-100 -100 200 200" aria-hidden="true">
-            <ellipse cy="87" rx="72" ry="6" class="ground" />
-            <path d="M-66 -86 V-76 C-66 -67 -100 -45 -100 6 C-100 52 -72 84 -50 84 H50 C72 84 100 52 100 6 C100 -45 66 -67 66 -76 V-86" class="glass" />
-            <ellipse cy="-86" rx="66" ry="8" class="rim" />
-            <path d="M-66 -86 V-76 C-66 -67 -100 -45 -100 6 C-100 52 -72 84 -50 84 H50 C72 84 100 52 100 6 C100 -45 66 -67 66 -76 V-86" class="edge" />
-            <path d="M-66 -86 A66 8 0 0 0 66 -86" class="edge" />
-          </svg>
-        </div>
-        <div class="bar"><i class="icon-button"></i><div><i class="hand"></i></div><i class="icon-button"></i></div>
-      </main>
-    </div>
+    <div id="root"></div>
+    <div id="start" role="img" aria-label="Crinkle"><img src="/ball.webp" alt="" width="176" height="176" /></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

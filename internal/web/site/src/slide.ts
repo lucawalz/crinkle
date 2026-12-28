@@ -13,7 +13,7 @@ const SPRING = { type: 'spring', visualDuration: 0.28, bounce: 0 } as const
 
 export type Move = { to: keyof typeof MOVES; lift?: [from: string, to: string] }
 
-const isStill = () => !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches
+export const isStill = () => !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function slide(move: Move, change: () => void) {
   if (isStill()) return change()

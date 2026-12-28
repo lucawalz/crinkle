@@ -1,19 +1,22 @@
-import { CREASES, crumpleOf, FACETS, LOBES, OUTLINE_STEPS, type Crumple, type Site } from './crumple.ts'
+import { CREASES, crumpleOf, LOBES, OUTLINE_STEPS, type Crumple, type Site } from './crumple.ts'
+import { foldsOf, shadeFolds, SMOOTHED, type Spot } from './folds.ts'
 import { JARS, type Jar, type Paper, type Tone } from './jars.ts'
 import folds from './paper/folds.webp'
 
-export type PaperColor = `${Jar['id']} ${Tone}`
+export type PaperColor = `${Jar['id']} ${Tone}` | 'start'
 type Pose = { x: number; y: number; open: number; radius: number }
 export type Sheet = { width: number; height: number; fold: number }
 
-export const PAPERS = Object.fromEntries(JARS.flatMap(({ id, papers }) => [[`${id} light`, papers.light], [`${id} dark`, papers.dark]])) as Record<PaperColor, Paper>
+const START_PAPER: Paper = { fill: '#fbf6ea', deep: '#a99c84', ink: '#000000' }
+
+export const PAPERS = { start: START_PAPER, ...Object.fromEntries(JARS.flatMap(({ id, papers }) => [[`${id} light`, papers.light], [`${id} dark`, papers.dark]])) } as Record<PaperColor, Paper>
 
 const MAX_DENSITY = 2
 const LONGEST_SIDE = 4096
 const TITLE = { size: 74, smallest: 32, leading: 0.92, left: 24, top: 112, room: 0.5 }
 const WHOLE_SCREEN = new Float32Array([-1, -1, 3, -1, -1, 3])
 const UNITS = { folds: 0, outline: 1, ink: 2 }
-const UNIFORMS = ['view', 'place', 'radius', 'open', 'sheet', 'fold', 'fill', 'deep', 'lobes', 'lobeCount', 'creases', 'facets', 'grain', 'sheetGrain', 'density', 'printed', ...(Object.keys(UNITS) as (keyof typeof UNITS)[])] as const
+const UNIFORMS = ['view', 'place', 'radius', 'open', 'sheet', 'fold', 'fill', 'deep', 'lobes', 'lobeCount', 'creases', 'grain', 'sheetGrain', 'density', 'printed', ...(Object.keys(UNITS) as (keyof typeof UNITS)[])] as const
 
 type Painter = {
   canvas: HTMLCanvasElement
@@ -33,7 +36,7 @@ const FRAGMENT_SHADER = `#version 300 es
   precision highp float;
   uniform vec2 view, place, sheet; uniform float radius, open, fold, density, printed;
   uniform vec3 fill, deep; uniform vec4 grain, sheetGrain;
-  uniform vec4 lobes[${LOBES}], creases[${CREASES}], facets[${FACETS}]; uniform int lobeCount;
+  uniform vec4 lobes[${LOBES}], creases[${CREASES}]; uniform int lobeCount;
   uniform sampler2D folds, outline, ink;
   out vec4 color;
   const float TURN = 6.2831853;
@@ -104,14 +107,8 @@ const FRAGMENT_SHADER = `#version 300 es
     float lit = dot(normalize(vec3(slope, 1.)), SUN) - .6;
     float crumpled = clamp(lit * 1.25, -1., 1.) - .16 * max(0., 1. - gap / .016);
 
-    float e = 1e9; vec4 E = facets[0];
-    vec2 spot = page / vec2(sheet.x * .5, fold * .5);
-    for (int i = 0; i < ${FACETS}; i++) {
-      vec2 to = (facets[i].xy - spot) * vec2(1., 1.9); float near = dot(to, to);
-      if (near < e) { e = near; E = facets[i]; }
-    }
     vec2 dent = wrinkle(page / 430., sheetGrain);
-    float smoothed = clamp(-dot(dent, vec2(.55, .8)) * 3.3 + E.z * .22, -1., 1.);
+    float smoothed = clamp(-dot(dent, vec2(.55, .8)) * 3.3, -1., 1.);
 
     float tone = mix(crumpled * .5, smoothed * .34, flatness);
     float dark = mix(crumpled * 1.15, smoothed * .3, flatness);
@@ -281,7 +278,6 @@ function createPainter(image: HTMLImageElement): Painter | null {
         gl.uniform4f(at.grain, ball.grain.x, ball.grain.y, ball.grain.angle, ball.grain.zoom * 0.19)
         shownBall = ball
       }
-      gl.uniform4fv(at.facets, sites(sheet.facets, FACETS))
       gl.uniform4f(at.sheetGrain, sheet.grain.x, sheet.grain.y, sheet.grain.angle, sheet.grain.zoom * 0.5)
       gl.uniform2f(at.place, x, y)
       gl.uniform1f(at.open, open)
@@ -368,12 +364,25 @@ export function ballSprite(seed: number, color: PaperColor, radius: number, now:
   return () => queue.delete(job)
 }
 
-export function drawSheet(canvas: HTMLCanvasElement, seed: number, color: PaperColor, title: string, size: Sheet): boolean {
+export function drawPaper(canvas: HTMLCanvasElement, seed: number, color: PaperColor, title: string, size: Sheet): boolean {
   const painter = stillPainter()
   if (!painter) return false
   painter.resize(size.width, size.height)
   if (title) painter.print(title, size, color)
   painter.paint(crumpleOf(seed), crumpleOf(seed), { x: size.width / 2, y: size.fold / 2, open: 1, radius: 1 }, size, color, Boolean(title))
   copyTo(canvas, painter.canvas)
+  return true
+}
+
+export function drawSheet(canvas: HTMLCanvasElement, seed: number, color: PaperColor, title: string, size: Sheet): boolean {
+  if (!drawPaper(canvas, seed, color, title, size)) return false
+  const pen = canvas.getContext('2d')!
+  const folds = foldsOf(seed)
+  pen.scale(canvas.width / size.width, canvas.height / size.height)
+  for (let sheet = 0; sheet * size.fold < size.height; sheet++) {
+    const upright = sheet % 2 ? -1 : 1
+    const spots = folds.spots.map(([x, y]): Spot => [((x + 1) / 2) * size.width, (sheet + (y * upright + 1) / 2) * size.fold])
+    shadeFolds(pen, folds, spots, PAPERS[color].deep, SMOOTHED)
+  }
   return true
 }

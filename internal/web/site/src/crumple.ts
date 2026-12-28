@@ -1,16 +1,14 @@
 export type Site = [x: number, y: number, tiltX: number, tiltY: number]
-export type Crumple = { outline: Float32Array<ArrayBuffer>; lobes: Site[]; creases: Site[]; facets: Site[]; grain: { x: number; y: number; angle: number; zoom: number } }
+export type Crumple = { outline: Float32Array<ArrayBuffer>; lobes: Site[]; creases: Site[]; grain: { x: number; y: number; angle: number; zoom: number } }
 
 type Spot = [x: number, y: number]
 
 export const LOBES = 11
 export const CREASES = 46
-export const FACETS = 15
 export const OUTLINE_STEPS = 256
 
 const TURN = Math.PI * 2
 const RIM = 0.8
-const FACET_COLUMNS = 3
 const CURVE_STEPS = 12
 const NARROWEST_LOBE = 0.35
 const HASH_START = 2166136261
@@ -89,17 +87,10 @@ function crumple(seed: number): Crumple {
   if (random() < 0.55) lobes.push([...polar(start, 0.4), tilt(0.62), tilt(0.62)])
   for (let i = 0; i < ring; i++) lobes.push([...polar(start + ((i + tilt(0.6)) / ring) * TURN, 0.66 + random() * 0.22), tilt(0.62), tilt(0.62)])
   const outline = outlineOf(lobes, random)
-  const rows = FACETS / FACET_COLUMNS
   return {
     outline,
     lobes,
     creases: Array.from({ length: CREASES }, () => [...polar(random() * TURN, Math.sqrt(random()) * 1.08), tilt(0.62), tilt(0.62)]),
-    facets: Array.from({ length: FACETS }, (_, i) => [
-      (((i % FACET_COLUMNS) + 0.5 + tilt(0.85)) / FACET_COLUMNS) * 2 - 1,
-      ((Math.floor(i / FACET_COLUMNS) + 0.5 + tilt(0.85)) / rows) * 2 - 1,
-      tilt(1),
-      tilt(1),
-    ]),
     grain: { x: random(), y: random(), angle: random() * TURN, zoom: mix(0.85, 1.25, random()) },
   }
 }

@@ -1,3 +1,7 @@
+@import '@fontsource/gabarito/latin-900.css';
+@import '@fontsource/gabarito/latin-ext-900.css';
+@import 'react-loading-skeleton/dist/skeleton.css';
+
 :root {
   color-scheme: only light;
   --page: #fff;
@@ -1165,29 +1169,41 @@ small a {
   scroll-snap-stop: always;
 }
 
-.starting {
-  animation: none;
-  opacity: 1;
+#start {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--page);
+  pointer-events: none;
 }
 
-.starting label {
-  visibility: hidden;
-}
-
-.starting .swipe {
-  --reach: max(min(40.2cqw, (100cqh - 128px) / 1.85, 230px), 60px);
-  position: relative;
-  container-type: size;
-  overflow: visible;
-}
-
-.starting svg {
+#start canvas:not(.falling) {
   position: absolute;
-  top: calc(max((100cqh - 128px) / 2, 0.95 * var(--reach)) - var(--reach));
-  left: calc(50% - var(--reach));
-  width: calc(2 * var(--reach));
-  height: calc(2 * var(--reach));
-  overflow: visible;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100dvh;
+}
+
+#start .falling {
+  position: absolute;
+}
+
+#start img {
+  display: block;
+  animation: rock 0.9s -0.45s ease-in-out infinite alternate;
+}
+
+@keyframes rock {
+  from {
+    transform: rotate(-9deg);
+  }
+
+  to {
+    transform: rotate(9deg);
+  }
 }
 
 .bowl {

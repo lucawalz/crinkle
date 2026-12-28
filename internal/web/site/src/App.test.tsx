@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { keepWaiting, rememberNotes, waitingNotes } from './waiting.ts'
@@ -147,15 +146,13 @@ function holds(...notes: unknown[]) {
   answers['GET /api/notes'] = { status: 200, body: notes }
 }
 
-test('the start frame draws the same jar as the shelf that replaces it', async () => {
-  const [, starting] = /<div id="root">([^]*)<\/div>\s*<script/.exec(readFileSync('index.html', 'utf8'))!
-  const { container } = render(<App starting={starting} />)
-  const drawing = () => [...container.querySelectorAll('.swipe svg')].slice(0, container.querySelector('.starting') ? 1 : 2).flatMap((svg) => [...svg.children].map((shape) => shape.outerHTML))
-  const frame = drawing()
-  expect(container.querySelector('.starting')).toBeTruthy()
+test('the paper ball waits in front until the notes are there', async () => {
+  const ball = document.body.appendChild(document.createElement('div'))
+  ball.id = 'start'
+  render(<App />)
+  expect(ball.isConnected).toBe(true)
   await screen.findByRole('button', { name: 'New idea' })
-  expect(container.querySelector('.starting')).toBeNull()
-  expect(drawing()).toEqual(frame)
+  await vi.waitFor(() => expect(ball.isConnected).toBe(false))
 })
 
 test('people are shown with their first name only', async () => {

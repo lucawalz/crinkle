@@ -10,7 +10,7 @@ const offline = VitePWA({
   injectRegister: false,
   manifest: false,
   workbox: {
-    globPatterns: ['index.html', 'favicon.ico', 'icon-192.png', 'assets/*'],
+    globPatterns: ['index.html', 'favicon.ico', 'icon-192.png', 'ball.webp', 'assets/*'],
     globIgnores: MAP_FILES,
     navigateFallbackDenylist: [/^\/(api|auth)\//, /^\/healthz$/],
     skipWaiting: true,
