@@ -835,6 +835,23 @@ test('the back gesture goes back one screen at a time', async () => {
   expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
 })
 
+test('a swipe back shows the earlier page before the browser reports it', async () => {
+  const browser = Object.assign(new EventTarget(), { currentEntry: { index: 1 } })
+  vi.stubGlobal('navigation', browser)
+  try {
+    render(<App />)
+    await press('Account')
+    act(() => void browser.dispatchEvent(Object.assign(new Event('navigate'), { navigationType: 'traverse', destination: { index: 0 } })))
+    expect(screen.getByRole('group', { name: 'Jars' })).toBeTruthy()
+    history.back()
+    await press('Account')
+    await press(/Shelf/)
+    expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test('a double tap during a page transition counts as one step', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   document.startViewTransition = vi.fn()
@@ -921,6 +938,24 @@ test('memories are listed by the day they were done, newest first', async () => 
   expect(listed()).toEqual(['Der Leuchtturm'])
   await press('Memories')
   expect(listed()).toEqual(['Inselärztin', 'Nachtzug'])
+})
+
+test('a saved note and a memory lie on coloured paper, a note in the bin does not', async () => {
+  holds(lighthouse, { ...doneMoon, id: 'memory' }, binnedMoon)
+  const page = () => document.querySelector('main')!.classList
+  render(<App />)
+  await press('See all notes')
+  await press(/Leuchtturm/)
+  expect(page().contains('saved') && page().contains('sheet')).toBe(true)
+  await press(/Movies & series/)
+  await press('Memories')
+  await press(/Papiermond/)
+  expect(page().contains('saved') && page().contains('sheet')).toBe(true)
+  await press('Memories')
+  await press(/Movies & series/)
+  await press('Bin')
+  await press(/Papiermond/)
+  expect(page().contains('sheet')).toBe(false)
 })
 
 test('a note thrown away from the list can be recovered from the bin', async () => {

@@ -11,17 +11,16 @@ const MOVES = {
 const NUDGE_PX = 48
 const SPRING = { type: 'spring', visualDuration: 0.28, bounce: 0 } as const
 
-export type Move = { to: keyof typeof MOVES; lift?: [from: string, to: string] }
+export type Move = keyof typeof MOVES
 
 export const isStill = () => !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function slide(move: Move, change: () => void) {
   if (isStill()) return change()
-  document.documentElement.dataset.move = move.to
-  const view = animateView(() => flushSync(change), { ...SPRING, interrupt: 'immediate' })
-    .old({ transform: MOVES[move.to].old })
-    .new({ transform: MOVES[move.to].new })
-  if (move.lift) view.add(...move.lift)
+  document.documentElement.dataset.move = move
+  animateView(() => flushSync(change), { ...SPRING, interrupt: 'immediate' })
+    .old({ transform: MOVES[move].old })
+    .new({ transform: MOVES[move].new })
 }
 
 export function slideIn(content: Element[], from: 'left' | 'right') {

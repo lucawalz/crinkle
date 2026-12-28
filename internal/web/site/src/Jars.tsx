@@ -32,15 +32,10 @@ type Page =
   | { at: 'photo'; jar: Jar; id: string; photo: string; fromMap?: boolean }
 
 const SHEETS = ['add', 'edit', 'comment', 'match', 'place']
-const LISTS = ['jar', 'done', 'binned']
-
-const LISTED_COVER = '.lifted .cover'
-const OPENED_COVER = '.facts .cover'
 
 function moveOf(from: Page, to: Page, back: boolean): Move {
-  if (SHEETS.includes((back ? from : to).at)) return { to: back ? 'down' : 'up' }
-  if (!back) return { to: 'forward', lift: LISTS.includes(from.at) && to.at === 'note' ? [LISTED_COVER, OPENED_COVER] : undefined }
-  return { to: 'back', lift: from.at === 'note' && LISTS.includes(to.at) ? [OPENED_COVER, LISTED_COVER] : undefined }
+  if (SHEETS.includes((back ? from : to).at)) return back ? 'down' : 'up'
+  return back ? 'back' : 'forward'
 }
 
 type Props = {
@@ -68,7 +63,6 @@ type Props = {
 
 export function Jars({ text, language, loaded, offline, onRetry, notes, notice, busy, account, me, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
-  const [lifted, setLifted] = useState<string>()
   const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, moveOf, clearNotice)
   const [front, setFront] = useState(JARS[0])
   const [streamingOnly, setStreamingOnly] = useState(false)
@@ -87,7 +81,6 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
 
   function go(next: Page, still?: boolean) {
     clearNotice()
-    if ('id' in next) setLifted(next.id)
     openPage(next, still)
   }
 
@@ -256,7 +249,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
       back(origin)
     }
     return (
-      <Screen notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
+      <Screen paper={colorOf(note.author, jar.id)} saved notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
         <NoteSheet text={text} language={language} note={note} />
         <p className="hint">{note.waiting.refused ? explainRefusal(note.waiting.refused, text) : text.waiting}</p>
         <div className="outcomes">
@@ -293,7 +286,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
     )
     const open = (at: 'edit' | 'match' | 'place' | 'comment') => go({ at, jar, id: note.id, fromMap })
     return (
-      <Screen paper={note.state === 'open' ? colorOf(note.author, jar.id) : undefined} notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
+      <Screen paper={note.state === 'binned' ? undefined : colorOf(note.author, jar.id)} saved={note.state === 'jar' || note.state === 'done'} notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
         {note.state === 'open' && <Paper note={note} color={colorOf(note.author, jar.id)} />}
         <NoteDetail
           key={`${note.id} ${note.state}`}
@@ -340,7 +333,6 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
           text={text}
           language={language}
           notes={shown}
-          lifted={lifted}
           query={query}
           onQuery={setQuery}
           onOpen={(id) => go({ at: 'note', jar, id })}
@@ -372,7 +364,6 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
         text={text}
         language={language}
         notes={inJar(jar)}
-        lifted={lifted}
         query={query}
         onQuery={setQuery}
         onOpen={(id) => go({ at: 'note', jar, id })}
@@ -389,10 +380,11 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
   )
 }
 
-function Screen({ shelf, paper, blank, notice, busy, back, onBack, children }: {
+function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, children }: {
   shelf?: boolean
   paper?: PaperColor
   blank?: boolean
+  saved?: boolean
   notice: ReactNode
   busy: boolean
   back?: string
@@ -417,7 +409,7 @@ function Screen({ shelf, paper, blank, notice, busy, back, onBack, children }: {
 
   return (
     <main
-      className={['screen', shelf && 'shelf', paper && 'sheet', blank && 'blank'].filter(Boolean).join(' ')}
+      className={['screen', shelf && 'shelf', paper && 'sheet', blank && 'blank', saved && 'saved'].filter(Boolean).join(' ')}
       inert={busy}
       style={paper && ({ '--page': PAPERS[paper].fill, '--ink': PAPERS[paper].ink } as CSSProperties)}
       onClickCapture={({ target }) => {
@@ -436,12 +428,11 @@ function Screen({ shelf, paper, blank, notice, busy, back, onBack, children }: {
   )
 }
 
-function Wall({ jar, text, language, notes, lifted, query, onQuery, onOpen, empty }: {
+function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
   jar: Jar
   text: Messages
   language: Language
   notes: Note[]
-  lifted?: string
   query: string
   onQuery: (query: string) => void
   onOpen: (id: string) => void
@@ -458,7 +449,7 @@ function Wall({ jar, text, language, notes, lifted, query, onQuery, onOpen, empt
       </div>
       <ul className="wall">
         {found.map((note) => (
-          <li key={note.id} className={note.id === lifted ? 'lifted' : undefined}>
+          <li key={note.id}>
             <button type="button" onClick={() => onOpen(note.id)}>
               <span>
                 <b>{titleOf(note)}</b>

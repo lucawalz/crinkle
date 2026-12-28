@@ -89,10 +89,11 @@ summary {
   cursor: pointer;
 }
 
-button:active,
+button:active:not(.primary, .plain, .hand, .icon-button),
 summary:active,
 a:active {
   opacity: 0.55;
+  transition: opacity 0.1s 0.1s;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -118,7 +119,7 @@ a:active {
     transition: background-color 0.2s, color 0.2s;
   }
 
-  .bar:not(.out) > div > button {
+  .bar.swiped > div > button {
     animation: pop 0.2s ease-out;
   }
 }
@@ -128,6 +129,10 @@ a:active {
     opacity: 0;
     scale: 0.9;
   }
+}
+
+:root:active-view-transition body {
+  transition: background-color 0.35s;
 }
 
 ::view-transition-old(root),
@@ -629,7 +634,19 @@ textarea {
 .sheet.blank {
   overflow-x: clip;
   transition: background-color 0.25s;
-  background: var(--page) url('./paper/grain.svg');
+}
+
+.sheet:is(.blank, .saved) {
+  background: var(--page);
+}
+
+.sheet:is(.blank, .saved)::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url('./paper/grain.svg');
+  mask-image: linear-gradient(transparent, #000 120px calc(100% - 160px), transparent);
+  content: '';
 }
 
 .sheet-paper {
@@ -640,11 +657,11 @@ textarea {
   height: 100%;
 }
 
-.sheet .detail {
+.sheet:not(.saved) .detail {
   margin-top: 54px;
 }
 
-.sheet h1 {
+.sheet:not(.saved) h1 {
   line-height: 0.92;
 }
 
@@ -664,15 +681,21 @@ textarea {
 }
 
 .sheet .outcomes {
-  background: linear-gradient(transparent, var(--page) 34px);
+  background: none;
   pointer-events: none;
+}
+
+@media (display-mode: standalone) {
+  .sheet .outcomes {
+    background: linear-gradient(transparent, var(--page) 34px);
+  }
 }
 
 .sheet .outcomes button {
   pointer-events: auto;
 }
 
-.sheet .outcomes button:not(:first-child) {
+.sheet .outcomes button:is(:not(:first-child), :only-child) {
   background: #fff;
   color: #111;
 }
