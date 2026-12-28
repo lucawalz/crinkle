@@ -130,10 +130,19 @@ let texture: HTMLImageElement | undefined
 let loaded = false
 export const paperLoaded = () => loaded
 
+function stylesLoaded(): Promise<unknown> | undefined {
+  const styles = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')
+  if (!styles || styles.sheet) return
+  return new Promise((done) => {
+    for (const event of ['load', 'error']) styles.addEventListener(event, done, { once: true })
+  })
+}
+
 async function loadPaper(): Promise<boolean> {
   if (typeof WebGL2RenderingContext === 'undefined') return false
   const image = new Image()
   image.src = folds
+  await stylesLoaded()
   try {
     await Promise.all([image.decode(), document.fonts.load(`900 1em ${displayFont()}`)])
   } catch {
