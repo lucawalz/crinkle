@@ -46,7 +46,7 @@ async function request(method: string, path: string, content?: unknown, cancel?:
   return response
 }
 
-export type Person = { id: number; name: string; otter?: boolean }
+export type Person = { id: number; name: string; otter?: boolean; shortcut?: string }
 
 export type Outcome = 'done' | 'jar' | 'binned'
 
@@ -157,6 +157,11 @@ export async function signOutOthers(): Promise<void> {
 
 export async function listNotes(): Promise<Note[]> {
   return (await request('GET', '/api/notes')).json()
+}
+
+export async function createShareKey(): Promise<string> {
+  const { key }: { key: string } = await (await request('POST', '/api/share-key')).json()
+  return key
 }
 
 export async function listShares(): Promise<WaitingShare[]> {

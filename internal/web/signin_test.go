@@ -32,6 +32,17 @@ func TestOnlyOnePersonGetsAnOtter(t *testing.T) {
 	}
 }
 
+func TestOnlySignedInPeopleGetTheShortcutLink(t *testing.T) {
+	phone := newWorld(t, alex.email).phone()
+	if _, body := phone.send(http.MethodGet, "/api/me"); strings.Contains(body, shortcutURL) {
+		t.Errorf("got %q before signing in", body)
+	}
+	phone.signIn(alex)
+	if _, body := phone.send(http.MethodGet, "/api/me"); !strings.Contains(body, shortcutURL) {
+		t.Errorf("got %q, want the link", body)
+	}
+}
+
 func TestAllowlistIgnoresCaseAndSpaces(t *testing.T) {
 	phone := newWorld(t, " Alex@Example.COM ").phone()
 	phone.signIn(alex)

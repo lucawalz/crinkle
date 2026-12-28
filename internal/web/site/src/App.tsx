@@ -5,6 +5,7 @@ import {
   addPhoto,
   addShareScreenshot,
   addShareText,
+  createShareKey,
   ChangedError,
   deletePhoto,
   discardShare,
@@ -323,6 +324,7 @@ function Crinkle() {
               },
             )
           }
+          onCreateKey={(done) => run(createShareKey, done)}
           onAddText={(id, added, done) =>
             run(
               () => addShareText(id, added),
@@ -346,6 +348,7 @@ function Crinkle() {
           busy={busy}
           me={self.name}
           otter={self.otter}
+          shortcut={self.shortcut}
           clearNotice={() => setNotice(null)}
           onDraw={draw}
           onDrawEnd={endDraw}

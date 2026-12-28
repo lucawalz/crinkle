@@ -96,6 +96,7 @@ func (w *world) start(allowed ...string) {
 		ModelName:         modelName,
 		AllowedEmails:     allowed,
 		OtterEmail:        " " + strings.ToUpper(robin.email),
+		ShortcutURL:       shortcutURL,
 		StreamingServices: "Netflix=8,1796; Prime Video = 9 , 2100",
 		IdleLimit:         90 * day,
 		TotalLimit:        w.total,

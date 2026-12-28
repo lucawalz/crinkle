@@ -20,6 +20,7 @@ import (
 const (
 	clientID     = "test-client"
 	clientSecret = "test-client-secret"
+	shortcutURL  = "https://shortcut.example/crinkle"
 	keyID        = "test-key"
 	keyBits      = 2048
 )

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { type CSSProperties, lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type PickedIdea, type WaitingShare, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
 import { Cover } from './Cover.tsx'
@@ -23,6 +23,8 @@ import { NewsList } from './WhatsNew.tsx'
 import { newsVersions } from './news.ts'
 import { useUploads } from './uploads.ts'
 
+const SharingPage = lazy(() => import('./Sharing.tsx').then(({ SharingPage }) => ({ default: SharingPage })))
+
 type Page =
   | { at: 'shelf' }
   | { at: 'jars' }
@@ -31,6 +33,7 @@ type Page =
   | { at: 'news' }
   | { at: 'map' }
   | { at: 'waiting' }
+  | { at: 'sharing' }
   | { at: 'share'; share: number }
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar: Jar; origin: Page }
@@ -53,6 +56,7 @@ type Props = {
   notes: Note[]
   shares: WaitingShare[]
   onFile: (id: number, picks: PickedIdea[], done: () => void) => void
+  onCreateKey: (done: (key: string) => void) => void
   onAddText: (id: number, added: string, done: () => void) => void
   onAddScreenshot: (id: number, picture: File) => void
   onDiscardShare: (id: number, done: () => void) => void
@@ -61,6 +65,7 @@ type Props = {
   account: ReactNode
   me: string
   otter?: boolean
+  shortcut?: string
   clearNotice: () => void
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
@@ -73,7 +78,7 @@ type Props = {
   onDeletePhoto: (note: string, photo: string, done: () => void) => void
 }
 
-export function Jars({ text, language, loaded, offline, onRetry, notes, shares, onFile, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, otter, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
+export function Jars({ text, language, loaded, offline, onRetry, notes, shares, onFile, onCreateKey, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, otter, shortcut, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
   const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, moveOf, clearNotice)
   const [front, setFront] = useState(JARS[0])
@@ -178,6 +183,11 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         <div className="account">
           {otter && <Otter />}
           <h1>{text.hello(me)}</h1>
+          {shortcut && (
+            <button type="button" onClick={() => go({ at: 'sharing' })}>
+              {text.sharing}
+            </button>
+          )}
           {newsVersions.length > 0 && (
             <button type="button" onClick={() => go({ at: 'news' })}>
               {text.whatsNew}
@@ -228,6 +238,16 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         ) : (
           <WaitingList text={text} language={language} shares={shares} onOpen={(id) => go({ at: 'share', share: id })} />
         )}
+      </Screen>
+    )
+  }
+
+  if (page.at === 'sharing') {
+    return (
+      <Screen notice={notice} busy={busy} back={text.account} onBack={() => back({ at: 'account' })}>
+        <Suspense>
+          {shortcut && <SharingPage text={text} shortcut={shortcut} onCreateKey={onCreateKey} />}
+        </Suspense>
       </Screen>
     )
   }

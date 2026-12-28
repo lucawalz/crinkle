@@ -42,6 +42,7 @@ type Config struct {
 	ModelName         string
 	AllowedEmails     []string
 	OtterEmail        string
+	ShortcutURL       string
 	StreamingServices string
 	IdleLimit         time.Duration
 	TotalLimit        time.Duration
@@ -141,6 +142,9 @@ func (s *server) refresh(ctx context.Context) error {
 }
 
 func (c Config) validate() error {
+	if shortcut, err := url.Parse(c.ShortcutURL); c.ShortcutURL != "" && (err != nil || shortcut.Scheme != "https" || shortcut.Host == "") {
+		return fmt.Errorf("the shortcut link must be an https address, not %q", c.ShortcutURL)
+	}
 	public, err := url.Parse(c.PublicURL)
 	if err != nil || public.Host == "" || "https://"+public.Host != c.PublicURL {
 		return fmt.Errorf("the public URL must be an https origin without a path, not %q", c.PublicURL)
@@ -192,7 +196,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"id": currentSession(r).personID, "name": currentSession(r).name, "otter": currentSession(r).otter})
+	writeJSON(w, http.StatusOK, map[string]any{"id": currentSession(r).personID, "name": currentSession(r).name, "otter": currentSession(r).otter, "shortcut": s.config.ShortcutURL})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

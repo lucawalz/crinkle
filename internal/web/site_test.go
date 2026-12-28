@@ -30,6 +30,14 @@ func TestPublicURLMustBeAPlainHTTPSOrigin(t *testing.T) {
 	}
 }
 
+func TestShortcutLinkMustBeHTTPS(t *testing.T) {
+	for _, address := range []string{"javascript:alert(1)", "http://shortcut.example/a", "https:///a", "shortcut"} {
+		if _, err := web.New(t.Context(), nil, web.Config{PublicURL: "https://crinkle.example", ClientID: clientID, ClientSecret: clientSecret, ShortcutURL: address}); err == nil || !strings.Contains(err.Error(), "shortcut") {
+			t.Errorf("%q gave %v", address, err)
+		}
+	}
+}
+
 func TestSiteAndHealthCheckNeedNoSession(t *testing.T) {
 	phone := newWorld(t).phone()
 	for path, want := range map[string]struct {

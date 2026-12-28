@@ -85,7 +85,7 @@ beforeEach(() => {
   }
   history.replaceState(null, '', '/')
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, matches: false }))
   vi.stubGlobal('scrollTo', () => Promise.resolve())
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const request = `${init?.method ?? 'GET'} ${path}`
@@ -288,9 +288,10 @@ test('one person finds an otter and an egg that opens after a few taps', async (
   expect(bubble()).not.toBe(first)
 })
 
-test('everyone else has no egg', async () => {
+test('everyone else has no egg, and without a shortcut there is no sharing page', async () => {
   render(<App />)
   await press('Account')
+  expect(screen.queryByRole('button', { name: 'Share to Crinkle' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'An egg' })).toBeNull()
 })
 
@@ -692,6 +693,24 @@ const waitingShare = {
 }
 const pick = (label: string, jar: string) => fireEvent.click(within(screen.getByRole('group', { name: label })).getByRole('button', { name: jar }))
 
+test('the sharing page makes a key once and offers the shortcut', async () => {
+  answers['GET /api/me'] = { status: 200, body: { id: 1, name: 'Alex', shortcut: 'https://shortcut.example/crinkle' } }
+  answers['POST /api/share-key'] = { status: 201, body: { key: 'LANTERNKEY' } }
+  render(<App />)
+  await press('Account')
+  await press('Share to Crinkle')
+  await press('Create your key')
+  const copied = vi.fn(async () => {})
+  vi.stubGlobal('isSecureContext', true)
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: copied } }))
+  expect((await screen.findByRole('button', { name: 'Copy your key' })).textContent).toContain('LANT••••••••')
+  await press('Copy your key')
+  expect(copied).toHaveBeenCalledWith('LANTERNKEY')
+  expect((await screen.findByRole('status')).textContent).toBe('Copied')
+  expect(screen.queryByRole('button', { name: 'Create your key' })).toBeNull()
+  expect(screen.getByRole('link', { name: /Crinkle/ }).getAttribute('href')).toBe('https://shortcut.example/crinkle')
+})
+
 test('the pile shows only while something waits and files the picked ideas', async () => {
   const request = 'POST /api/shares/7/notes'
   answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
@@ -1014,7 +1033,7 @@ test('a swipe back shows the earlier page before the browser reports it', async 
 })
 
 test('a double tap during a page transition counts as one step', async () => {
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, matches: false }))
   document.startViewTransition = vi.fn()
   slideLater.mockImplementation((change: () => void) => setTimeout(() => act(change)))
   try {
