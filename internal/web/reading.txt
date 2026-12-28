@@ -13,4 +13,6 @@ If the name is unknown, the title says in a few words what it is and never uses 
 place: write the town, and if a district is stated, add it to the town, such as "Berlin-Kreuzberg".
 name_missing: true when there is an idea but neither the caption nor the other material names the actual film, book, game, dish, place or hikes, so that the video would have to be watched. A dish that is named but has no recipe is not missing its name. Otherwise false.
 Speech was transcribed automatically, so names in it are often misspelled. Use the spelling from the caption or the still frames, and the usual spelling of a well-known place when it is clearly the one meant.
+highlights: every useful fact once, one per entry, worded as a short, natural phrase that reads well. Leave out praise, repetition and anything another field already says, but never a name, number, time, price, tip or warning.
+When a recipe has several parts, name a part only in its own entry before its ingredients, such as "For the sauce:", not in every entry.
 missing: what the material promises or a complete note would need, but does not contain.
