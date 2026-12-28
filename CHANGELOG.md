@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/lucawalz/crinkle/compare/v0.5.0...v0.6.0) (2026-12-28)
+
+
+### Features
+
+* **site:** help set up sharing from the iPhone share menu ([57b52b8](https://github.com/lucawalz/crinkle/commit/57b52b866cd7d97d5119b108ed6a4942c1ef713f))
+* **site:** let a new share complete a note you have ([9f3141b](https://github.com/lucawalz/crinkle/commit/9f3141bc17bf2dbac14d40ebaaa274e370346e17))
+* **site:** mark filled in notes and show them in both languages ([e53fb69](https://github.com/lucawalz/crinkle/commit/e53fb6950869dc49696481d58c923f8b471781fb))
+* **site:** show the waiting pile and let notes change jars ([429563a](https://github.com/lucawalz/crinkle/commit/429563a82edf9445f640b6d70acbc165ea9b7903))
+* **web:** accept several screenshots in one simple form ([38c0444](https://github.com/lucawalz/crinkle/commit/38c04443a4a92028047bf7100351f8a9a435fe2c))
+* **web:** list waiting shares, file them and move notes between jars ([442129a](https://github.com/lucawalz/crinkle/commit/442129adea664bfd768a207fb66b2e52ef7683f7))
+* **web:** receive shared links, text and screenshots with a share key ([5e31abb](https://github.com/lucawalz/crinkle/commit/5e31abb7bfda4f63f2483f043ae943ba09b454ee))
+* **web:** turn shared reels, texts and screenshots into notes to check ([46ca411](https://github.com/lucawalz/crinkle/commit/46ca411fffece354bf663470dfc6174fe4847083))
+* **web:** write shared notes as short and natural facts ([1b47feb](https://github.com/lucawalz/crinkle/commit/1b47feb08138a46554cf9ed2f444c12d699fd4ee))
+
+
+### Bug Fixes
+
+* **web:** accept links and text the iPhone sends as a simple form ([a511483](https://github.com/lucawalz/crinkle/commit/a5114834df5f760497255853577805e201b0a36f))
+* **web:** keep the answer format within the limits of the api ([e2addbe](https://github.com/lucawalz/crinkle/commit/e2addbe4bc89b2484872ee942a8b43dda039ff5c))
+
 ## [0.5.0](https://github.com/lucawalz/crinkle/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 
