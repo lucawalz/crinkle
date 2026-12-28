@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { preconnect } from 'react-dom'
 import Skeleton from 'react-loading-skeleton'
 import { findTitles, POSTER_SITE, type FoundTitle, type Streaming, type TitleAbout, type TitleRef } from './api.ts'
@@ -21,14 +21,10 @@ const OUTDATED_AFTER_MS = 26 * 60 * 60 * 1000
 const TMDB_SITE = 'https://www.themoviedb.org'
 const TMDB_NOTICE = 'Crinkle uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
 
-const SEARCHES: Record<MatchSource, Search<FoundTitle>> = {
-  titles: (query, cancel) => findTitles('titles', query, cancel),
-  books: (query, cancel) => findTitles('books', query, cancel),
-}
-
-export function Matches({ text, source, typed, onPick }: { text: Messages; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
+export function Matches({ text, language, source, typed, onPick }: { text: Messages; language: Language; source: MatchSource; typed: string; onPick: (match: TitleRef) => void }) {
   if (source === 'titles') preconnect(POSTER_SITE)
-  const answer = useSearch(typed, SEARCHES[source], TYPING_PAUSES_MS[source])
+  const search: Search<FoundTitle> = useCallback((query, cancel) => findTitles(source, query, language, cancel), [source, language])
+  const answer = useSearch(typed, search, TYPING_PAUSES_MS[source])
 
   if (!answer) return
   if (answer.searching && !answer.found?.length)

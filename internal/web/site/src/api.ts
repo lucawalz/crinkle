@@ -1,4 +1,5 @@
 import type { Jar, MatchSource } from './jars.ts'
+import type { Language } from './messages.ts'
 
 const UNAUTHORIZED = 401
 const NOT_FOUND = 404
@@ -55,7 +56,7 @@ export type TitleRef = { kind: 'movie' | 'tv' | 'book'; id: number }
 
 type TitleSummary = { title: string; originalTitle: string; year: string; poster: string; people: string[] }
 
-type TitleTexts = { overview: string; genres: string[]; trailer: string }
+type TitleTexts = { title?: string; poster?: string; overview: string; genres: string[]; trailer: string }
 
 export type Streaming = { services: string[] | null; others: string[] | null }
 
@@ -104,6 +105,12 @@ export function titleOf(note: Note): string {
   return title || (originalTitle.toLowerCase().includes(note.title.trim().toLowerCase()) ? originalTitle : note.title)
 }
 
+export function inLanguage(note: Note, language: Language): Note {
+  const about = note.match?.about
+  const { title, poster = '' } = about?.[language] ?? {}
+  return note.match && about && title !== undefined ? { ...note, match: { ...note.match, about: { ...about, title, poster } } } : note
+}
+
 export function refOf({ match }: Note): TitleRef | undefined {
   return match ? { kind: match.kind, id: match.id } : undefined
 }
@@ -113,8 +120,9 @@ export function isOnMap({ place, state, folded }: Note): boolean {
 }
 
 export function mentions(note: Note, wanted: string): boolean {
-  const { title = '', originalTitle = '', people = [] } = note.match?.about ?? {}
-  return [note.title, note.text, note.comment, note.author, note.place?.name ?? '', title, originalTitle, ...people].some((part) => part.toLowerCase().includes(wanted))
+  const about = note.match?.about
+  const known = about ? [about.title, about.originalTitle, about.de.title ?? '', about.en.title ?? '', ...about.people] : []
+  return [note.title, note.text, note.comment, note.author, note.place?.name ?? '', ...known].some((part) => part.toLowerCase().includes(wanted))
 }
 
 export async function me(): Promise<Person> {
@@ -133,8 +141,8 @@ export async function listNotes(): Promise<Note[]> {
   return (await request('GET', '/api/notes')).json()
 }
 
-export async function findTitles(source: MatchSource, query: string, cancel: AbortSignal): Promise<FoundTitle[]> {
-  return (await request('GET', `/api/${source}?query=${encodeURIComponent(query)}`, undefined, cancel)).json()
+export async function findTitles(source: MatchSource, query: string, language: Language, cancel: AbortSignal): Promise<FoundTitle[]> {
+  return (await request('GET', `/api/${source}?${new URLSearchParams({ query, language })}`, undefined, cancel)).json()
 }
 
 export async function findPlaces(query: string, language: string, cancel: AbortSignal): Promise<FoundPlace[]> {

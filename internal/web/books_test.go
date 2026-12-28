@@ -13,10 +13,11 @@ import (
 type library struct {
 	url string
 
-	mu       sync.Mutex
-	found    map[string][]object
-	searches []string
-	down     bool
+	mu             sync.Mutex
+	found          map[string][]object
+	foundInEnglish map[string][]object
+	searches       []string
+	down           bool
 
 	covers         map[string]string
 	coverElsewhere string
@@ -32,6 +33,12 @@ func crawdads() object {
 	}
 }
 
+func crawdadsInEnglish() object {
+	book := crawdads()
+	book["editions"] = object{"numFound": 1, "docs": []object{{"key": "/books/OL3M", "title": "Where the Crawdads Sing", "language": []string{"eng"}, "cover_i": 300}}}
+	return book
+}
+
 func foreignBook() object {
 	return object{
 		"key": "/works/OL22W", "title": "Maailman mittaajat",
@@ -41,7 +48,7 @@ func foreignBook() object {
 
 func startLibrary(t *testing.T) *library {
 	t.Helper()
-	l := &library{found: map[string][]object{"key:/works/OL21W": {crawdads()}, "key:/works/OL22W": {foreignBook()}}}
+	l := &library{foundInEnglish: map[string][]object{"key:/works/OL21W": {crawdadsInEnglish()}}, found: map[string][]object{"key:/works/OL21W": {crawdads()}, "key:/works/OL22W": {foreignBook()}}}
 	server := httptest.NewServer(http.HandlerFunc(l.answer))
 	t.Cleanup(server.Close)
 	l.url = server.URL
@@ -62,12 +69,15 @@ func (l *library) answer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	if l.down || r.URL.Path != "/search.json" || query.Get("lang") != "de" {
+	if l.down || r.URL.Path != "/search.json" || query.Get("lang") != "de" && query.Get("lang") != "en" {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	l.searches = append(l.searches, query.Get("q"))
 	found := l.found[query.Get("q")]
+	if english := l.foundInEnglish[query.Get("q")]; query.Get("lang") == "en" && english != nil {
+		found = english
+	}
 	if found == nil {
 		found = []object{}
 	}
@@ -104,6 +114,36 @@ func TestBookSearchPrefersTheGermanEdition(t *testing.T) {
 	}
 	if got := first.searchAt("/api/books", " Flusskrebse "); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestBooksAreShownInTheLanguageOfThePhone(t *testing.T) {
+	w, first, _ := couple(t)
+	w.books.set(func(l *library) {
+		l.found["crawdads"] = []object{crawdads()}
+		l.foundInEnglish["crawdads"] = []object{crawdadsInEnglish()}
+	})
+	if got := first.searchAt("/api/books?language=en", "crawdads"); len(got) != 1 || got[0].Title != "Where the Crawdads Sing" || got[0].Poster != "300" {
+		t.Errorf("searching: got %+v, want the English edition", got)
+	}
+	first.addBook(firstID, "flusskreb", crawdadMatch)
+	about := first.wantOnlyNote("flusskreb").Match.About
+	german, english := texts{Title: "Der Gesang der Flusskrebse", Poster: "200", Genres: []string{}}, texts{Title: "Where the Crawdads Sing", Poster: "300", Genres: []string{}}
+	if !reflect.DeepEqual(about.De, german) || !reflect.DeepEqual(about.En, english) {
+		t.Errorf("stored: got %+v and %+v, want %+v and %+v", about.De, about.En, german, english)
+	}
+}
+
+func TestAnEditionInSeveralLanguagesDoesNotNameTheBook(t *testing.T) {
+	w, first, _ := couple(t)
+	w.books.set(func(l *library) {
+		l.foundInEnglish["martian"] = []object{{
+			"key": "/works/OL23W", "title": "The Martian", "cover_i": 100,
+			"editions": object{"docs": []object{{"title": "Marsjanin", "language": []string{"pol", "eng"}, "cover_i": 400}}},
+		}}
+	})
+	if got := first.searchAt("/api/books?language=en", "martian"); len(got) != 1 || got[0].Title != "" || got[0].OriginalTitle != "The Martian" || got[0].Poster != "100" {
+		t.Errorf("got %+v, want the original title and cover", got)
 	}
 }
 

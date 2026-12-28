@@ -18,17 +18,18 @@ type object = map[string]any
 type tmdb struct {
 	url string
 
-	mu       sync.Mutex
-	found    map[string][]object
-	titles   map[string]map[string]object
-	searches []string
-	fetches  int
-	down     bool
+	mu             sync.Mutex
+	found          map[string][]object
+	foundInEnglish map[string][]object
+	titles         map[string]map[string]object
+	searches       []string
+	fetches        int
+	down           bool
 }
 
 func startTMDB(t *testing.T) *tmdb {
 	t.Helper()
-	m := &tmdb{found: map[string][]object{}, titles: map[string]map[string]object{}}
+	m := &tmdb{found: map[string][]object{}, foundInEnglish: map[string][]object{}, titles: map[string]map[string]object{}}
 	server := httptest.NewServer(http.HandlerFunc(m.answer))
 	t.Cleanup(server.Close)
 	m.url = server.URL
@@ -57,6 +58,9 @@ func (m *tmdb) answer(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/search/multi" {
 		m.searches = append(m.searches, query.Get("query"))
 		results := m.found[query.Get("query")]
+		if query.Get("language") == "en-US" {
+			results = m.foundInEnglish[query.Get("query")]
+		}
 		if results == nil {
 			results = []object{}
 		}
@@ -95,7 +99,7 @@ func moonMovie() map[string]object {
 		}},
 	}
 	english := maps.Clone(german)
-	english["title"], english["overview"] = "Paper Moon", "A con man and a child."
+	english["title"], english["poster_path"], english["overview"] = "Paper Moon (US)", "/moon-en.jpg", "A con man and a child."
 	english["genres"] = []object{{"id": 35, "name": "Comedy"}}
 	english["videos"] = object{"results": []object{trailer("english", false)}}
 	return map[string]object{"de-DE": german, "en-US": english}

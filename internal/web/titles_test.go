@@ -12,8 +12,8 @@ import (
 )
 
 type texts struct {
-	Overview, Trailer string
-	Genres            []string
+	Title, Poster, Overview, Trailer string
+	Genres                           []string
 }
 
 type title struct {
@@ -52,7 +52,11 @@ func (p *phone) search(query string) []foundTitle {
 
 func (p *phone) searchAt(path, query string) []foundTitle {
 	p.t.Helper()
-	response, body := p.send(http.MethodGet, path+"?query="+url.QueryEscape(query))
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+	response, body := p.send(http.MethodGet, path+separator+"query="+url.QueryEscape(query))
 	var found []foundTitle
 	if err := json.Unmarshal([]byte(body), &found); response.StatusCode != http.StatusOK || err != nil || found == nil {
 		p.t.Fatalf("got %d %q, want a list of titles", response.StatusCode, body)
@@ -142,8 +146,51 @@ func TestTheExactUmlautTitleComesFirstWithoutHidingTheRest(t *testing.T) {
 	}
 }
 
+func TestSearchAnswersInTheLanguageOfThePhone(t *testing.T) {
+	w, first, _ := couple(t)
+	w.tmdb.stock()
+	w.tmdb.set(func(m *tmdb) {
+		m.found["moon"] = []object{{"id": 11, "media_type": "movie", "title": "Papiermond", "poster_path": "/moon.jpg"}}
+		m.foundInEnglish["moon"] = []object{{"id": 11, "media_type": "movie", "title": "Paper Moon (US)", "poster_path": "/moon-en.jpg"}}
+	})
+	for language, want := range map[string][2]string{"": {"Papiermond", "/moon.jpg"}, "de": {"Papiermond", "/moon.jpg"}, "en": {"Paper Moon (US)", "/moon-en.jpg"}} {
+		if got := first.searchAt("/api/titles?language="+language, "moon"); len(got) != 1 || got[0].Title != want[0] || got[0].Poster != want[1] {
+			t.Errorf("%q: got %+v, want %v", language, got, want)
+		}
+	}
+}
+
+func TestTitlesStoredInOnlyOneLanguageAreCompleted(t *testing.T) {
+	w, first, _ := couple(t)
+	w.tmdb.stock()
+	first.mustAddMatched(firstID, "papierm", moonMatch)
+	if status := first.addBook(secondID, "flusskreb", crawdadMatch); status != http.StatusCreated {
+		t.Fatalf("got %d, want 201", status)
+	}
+	if _, err := w.pool.Exec(t.Context(), `UPDATE titles SET about = about #- '{de,title}' #- '{de,poster}' #- '{en,title}' #- '{en,poster}'`); err != nil {
+		t.Fatal(err)
+	}
+	w.refresh()
+	want := map[string][2]string{firstID: {"Papiermond", "Paper Moon (US)"}, secondID: {"Der Gesang der Flusskrebse", "Where the Crawdads Sing"}}
+	for _, note := range first.notes() {
+		if about := note.Match.About; about.De.Title != want[note.ID][0] || about.En.Title != want[note.ID][1] {
+			t.Errorf("%s: got %+v, want %v", note.Title, about, want[note.ID])
+		}
+	}
+	w.tmdb.set(func(m *tmdb) { m.fetches = 0 })
+	w.refresh()
+	w.tmdb.set(func(m *tmdb) {
+		if m.fetches != 0 {
+			t.Errorf("asked TMDB %d times for complete titles", m.fetches)
+		}
+	})
+}
+
 func TestSearchRefusesWhatItCannotAnswer(t *testing.T) {
 	w, first, _ := couple(t)
+	if response, _ := first.send(http.MethodGet, "/api/titles?query=moon&language=fr"); response.StatusCode != http.StatusBadRequest {
+		t.Errorf("an unknown language: got %d, want 400", response.StatusCode)
+	}
 	if found := first.search("  "); len(found) != 0 {
 		t.Errorf("a blank search found %+v", found)
 	}
@@ -167,8 +214,8 @@ func TestAMatchedNoteShowsWhatIsNeededToDecide(t *testing.T) {
 	want := &match{Kind: "movie", ID: 11, CheckedAt: note.Match.CheckedAt, About: &title{
 		Streaming: &streaming{Services: []string{}, Others: []string{}},
 		Title:     "Papiermond", OriginalTitle: "Paper Moon", Year: "1973", Poster: "/moon.jpg", People: []string{"Peter Bogdanovich"}, Runtime: 102, Rating: 7.7,
-		De: texts{Overview: "Ein Gauner und ein Kind.", Trailer: "deutsch", Genres: []string{"Komödie"}},
-		En: texts{Overview: "A con man and a child.", Trailer: "english", Genres: []string{"Comedy"}},
+		De: texts{Title: "Papiermond", Poster: "/moon.jpg", Overview: "Ein Gauner und ein Kind.", Trailer: "deutsch", Genres: []string{"Komödie"}},
+		En: texts{Title: "Paper Moon (US)", Poster: "/moon-en.jpg", Overview: "A con man and a child.", Trailer: "english", Genres: []string{"Comedy"}},
 	}}
 	if !reflect.DeepEqual(note.Match, want) {
 		t.Errorf("got %+v, want %+v", note.Match, want)
@@ -180,7 +227,7 @@ func TestMissingGermanTextsFallBackToEnglish(t *testing.T) {
 	w.tmdb.stock()
 	first.mustAddMatched(firstID, "nachtzug", trainMatch)
 	about := first.wantOnlyNote("nachtzug").Match.About
-	want := texts{Overview: "A train at night.", Trailer: "train", Genres: []string{"Drama"}}
+	want := texts{Title: "Nachtzug", Overview: "A train at night.", Trailer: "train", Genres: []string{"Drama"}}
 	if !reflect.DeepEqual(about.De, want) || about.Runtime != 45 || !slices.Equal(about.People, []string{"Ada Beispiel", "Ben Muster"}) {
 		t.Errorf("got %+v", about)
 	}
@@ -257,7 +304,7 @@ func TestTypedIdeasAreComparedWithMatchedNotes(t *testing.T) {
 	first.mustAdd(thirdID, "PAPIERMOND")
 	first.mustSettle(thirdID, "binned")
 	first.mustAddMatched(firstID, "papierm", moonMatch)
-	for _, typed := range []string{"Papierm ", "papiermond"} {
+	for _, typed := range []string{"Papierm ", "papiermond", "PAPER MOON (US)"} {
 		status, body := second.add(secondID, typed)
 		wantDuplicateOf(t, "Alex", status, body)
 	}

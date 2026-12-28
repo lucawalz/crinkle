@@ -35,6 +35,8 @@ const (
 )
 
 var (
+	tmdbLanguages = map[string]string{inGerman: german, inEnglish: english}
+
 	digraphs = strings.NewReplacer("ae", "ä", "Ae", "Ä", "oe", "ö", "Oe", "Ö", "AE", "Ä", "OE", "Ö")
 
 	ueAsUmlaut = regexp.MustCompile(`(^|[^aeqäAEQÄ])(ue|Ue|UE)`)
@@ -59,6 +61,8 @@ type foundTitle struct {
 }
 
 type titleTexts struct {
+	Title    string   `json:"title"`
+	Poster   string   `json:"poster"`
 	Overview string   `json:"overview"`
 	Genres   []string `json:"genres"`
 	Trailer  string   `json:"trailer"`
@@ -162,8 +166,9 @@ func fetchJSON(request *http.Request, into any) error {
 	return json.NewDecoder(response.Body).Decode(into)
 }
 
-func (c *tmdbClient) search(ctx context.Context, query string) ([]foundTitle, error) {
-	results, err := c.searchSpellings(ctx, query)
+func (c *tmdbClient) search(ctx context.Context, query, language string) ([]foundTitle, error) {
+	regional := tmdbLanguages[language]
+	results, err := c.searchSpellings(ctx, query, regional)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +179,7 @@ func (c *tmdbClient) search(ctx context.Context, query string) ([]foundTitle, er
 	for i, result := range results {
 		found[i] = foundTitle{titleRef{result.MediaType, result.ID}, result.summary()}
 		group.Go(func() {
-			if full, err := c.title(ctx, found[i].titleRef, german); err == nil {
+			if full, err := c.title(ctx, found[i].titleRef, regional); err == nil {
 				found[i].People = full.people()
 			}
 		})
@@ -183,16 +188,16 @@ func (c *tmdbClient) search(ctx context.Context, query string) ([]foundTitle, er
 	return found, nil
 }
 
-func (c *tmdbClient) searchSpellings(ctx context.Context, query string) ([]tmdbTitle, error) {
+func (c *tmdbClient) searchSpellings(ctx context.Context, query, language string) ([]tmdbTitle, error) {
 	umlauts := withUmlauts(query)
 	if umlauts == query {
-		return c.searchOnce(ctx, query)
+		return c.searchOnce(ctx, query, language)
 	}
 	var respelled []tmdbTitle
 	var respelledErr error
 	var group sync.WaitGroup
-	group.Go(func() { respelled, respelledErr = c.searchOnce(ctx, umlauts) })
-	typed, err := c.searchOnce(ctx, query)
+	group.Go(func() { respelled, respelledErr = c.searchOnce(ctx, umlauts, language) })
+	typed, err := c.searchOnce(ctx, query, language)
 	group.Wait()
 	if err != nil && respelledErr != nil {
 		return nil, err
@@ -215,11 +220,11 @@ func (c *tmdbClient) searchSpellings(ctx context.Context, query string) ([]tmdbT
 	return merged[:min(maxFoundTitles, len(merged))], nil
 }
 
-func (c *tmdbClient) searchOnce(ctx context.Context, query string) ([]tmdbTitle, error) {
+func (c *tmdbClient) searchOnce(ctx context.Context, query, language string) ([]tmdbTitle, error) {
 	var page struct {
 		Results []tmdbTitle `json:"results"`
 	}
-	if err := c.get(ctx, "/search/multi", url.Values{"query": {query}, "language": {german}}, &page); err != nil {
+	if err := c.get(ctx, "/search/multi", url.Values{"query": {query}, "language": {language}}, &page); err != nil {
 		return nil, err
 	}
 	var titles []tmdbTitle
@@ -242,23 +247,23 @@ func (c *tmdbClient) title(ctx context.Context, ref titleRef, language string) (
 }
 
 func (c *tmdbClient) details(ctx context.Context, ref titleRef) (titleDetails, error) {
-	inGerman, err := c.title(ctx, ref, german)
+	germanTitle, err := c.title(ctx, ref, german)
 	if err != nil {
 		return titleDetails{}, err
 	}
-	inEnglish, err := c.title(ctx, ref, english)
+	englishTitle, err := c.title(ctx, ref, english)
 	if err != nil {
 		return titleDetails{}, err
 	}
 	about := titleDetails{
-		titleSummary: inGerman.summary(),
-		Runtime:      inGerman.runtime(),
-		Rating:       inGerman.Rating,
-		German:       inGerman.texts(),
-		English:      inEnglish.texts(),
-		Streaming:    streamingOn(c.services, inGerman.Providers.Results[streamingRegion].Subscriptions),
+		titleSummary: germanTitle.summary(),
+		Runtime:      germanTitle.runtime(),
+		Rating:       germanTitle.Rating,
+		German:       germanTitle.texts(),
+		English:      englishTitle.texts(),
+		Streaming:    streamingOn(c.services, germanTitle.Providers.Results[streamingRegion].Subscriptions),
 	}
-	about.People = inGerman.people()
+	about.People = germanTitle.people()
 	about.German, about.English = about.German.or(about.English), about.English.or(about.German)
 	return about, nil
 }
@@ -293,7 +298,8 @@ func (t tmdbTitle) runtime() int {
 }
 
 func (t tmdbTitle) texts() titleTexts {
-	return titleTexts{Overview: t.Overview, Genres: names(t.Genres), Trailer: t.trailer()}
+	summary := t.summary()
+	return titleTexts{Title: summary.Title, Poster: summary.Poster, Overview: t.Overview, Genres: names(t.Genres), Trailer: t.trailer()}
 }
 
 func (t tmdbTitle) trailer() string {
@@ -314,6 +320,8 @@ func (t titleTexts) or(other titleTexts) titleTexts {
 	if len(t.Genres) == 0 {
 		t.Genres = other.Genres
 	}
+	t.Title = cmp.Or(t.Title, other.Title)
+	t.Poster = cmp.Or(t.Poster, other.Poster)
 	t.Overview = cmp.Or(t.Overview, other.Overview)
 	t.Trailer = cmp.Or(t.Trailer, other.Trailer)
 	return t

@@ -29,8 +29,7 @@ const (
 )
 
 var (
-	placeLanguages = []string{"de", "en"}
-	googlePlaceID  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,500}$`)
+	googlePlaceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,500}$`)
 )
 
 type place struct {
@@ -98,7 +97,7 @@ func (s *server) searchPlaces(w http.ResponseWriter, r *http.Request) {
 		refuseNote(w, errNoteTooLong)
 		return
 	}
-	if !slices.Contains(placeLanguages, language) {
+	if !slices.Contains(languages, language) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown language"})
 		return
 	}

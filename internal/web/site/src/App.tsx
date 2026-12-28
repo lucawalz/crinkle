@@ -7,6 +7,7 @@ import {
   drawNote,
   DuplicateError,
   editNote,
+  inLanguage,
   listNotes,
   NoRedrawError,
   NoteOpenError,
@@ -188,7 +189,7 @@ export function App() {
     setNotice(null)
     drawing.current = true
     try {
-      return folded ?? (await drawNote(jar.id, streamingOnly, author))
+      return folded ?? inLanguage(await drawNote(jar.id, streamingOnly, author), language)
     } catch (error) {
       drawing.current = false
       fail(error, error instanceof RefusedError ? explain(text, error) : text.drawOffline)
@@ -251,7 +252,7 @@ export function App() {
         loaded={view.loaded}
         offline={!view.loaded && view.unreachable}
         onRetry={load}
-        notes={[...ownWaiting, ...view.notes]}
+        notes={[...ownWaiting, ...view.notes.map((note) => inLanguage(note, language))]}
         notice={shownNotice}
         busy={busy}
         me={view.person.name}

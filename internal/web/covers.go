@@ -99,8 +99,8 @@ func (s *coverStore) load(id int64) ([]byte, error) {
 	return image, nil
 }
 
-func (s *server) searchBooks(ctx context.Context, query string) ([]foundTitle, error) {
-	found, err := s.library.search(ctx, query)
+func (s *server) searchBooks(ctx context.Context, query, language string) ([]foundTitle, error) {
+	found, err := s.library.search(ctx, query, language)
 	for _, book := range found {
 		if id, err := strconv.ParseInt(book.Poster, 10, 64); err == nil {
 			s.covers.start(id)

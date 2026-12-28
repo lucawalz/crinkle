@@ -659,7 +659,7 @@ function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
       <div className="writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
       </div>
-      {jar.matchSource && <Matches text={text} source={jar.matchSource} typed={title} onPick={put} />}
+      {jar.matchSource && <Matches text={text} language={language} source={jar.matchSource} typed={title} onPick={put} />}
       {showsPlace && (
         <section className="placing">
           <PlaceFields key={mapVersion} text={text} language={language} title={title} start={title.trim()} place={place} route={jar.routes && route} onPlace={(chosen) => write({ place: chosen })} />
@@ -760,13 +760,13 @@ function EditComment({ text, note, onEdit }: { text: Messages; note: Note; onEdi
   )
 }
 
-function MatchNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
+function MatchNote({ text, language, jar, note, onEdit }: { text: Messages; language: Language; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
   const [typed, setTyped] = useState(note.title)
   return (
     <>
       <h1>{jar.matchSource && text.whichOne[jar.matchSource]}</h1>
       <input type="search" aria-label={text.search} value={typed} onChange={(event) => setTyped(event.target.value)} />
-      {jar.matchSource && <Matches text={text} source={jar.matchSource} typed={typed} onPick={(match) => onEdit({ match })} />}
+      {jar.matchSource && <Matches text={text} language={language} source={jar.matchSource} typed={typed} onPick={(match) => onEdit({ match })} />}
     </>
   )
 }

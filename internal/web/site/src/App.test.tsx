@@ -856,7 +856,7 @@ const matchedMoon = {
     },
   },
 }
-const search = (query: string) => `GET /api/titles?query=${encodeURIComponent(query)}`
+const search = (query: string) => `GET /api/titles?${new URLSearchParams({ query, language: 'en' })}`
 
 test('typing shows matches with what tells them apart, and a tap saves the right one', async () => {
   answers[search('papierm')] = { status: 200, body: [paperMoon, nightTrain] }
@@ -876,6 +876,36 @@ test('typing shows matches with what tells them apart, and a tap saves the right
   expect(sent[0].content).toEqual({ id: expect.any(String), jar: 'movies', title: ' papierm', match: { kind: 'movie', id: 11 } })
 })
 
+const inBothLanguages = (note: typeof matchedMoon) => ({
+  ...note,
+  match: {
+    ...note.match,
+    about: {
+      ...note.match.about,
+      de: { ...note.match.about.de, title: 'Papiermond', poster: '/moon.jpg' },
+      en: { ...note.match.about.en, title: 'Paper Moon (US)', poster: '/moon-en.jpg' },
+    },
+  },
+})
+
+test.each([
+  ['en-GB', 'Paper Moon (US)', '/moon-en.jpg', 'A con man and a child.', 'See all notes', 'Search'],
+  ['de-DE', 'Papiermond', '/moon.jpg', 'Ein Gauner und ein Kind.', 'Alle Zettel ansehen', 'Suchen'],
+])('a film speaks the language of the phone: %s', async (language, title, poster, overview, list, searchLabel) => {
+  speak(language)
+  holds(inBothLanguages(matchedMoon))
+  render(<App />)
+  await press(list)
+  for (const wanted of ['papiermond', 'paper moon (us)']) {
+    await write(searchLabel, wanted)
+    expect(screen.getByRole('button', { name: new RegExp(title.replace(/[()]/g, '.')) })).toBeTruthy()
+  }
+  await press(new RegExp(title.replace(/[()]/g, '.')))
+  expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+  expect(screen.getByText(overview)).toBeTruthy()
+  expect(document.querySelector('.facts img')?.getAttribute('src')).toContain(poster)
+})
+
 test('one search is sent once typing pauses, and an old answer never replaces a newer one', async () => {
   answers[search('papier')] = { status: 200, body: [nightTrain] }
   answers[search('papiermond')] = { status: 200, body: [paperMoon] }
@@ -885,7 +915,7 @@ test('one search is sent once typing pauses, and an old answer never replaces a 
   await press('New idea')
   const asked = () => vi.mocked(fetch).mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('/api/titles'))
   for (const typed of ['p', 'pa', 'papier']) await write('Idea', typed)
-  await vi.waitFor(() => expect(asked()).toEqual(['/api/titles?query=papier']))
+  await vi.waitFor(() => expect(asked()).toEqual(['/api/titles?query=papier&language=en']))
   await write('Idea', 'papiermond')
   await screen.findByRole('button', { name: /Papiermond/ })
   release()
@@ -1008,7 +1038,7 @@ const noFacts = { runtime: 0, rating: 0, de: { overview: '', genres: [], trailer
 const bookNote = (title: string, about: object) => ({ ...recipe, jar: 'books', title, match: { kind: 'book', id: 21, checkedAt: recipe.createdAt, about: { ...crawdads, ...noFacts, ...about } } })
 
 test('a book is picked by cover, author and year, starting from the shelf', async () => {
-  answers['GET /api/books?query=flusskreb'] = { status: 200, body: [crawdads, { ...crawdads, id: 22, title: '', originalTitle: 'Maailman mittaajat', poster: '' }] }
+  answers['GET /api/books?query=flusskreb&language=en'] = { status: 200, body: [crawdads, { ...crawdads, id: 22, title: '', originalTitle: 'Maailman mittaajat', poster: '' }] }
   answers['POST /api/notes'] = { status: 201, body: bookNote('flusskreb', {}) }
   render(<App />)
   await press('New idea')
@@ -1350,7 +1380,7 @@ test('an idea is searched as a title only while the movies jar is chosen', async
   await press('Cooking')
   await write('Idea', 'papierm')
   await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSES_MS.books + 100))
-  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain(`/api/titles?query=papierm`)
+  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain('/api/titles?query=papierm&language=en')
   await press('Movies & series')
   await write('Idea', 'papierm')
   expect(sent).toEqual([])

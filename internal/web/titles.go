@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -14,6 +15,9 @@ import (
 )
 
 const (
+	inGerman  = "de"
+	inEnglish = "en"
+
 	refreshHeldAfter   = 24 * time.Hour
 	refreshTitlesAfter = 150 * 24 * time.Hour
 	keepTitlesFor      = 180 * 24 * time.Hour
@@ -46,9 +50,16 @@ func (m *match) ref() *titleRef {
 	return &m.titleRef
 }
 
-func searchTitles(search func(context.Context, string) ([]foundTitle, error)) http.HandlerFunc {
+var languages = []string{inGerman, inEnglish}
+
+func searchTitles(search func(ctx context.Context, query, language string) ([]foundTitle, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := strings.TrimSpace(r.URL.Query().Get("query"))
+		language := cmp.Or(r.URL.Query().Get("language"), inGerman)
+		if !slices.Contains(languages, language) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown language"})
+			return
+		}
 		if utf8.RuneCountInString(query) > maxTitleLength {
 			refuseNote(w, errNoteTooLong)
 			return
@@ -57,7 +68,7 @@ func searchTitles(search func(context.Context, string) ([]foundTitle, error)) ht
 			writeJSON(w, http.StatusOK, []foundTitle{})
 			return
 		}
-		found, err := search(r.Context(), query)
+		found, err := search(r.Context(), query, language)
 		if err != nil {
 			slog.WarnContext(r.Context(), "searching for titles failed", "error", err)
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "titles unavailable"})
@@ -109,7 +120,7 @@ func (s *server) refreshTitles(ctx context.Context) error {
 		return err
 	}
 	rows, _ := s.pool.Query(ctx, `
-		SELECT kind, id FROM titles WHERE refreshed_at <= $1 OR about -> 'streaming' IS NULL
+		SELECT kind, id FROM titles WHERE refreshed_at <= $1 OR about -> 'en' -> 'title' IS NULL
 		OR kind <> '`+kindBook+`' AND refreshed_at <= $2 AND EXISTS (SELECT FROM notes WHERE title_kind = titles.kind AND title_id = titles.id AND `+heldByJar+`)`,
 		due, s.config.Now().Add(-refreshHeldAfter))
 	refs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[titleRef])
