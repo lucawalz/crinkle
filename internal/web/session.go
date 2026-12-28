@@ -53,10 +53,11 @@ func (s *server) startSession(ctx context.Context, w http.ResponseWriter, person
 	return nil
 }
 
-func (s *server) endRemovedSessions(ctx context.Context) error {
+func (s *server) endRemovedAccess(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `
-		DELETE FROM sessions USING people
-		WHERE people.id = person_id AND NOT email = ANY ($1)`, slices.AppendSeq([]string{}, maps.Keys(s.allowed)))
+		WITH removed AS (SELECT id FROM people WHERE NOT email = ANY ($1)),
+			keys AS (DELETE FROM share_keys USING removed WHERE removed.id = person_id)
+		DELETE FROM sessions USING removed WHERE removed.id = person_id`, slices.AppendSeq([]string{}, maps.Keys(s.allowed)))
 	return err
 }
 

@@ -78,14 +78,15 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
 	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, places: placesClient{url: config.PlacesURL, key: config.PlacesKey}, covers: newCoverStore(config.CoversURL)}
-	if err := s.endRemovedSessions(ctx); err != nil {
-		return nil, fmt.Errorf("end the sessions of removed people: %w", err)
+	if err := s.endRemovedAccess(ctx); err != nil {
+		return nil, fmt.Errorf("end the access of removed people: %w", err)
 	}
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/me", s.me)
 	api.HandleFunc("POST /api/sign-out", s.signOut)
 	api.HandleFunc("POST /api/sign-out-others", s.signOutOthers)
+	api.HandleFunc("POST /api/share-key", s.createShareKey)
 	api.HandleFunc("GET /api/titles", searchTitles(s.tmdb.search))
 	api.HandleFunc("GET /api/books", searchTitles(s.searchBooks))
 	api.HandleFunc("GET /api/covers/{id}", s.showCover)
@@ -105,6 +106,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	mux.HandleFunc("GET /auth/sign-in", s.signIn)
 	mux.HandleFunc("GET "+callbackPath, s.callback)
 	mux.HandleFunc("/auth/", http.NotFound)
+	mux.HandleFunc("POST /api/shares", s.receiveShare)
 	mux.Handle("/api/", s.requireSession(api))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("/", s.site)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
 	"image/jpeg"
 	"io"
 	"net/http"
@@ -102,6 +103,10 @@ func (s *server) readPhoto(body io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, errNotAPhoto
 	}
+	return encodePicture(picture)
+}
+
+func encodePicture(picture image.Image) ([]byte, error) {
 	var encoded bytes.Buffer
 	if err := jpeg.Encode(&encoded, picture, &jpeg.Options{Quality: photoQuality}); err != nil {
 		return nil, err
