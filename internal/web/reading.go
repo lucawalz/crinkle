@@ -31,6 +31,8 @@ type unreadShare struct {
 	Source    string
 	Language  string
 	Account   string
+
+	NextReading *time.Time
 }
 
 func (s *server) announceShare() {
@@ -65,7 +67,7 @@ func (s *server) claimShare(ctx context.Context) (unreadShare, error) {
 		WHERE id = (
 			SELECT id FROM shares WHERE next_reading_at <= $1 AND settled_at IS NULL
 			ORDER BY next_reading_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, author_id, created_at, text, link, coalesce(source, ''), language, account`,
+		RETURNING id, author_id, created_at, text, link, coalesce(source, ''), language, account, next_reading_at`,
 		now, now.Add(secondReadingAt), now.Add(thirdReadingAt))
 	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[unreadShare])
 }
@@ -84,7 +86,7 @@ func (s *server) readShareText(ctx context.Context, from unreadShare) error {
 			return err
 		}
 		from.Account, from.Text = cleaned(found.account, maxTitleLength), cleaned(found.text, maxTextLength)
-		if _, err := s.pool.Exec(ctx, `UPDATE shares SET account = $2, text = $3 WHERE id = $1`, from.ID, from.Account, from.Text); err != nil {
+		if _, err := s.pool.Exec(ctx, `UPDATE shares SET account = $2, text = $3 WHERE id = $1 AND text = ''`, from.ID, from.Account, from.Text); err != nil {
 			return err
 		}
 	}
@@ -95,12 +97,12 @@ func (s *server) readShareText(ctx context.Context, from unreadShare) error {
 		}
 	}
 	if only, certain := found.certain(); certain {
-		settled, err := s.settleShare(ctx, from, only)
-		if err != nil || settled {
+		err := s.settleShare(ctx, from, []noteDraft{s.draftOf(ctx, from, only)})
+		if _, duplicate := errors.AsType[duplicateError](err); !duplicate {
 			return err
 		}
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE shares SET ideas = $2, next_reading_at = NULL WHERE id = $1`, from.ID, found)
+	_, err = s.pool.Exec(ctx, `UPDATE shares SET ideas = $2, next_reading_at = NULL WHERE id = $1 AND next_reading_at IS NOT DISTINCT FROM $3`, from.ID, found, from.NextReading)
 	return err
 }
 
@@ -109,47 +111,15 @@ func cleaned(text string, limit int) string {
 	return string(letters[:min(len(letters), limit)])
 }
 
-func (s *server) settleShare(ctx context.Context, from unreadShare, only idea) (settled bool, err error) {
-	content := newNote{ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, Jar: only.Jar, Link: from.Link, Match: s.certainMatch(ctx, only, from.Language), Place: s.certainPlace(ctx, only, from.Language)}
-	versions := only.versions(content.Place == nil)
+func (s *server) draftOf(ctx context.Context, from unreadShare, wanted idea) noteDraft {
+	content := newNote{ID: newNoteID(), Jar: wanted.Jar, Link: from.Link, Match: s.certainMatch(ctx, wanted, from.Language), Place: s.certainPlace(ctx, wanted, from.Language)}
+	versions := wanted.versions(content.Place == nil)
 	content.Title, content.Text = versions[from.Language].Title, versions[from.Language].Text
-	if err := content.validate(); err != nil {
-		return false, err
-	}
-	candidate := note{ID: content.ID, Jar: content.Jar, Title: content.Title}
-	if content.Match != nil {
-		candidate.Match = &match{titleRef: *content.Match}
-	}
-	if author, err := s.findDuplicate(ctx, candidate); err != nil || author != "" {
-		return false, err
-	}
-	if err := s.knowTitle(ctx, content.Match); err != nil {
-		return false, err
-	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		locked, err := tx.Exec(ctx, `UPDATE shares SET settled_at = $2, next_reading_at = NULL WHERE id = $1 AND settled_at IS NULL`, from.ID, s.config.Now())
-		if err != nil {
-			return err
-		}
-		if locked.RowsAffected() == 0 {
-			settled = true
-			return nil
-		}
-		added, err := s.insertNote(ctx, tx, content, from.AuthorID, from.CreatedAt, &noteOrigin{from.ID, versions})
-		if err != nil {
-			return err
-		}
-		if !added {
-			return errNoteExists
-		}
-		settled = true
-		_, err = tx.Exec(ctx, `DELETE FROM screenshots WHERE share_id = $1`, from.ID)
-		return err
-	})
-	if errors.Is(err, errNoteExists) {
-		return false, nil
-	}
-	return settled && err == nil, err
+	return noteDraft{content, versions}
+}
+
+func newNoteID() pgtype.UUID {
+	return pgtype.UUID{Bytes: uuid.New(), Valid: true}
 }
 
 func (s *server) certainMatch(ctx context.Context, wanted idea, language string) *titleRef {

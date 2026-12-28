@@ -50,7 +50,7 @@ var (
 
 	errInvalidNote = errors.New("invalid note")
 	errNoteTooLong = errors.New("note too long")
-	errNoteExists  = errors.New("note exists")
+	errNotInJar    = errors.New("note is not in the jar")
 )
 
 type jarFeatures struct {
@@ -100,6 +100,7 @@ type newNote struct {
 }
 
 type noteChange struct {
+	Jar     *string   `json:"jar"`
 	Title   *string   `json:"title"`
 	Text    *string   `json:"text"`
 	Link    *string   `json:"link"`
@@ -120,6 +121,11 @@ func (n newNote) validate() error {
 }
 
 func (c noteChange) validate() error {
+	if c.Jar != nil {
+		if _, known := jars[*c.Jar]; !known {
+			return errInvalidNote
+		}
+	}
 	if c.Title != nil && wording(*c.Title) == "" {
 		return errInvalidNote
 	}
@@ -258,7 +264,7 @@ func (s *server) insertNote(ctx context.Context, db executor, content newNote, a
 	placeName, latitude, longitude, googleID := content.Place.columns()
 	created, err := db.Exec(ctx, `
 		INSERT INTO notes (id, jar, title, wording, text, link, author_id, created_at, title_kind, title_id, place_name, latitude, longitude, route, google_place_id, located_at, share_id, unchecked, versions)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $15::text IS NOT NULL THEN $16::timestamptz END, $17, $17::bigint IS NOT NULL, $18) ON CONFLICT DO NOTHING`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $15::text IS NOT NULL THEN $16::timestamptz END, $17, $18::jsonb IS NOT NULL, $18) ON CONFLICT DO NOTHING`,
 		content.ID, content.Jar, content.Title, wording(content.Title), content.Text, content.Link,
 		authorID, createdAt, kind, titleID, placeName, latitude, longitude, content.Route, googleID, s.config.Now(), shareID, versions)
 	return created.RowsAffected() > 0, err
@@ -284,7 +290,15 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "find the note to edit", err)
 		return
 	}
-	if !jars[stored.Jar].accepts(change.Match, change.Place, change.Route) {
+	target := jars[stored.Jar]
+	if change.Jar != nil {
+		if stored.State != stateInJar {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": errNotInJar.Error()})
+			return
+		}
+		target = jars[*change.Jar]
+	}
+	if !target.accepts(change.Match, change.Place, change.Route) {
 		refuseNote(w, errInvalidNote)
 		return
 	}
@@ -294,6 +308,12 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	}
 	changed := stored
 	var newWording *string
+	if change.Jar != nil {
+		changed.Jar = *change.Jar
+		if !target.accepts(changed.Match.ref(), nil, nil) {
+			changed.Match = nil
+		}
+	}
 	if change.Title != nil {
 		changed.Title = *change.Title
 		newWording = new(wording(changed.Title))
@@ -302,32 +322,36 @@ func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 		changed.Match = &match{titleRef: *change.Match}
 	}
 	held := stored.State == stateInJar || stored.State == stateOpen
-	if held && (change.Title != nil || change.Match != nil) && s.refusedAsDuplicate(w, r, changed) {
+	if held && (change.Jar != nil || change.Title != nil || change.Match != nil) && s.refusedAsDuplicate(w, r, changed) {
 		return
 	}
 	if err := s.knowTitle(r.Context(), change.Match); err != nil {
 		failRequest(w, r, "store the title of a note", err)
 		return
 	}
-	kind, titleID := change.Match.columns()
+	kind, titleID := changed.Match.ref().columns()
 	placeName, latitude, longitude, googleID := change.Place.columns()
-	_, err = s.pool.Exec(r.Context(), `
+	edited, err := s.pool.Exec(r.Context(), `
 		UPDATE notes SET unchecked = false, versions = CASE WHEN $2::text IS NULL AND $4::text IS NULL THEN versions END, title = coalesce($2, title), wording = coalesce($3, wording),
 			text = coalesce($4, text), link = coalesce($5, link), comment = coalesce($6, comment),
-			title_kind = coalesce($7, title_kind), title_id = coalesce($8, title_id),
+			title_kind = CASE WHEN $17 THEN $7 ELSE title_kind END, title_id = CASE WHEN $17 THEN $8 ELSE title_id END, jar = coalesce($18, jar),
 			place_name = CASE WHEN $9 THEN $10 ELSE place_name END,
 			latitude = CASE WHEN $9 THEN $11 ELSE latitude END,
 			longitude = CASE WHEN $9 THEN $12 ELSE longitude END,
 			route = CASE WHEN $13 THEN $14 ELSE route END,
 			google_place_id = CASE WHEN $9 THEN $15 ELSE google_place_id END,
 			located_at = CASE WHEN NOT $9 OR google_place_id = $15 THEN located_at WHEN $15::text IS NOT NULL THEN $16::timestamptz END
-		WHERE id = $1`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID,
-		change.NoPlace || change.Place != nil, placeName, latitude, longitude, change.NoRoute || change.Route != nil, change.Route, googleID, s.config.Now())
+		WHERE id = $1 AND ($18::text IS NULL OR state = $19)`, id, change.Title, newWording, change.Text, change.Link, change.Comment, kind, titleID,
+		change.NoPlace || change.Place != nil || !target.places, placeName, latitude, longitude, change.NoRoute || change.Route != nil || !target.routes, change.Route, googleID, s.config.Now(), change.Match != nil || change.Jar != nil, change.Jar, stateInJar)
 	if isUniqueViolation(err) && s.refusedAsDuplicate(w, r, changed) {
 		return
 	}
 	if err != nil {
 		failRequest(w, r, "edit a note", err)
+		return
+	}
+	if change.Jar != nil && edited.RowsAffected() == 0 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": errNotInJar.Error()})
 		return
 	}
 	if stored, err = s.findNote(r, id); err != nil {
