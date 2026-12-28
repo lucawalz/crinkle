@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/lucawalz/crinkle/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Features
+
+* **site:** show what is new once after every update ([5d270d8](https://github.com/lucawalz/crinkle/commit/5d270d8c911d4d90370544076cfbc8f5b5922d8e))
+* **web:** let both people draw as often as they like ([78fdbd2](https://github.com/lucawalz/crinkle/commit/78fdbd2062ed5c3888f73c615363e8648062fbd2))
+* **web:** show films and books in the language of the browser ([3c4cda1](https://github.com/lucawalz/crinkle/commit/3c4cda180c7dc2d60926181bfa929a359ed1d563))
+
+
+### Bug Fixes
+
+* **site:** keep the list button visible when a jar is empty ([032d7f8](https://github.com/lucawalz/crinkle/commit/032d7f89e075a23801f29cd917a4c4f87c1af598))
+
 ## [0.3.0](https://github.com/lucawalz/crinkle/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
