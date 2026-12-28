@@ -79,3 +79,13 @@ func TestPersonalAnswersAreNeverCached(t *testing.T) {
 		t.Errorf("got Cache-Control %q, want no-store", got)
 	}
 }
+
+var largeAsset = strings.Repeat("large", 1000)
+
+func TestLargeAnswersAreCompressed(t *testing.T) {
+	phone := newWorld(t).phone()
+	response, body := phone.send(http.MethodGet, "/assets/large.js")
+	if !response.Uncompressed || body != largeAsset {
+		t.Errorf("got compressed %t and %d bytes", response.Uncompressed, len(body))
+	}
+}

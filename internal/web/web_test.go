@@ -85,8 +85,9 @@ func (w *world) start(allowed ...string) {
 		Now:               w.now,
 		Random:            func(n int) int { return w.random(n) },
 		Site: fstest.MapFS{
-			"index.html":    {Data: []byte(shell)},
-			"assets/app.js": {Data: []byte("app")},
+			"index.html":      {Data: []byte(shell)},
+			"assets/app.js":   {Data: []byte("app")},
+			"assets/large.js": {Data: []byte(largeAsset)},
 		},
 	})
 	if err != nil {

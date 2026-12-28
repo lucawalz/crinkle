@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/klauspost/compress/gzhttp"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 )
@@ -107,7 +108,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	mux.Handle("/api/", s.requireSession(api))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("/", s.site)
-	return &App{secure(http.NewCrossOriginProtection().Handler(mux)), s.refresh}, nil
+	return &App{gzhttp.GzipHandler(secure(http.NewCrossOriginProtection().Handler(mux))), s.refresh}, nil
 }
 
 func (s *server) refresh(ctx context.Context) error {
