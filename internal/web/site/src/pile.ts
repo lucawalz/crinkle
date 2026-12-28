@@ -123,7 +123,18 @@ export function tumble(solid: Body[], bowl: BowlSize, held?: Body, seconds = FRA
   return !still
 }
 
+const MOST_PILES = 100
+const piles = new Map<string, Body[]>()
+
 export function settle(seeds: number[], bowl: BowlSize): Body[] {
+  const key = JSON.stringify([seeds, bowl])
+  const bodies = piles.get(key) ?? drop(seeds, bowl)
+  if (piles.size >= MOST_PILES) piles.clear()
+  piles.set(key, bodies)
+  return bodies.map((body) => ({ ...body }))
+}
+
+function drop(seeds: number[], bowl: BowlSize): Body[] {
   const bodies = seeds.slice(0, MOST_BALLS).map((seed, i) => {
     const random = seeded(seed)
     const row = Math.floor(i / PER_ROW)

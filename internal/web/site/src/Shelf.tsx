@@ -10,6 +10,7 @@ import { bowlOf, MOST_BALLS } from './pile.ts'
 import type { Pull } from './pull.ts'
 
 const BEFORE_LAYOUT = { width: 393, height: 600 }
+let lastArea = BEFORE_LAYOUT
 
 type Props = {
   text: Messages
@@ -40,7 +41,8 @@ function moveNames(track: HTMLElement, at: number) {
 
 export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, onMap, onAccount }: Props) {
   const [out, setOut] = useState(false)
-  const [area, setArea] = useState(BEFORE_LAYOUT)
+  const [arrivedAt] = useState(front)
+  const [area, setArea] = useState(lastArea)
   const pull = useRef<Pull>(null)
   const drawn = useRef<Note>(undefined)
   const row = useRef<HTMLDivElement>(null)
@@ -62,7 +64,8 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
   useLayoutEffect(() => {
     const measure = () => {
       const { clientWidth: width, clientHeight: height } = row.current!
-      setArea({ width: width || BEFORE_LAYOUT.width, height: height || BEFORE_LAYOUT.height })
+      if (width !== lastArea.width || height !== lastArea.height) lastArea = { width: width || BEFORE_LAYOUT.width, height: height || BEFORE_LAYOUT.height }
+      setArea(lastArea)
     }
     measure()
     addEventListener('resize', measure)
@@ -157,7 +160,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
           )
         })}
       </div>
-      <div className={out ? 'bar out' : 'bar'}>
+      <div className={out ? 'bar out' : front === arrivedAt ? 'bar' : 'bar swiped'}>
         {!out && <IconButton shape="list" label={text.seeAll} onClick={() => onList(front)} />}
         <div>
           {out && <p role="status">{text.pullApart}</p>}

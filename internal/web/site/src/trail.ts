@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { slide, type Move } from './slide.ts'
 
@@ -40,6 +41,14 @@ export function useTrail<Page>(start: Page, moveOf: (from: Page, to: Page, back:
     else slide(moveOf(from, to, true), () => setPage(to))
   }
 
+  function show(index: number) {
+    const target = trail.current[index]
+    if (!target || index === position.current) return
+    position.current = index
+    onSystemBack(target)
+    setPage(target)
+  }
+
   const follow = useEffectEvent(({ state }: PopStateEvent) => {
     const index = Number(state ?? 0)
     if (rewinding.current) {
@@ -48,17 +57,25 @@ export function useTrail<Page>(start: Page, moveOf: (from: Page, to: Page, back:
       for (let missing = index + 1; missing <= position.current; missing++) history.pushState(missing, '')
       return
     }
-    const target = trail.current[index]
-    if (!target || index === position.current) return
-    position.current = index
-    onSystemBack(target)
-    setPage(target)
+    show(index)
+  })
+
+  const followEarly = useEffectEvent(({ navigationType, destination }: NavigateEvent) => {
+    const now = navigation.currentEntry
+    if (navigationType !== 'traverse' || rewinding.current || !now) return
+    flushSync(() => show(position.current + destination.index - now.index))
   })
 
   useEffect(() => {
     const listener = (event: PopStateEvent) => follow(event)
+    const early = (event: NavigateEvent) => followEarly(event)
+    const browser = 'navigation' in window ? navigation : undefined
     addEventListener('popstate', listener)
-    return () => removeEventListener('popstate', listener)
+    browser?.addEventListener('navigate', early)
+    return () => {
+      removeEventListener('popstate', listener)
+      browser?.removeEventListener('navigate', early)
+    }
   }, [])
 
   return { page, open, goBack }
