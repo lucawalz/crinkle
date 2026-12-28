@@ -88,6 +88,9 @@ export type Note = {
   route: Route | null
   photos: string[]
   folded: boolean
+  unchecked?: boolean
+  original?: string
+  versions?: Record<Language, Pick<Note, 'title' | 'text'>> | null
   waiting?: { refused?: Refusal }
 }
 
@@ -102,7 +105,8 @@ export function titleOf(note: Note): string {
   return title || (originalTitle.toLowerCase().includes(note.title.trim().toLowerCase()) ? originalTitle : note.title)
 }
 
-export function inLanguage(note: Note, language: Language): Note {
+export function inLanguage(original: Note, language: Language): Note {
+  const note = { ...original, ...original.versions?.[language] }
   const about = note.match?.about
   const { title, poster = '' } = about?.[language] ?? {}
   return note.match && about && title !== undefined ? { ...note, match: { ...note.match, about: { ...about, title, poster } } } : note

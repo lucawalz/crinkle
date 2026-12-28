@@ -622,6 +622,37 @@ test('editing sends only what changed and shows the result', async () => {
   expect(sent).toEqual([{ request, content: { text: 'Im Freien', link: 'https://example.com/mond' } }])
 })
 
+test('a note Crinkle filled in shows its original text and is checked off', async () => {
+  const request = `PATCH /api/notes/${moon.id}`
+  const filled = { ...moon, unchecked: true, original: 'Ein Film über den Mond' }
+  answers['GET /api/notes'] = { status: 200, body: [filled] }
+  answers[request] = { status: 200, body: { ...filled, unchecked: false } }
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond.*Please check/)
+  expect(screen.getByText('Ein Film über den Mond')).toBeTruthy()
+  await press('Looks right')
+  await vi.waitFor(() => expect(screen.queryByText('Please check')).toBeNull())
+  expect(screen.getByText('Ein Film über den Mond')).toBeTruthy()
+  expect(sent).toEqual([{ request, content: {} }])
+})
+
+test('a filled in note speaks the language of the phone and an edit counts for both', async () => {
+  const request = `PATCH /api/notes/${moon.id}`
+  const versions = { de: { title: 'Mond', text: 'Heller Mond' }, en: { title: 'Moon', text: 'Bright moon' } }
+  answers['GET /api/notes'] = { status: 200, body: [{ ...moon, ...versions.de, versions }] }
+  answers[request] = { status: 200, body: { ...moon, title: 'Moon', text: 'Full moon', versions: null } }
+  render(<App />)
+  await press('See all notes')
+  await press(/^Moon/)
+  expect(screen.getByText('Bright moon')).toBeTruthy()
+  await press('Change the text')
+  await write('Details', 'Full moon')
+  await press('Save')
+  expect(await screen.findByText('Full moon')).toBeTruthy()
+  expect(sent).toEqual([{ request, content: { title: 'Moon', text: 'Full moon' } }])
+})
+
 test('editing into another note keeps the form and names who added it', async () => {
   answers[`PATCH /api/notes/${lighthouse.id}`] = duplicate
   render(<App />)

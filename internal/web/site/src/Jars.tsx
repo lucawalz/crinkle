@@ -300,6 +300,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
           onPlace={() => open('place')}
           onComment={() => open('comment')}
           onRoute={(change) => onEdit(note.id, change, () => {})}
+          onCheck={() => onEdit(note.id, {}, () => {})}
           photos={
             <Photos
               text={text}
@@ -455,6 +456,7 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
                 <b>{titleOf(note)}</b>
                 {note.match?.about && <small className="known">{[text.kinds[note.match.kind], note.match.about.year, note.match.about.people[0]].filter(Boolean).join(', ')}</small>}
                 {note.waiting && <small className="mark">{note.waiting.refused ? text.notAdded : text.waiting}</small>}
+                {note.unchecked && <small className="mark">{text.pleaseCheck}</small>}
                 {note.state === 'jar' && jar.matchSource && !note.match && !note.waiting && <small className="mark">{text.whichOne[jar.matchSource]}</small>}
                 <small>{settledOn(note, text, language) ?? `${firstName(note.author)}, ${month.format(new Date(note.createdAt))}`}</small>
               </span>
@@ -482,7 +484,7 @@ const NEXT_STATES: Record<State, State[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMatch, onPlace, onComment, onRoute, onAgain, onSettle }: {
+function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMatch, onPlace, onComment, onRoute, onCheck, onAgain, onSettle }: {
   text: Messages
   language: Language
   jar: Jar
@@ -494,6 +496,7 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
   onPlace: () => void
   onComment: () => void
   onRoute: (change: NoteChange) => void
+  onCheck: () => void
   onAgain: (copy: NewNote) => void
   onSettle: (next: State) => void
 }) {
@@ -501,6 +504,26 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
   return (
     <>
       <NoteSheet text={text} language={language} note={note} />
+      {note.unchecked && (
+        <section className="check" aria-label={text.pleaseCheck}>
+          <p>
+            <b>{text.pleaseCheck}</b>
+            {text.filledIn}
+          </p>
+          <button type="button" onClick={onCheck}>
+            {text.looksRight}
+          </button>
+        </section>
+      )}
+      {note.original && (
+        <details className="edit original">
+          <summary>
+            {text.original}
+            <Icon shape="more" />
+          </summary>
+          <p className="written">{note.original}</p>
+        </details>
+      )}
       {note.match?.about && <TitleFacts text={text} language={language} title={titleOf(note)} kind={note.match.kind} about={note.match.about} />}
       {!note.settledAt && note.match?.about && <StreamingOn text={text} language={language} streaming={note.match.about.streaming} checkedAt={note.match.checkedAt} />}
       {(note.place || note.route) && <MapOfNote text={text} language={language} title={titleOf(note)} place={note.place} route={note.route} />}
@@ -753,7 +776,7 @@ function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note:
 
   function save() {
     if (!now.title.trim()) field.current?.focus()
-    else onEdit(change)
+    else onEdit(before.versions && ('title' in change || 'text' in change) ? { title: now.title, text: now.text, ...change } : change)
   }
 
   return (

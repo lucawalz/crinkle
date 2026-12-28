@@ -628,6 +628,38 @@ textarea {
   width: 100%;
 }
 
+.check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 12px 12px 12px 16px;
+  border-radius: 18px;
+  background: var(--raised);
+}
+
+.check b {
+  display: block;
+}
+
+.check button {
+  flex: none;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--page);
+}
+
+.original[open] {
+  align-self: stretch;
+}
+
+.original .written {
+  margin-top: 4px;
+  text-align: left;
+}
+
 .sheet {
   isolation: isolate;
   --muted: var(--ink);
