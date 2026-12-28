@@ -52,12 +52,11 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
     const held = notes.filter((note) => note.jar === jar.id && note.state === 'jar')
     const open = notes.find((note) => note.jar === jar.id && note.state === 'open')
     const folded = open?.folded ? open : undefined
-    const drawable = !open && held.some((note) => !note.resting && !note.waiting)
+    const drawable = !open && held.some((note) => !note.waiting)
     return { held, open, folded, drawable, offersDraw: Boolean(folded || drawable) }
   }
   const { held, open, folded, drawable, offersDraw } = stateOf(front)
   const limited = drawable && front.matchSource === 'titles'
-  const onlyResting = !open && !drawable && held.some((note) => note.resting)
 
 
   useLayoutEffect(() => {
@@ -117,7 +116,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
         </div>
       </div>
       <div className="status">
-        <small>{!loaded ? text.notLoaded : folded ? text.drawnForYou : onlyResting ? text.onlyResting : limited && streamingOnly ? text.streamingOnly : text.count(held.length)}</small>
+        <small>{!loaded ? text.notLoaded : folded ? text.drawnForYou : limited && streamingOnly ? text.streamingOnly : text.count(held.length)}</small>
         {text.jarHints[front.id] && <small>{text.jarHints[front.id]}</small>}
         {limited && (
           <label>

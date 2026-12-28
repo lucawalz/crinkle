@@ -30,11 +30,6 @@ func (p *phone) putBackDrawn() note {
 	return drawn
 }
 
-func (p *phone) wantNoDraw(reason string) {
-	p.t.Helper()
-	p.wantRefusal(drawMovies, reason)
-}
-
 func (p *phone) wantRefusal(path, reason string) {
 	p.t.Helper()
 	response, body := p.send(http.MethodPost, path)
@@ -42,11 +37,6 @@ func (p *phone) wantRefusal(path, reason string) {
 	if err := json.Unmarshal([]byte(body), &refusal); err != nil || response.StatusCode != http.StatusConflict || refusal.Error != reason {
 		p.t.Errorf("got %d %q, want 409 %q", response.StatusCode, body, reason)
 	}
-}
-
-func (p *phone) wantNoRedraw() {
-	p.t.Helper()
-	p.wantNoDraw("no redraw left")
 }
 
 func (p *phone) noteWith(id string) note {
@@ -69,110 +59,61 @@ func fullJar(t *testing.T) (*world, *phone, *phone) {
 	return w, first, second
 }
 
-func TestEachPersonRedrawsOncePerEvening(t *testing.T) {
+func TestDrawingIsNeverLimited(t *testing.T) {
 	w, first, second := fullJar(t)
 	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
-	first.putBackDrawn()
-	first.putBackDrawn()
-	first.wantNoRedraw()
-	second.putBackDrawn()
-	second.wantNoRedraw()
-
-	signInOnEvening(t, w, "2027-02-11 03:59", nil)
-	first.wantNoRedraw()
-	signInOnEvening(t, w, "2027-02-11 04:00", nil)
-	first.putBackDrawn()
-	first.putBackDrawn()
-	first.wantNoRedraw()
+	for range 10 {
+		back := first.putBackDrawn()
+		if next := second.putBackDrawn(); next.ID == back.ID {
+			t.Errorf("%q came up again right away", next.Title)
+		}
+	}
 }
 
-func TestTheEveningEndsAtFourAcrossClockChanges(t *testing.T) {
-	for _, night := range []struct{ before, last, next string }{
+func TestTheOnlyNoteCanBeDrawnAgainRightAway(t *testing.T) {
+	_, first, _ := couple(t)
+	first.mustAdd(firstID, "Papiermond")
+	first.putBackDrawn()
+	first.putBackDrawn()
+}
+
+func TestTheNoteJustPutBackIsLeftOutUntilFourInTheMorning(t *testing.T) {
+	for _, night := range []struct{ evening, last, next string }{
+		{"2027-02-10 20:00", "2027-02-11 03:59", "2027-02-11 04:00"},
 		{"2027-03-27 21:00", "2027-03-28 03:59", "2027-03-28 04:00"},
 		{"2027-10-30 21:00", "2027-10-31 03:59", "2027-10-31 04:00"},
 	} {
 		w, first, _ := fullJar(t)
-		signInOnEvening(t, w, night.before, map[*phone]account{first: alex})
+		signInOnEvening(t, w, night.evening, map[*phone]account{first: alex})
 		first.putBackDrawn()
-		first.putBackDrawn()
-		signInOnEvening(t, w, night.last, nil)
-		first.wantNoRedraw()
-		signInOnEvening(t, w, night.next, nil)
-		first.draw()
-	}
-}
-
-func TestDrawingAfterDoingOrBinningIsNoRedraw(t *testing.T) {
-	w, first, _ := fullJar(t)
-	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex})
-	first.mustSettle(first.draw().ID, "done")
-	first.mustSettle(first.draw().ID, "binned")
-	first.putBackDrawn()
-	first.wantNoDraw("empty jar")
-}
-
-func TestARedrawLeavesOutTheNoteJustPutBack(t *testing.T) {
-	w, first, second := couple(t)
-	first.mustAdd(firstID, "Papiermond")
-	first.mustAdd(secondID, "Nachtzug")
-	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
-	back := first.putBackDrawn()
-	if !second.noteWith(back.ID).Resting {
-		t.Error("the note just put back is not marked")
-	}
-	w.random = func(n int) int {
-		if n != 1 {
-			t.Errorf("picked among %d notes, want 1", n)
+		var among int
+		w.random = func(n int) int { among = n; return 0 }
+		for moment, want := range map[string]int{night.last: 2, night.next: 3} {
+			signInOnEvening(t, w, moment, nil)
+			drawn := first.draw()
+			if among != want {
+				t.Errorf("%s: picked among %d notes, want %d", moment, among, want)
+			}
+			if _, err := w.pool.Exec(t.Context(), `UPDATE notes SET state = 'jar', unfolded_by = NULL WHERE id = $1`, drawn.ID); err != nil {
+				t.Fatal(err)
+			}
 		}
-		return 0
-	}
-	other := first.draw()
-	if other.ID == back.ID {
-		t.Error("the redraw gave the note just put back")
-	}
-	first.mustSettle(other.ID, "jar")
-	if first.noteWith(back.ID).Resting || !first.noteWith(other.ID).Resting {
-		t.Error("want only the last note put back to be marked")
-	}
-	if again := second.draw(); again.ID != back.ID {
-		t.Errorf("got %+v, want the other note", again)
 	}
 }
 
-func TestTheOnlyNoteCannotBeRedrawnUntilTheNextEvening(t *testing.T) {
-	w, first, _ := couple(t)
-	first.mustAdd(firstID, "Papiermond")
-	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex})
-	first.putBackDrawn()
-	first.wantNoDraw("empty jar")
-	signInOnEvening(t, w, "2027-02-11 20:00", nil)
-	if first.noteWith(firstID).Resting {
-		t.Error("the note is still marked on the next evening")
-	}
-	first.draw()
-}
-
-func TestSeeingTheOpenNoteAgainCostsNoRedraw(t *testing.T) {
-	w, first, second := fullJar(t)
-	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
-	first.putBackDrawn()
+func TestBothPeopleSeeTheSameOpenNote(t *testing.T) {
+	_, first, second := fullJar(t)
 	drawn := first.draw()
-	if again := first.draw(); again.ID != drawn.ID {
-		t.Errorf("got %+v, want %+v", again, drawn)
+	for _, phone := range []*phone{first, second} {
+		if seen := phone.draw(); seen.ID != drawn.ID {
+			t.Errorf("got %+v, want %+v", seen, drawn)
+		}
 	}
-	if seen := second.draw(); seen.ID != drawn.ID {
-		t.Errorf("got %+v, want %+v", seen, drawn)
-	}
-	first.mustSettle(drawn.ID, "jar")
-	second.draw()
 }
 
 func TestChoosingOnPurposeIsNeverLimited(t *testing.T) {
 	w, first, second := fullJar(t)
 	signInOnEvening(t, w, "2027-02-10 20:00", map[*phone]account{first: alex, second: robin})
-	first.putBackDrawn()
-	first.putBackDrawn()
-	first.wantNoRedraw()
 	for range 3 {
 		first.mustSettle(firstID, "open")
 		if seen := second.noteWith(firstID); seen.State != "open" || seen.Folded {

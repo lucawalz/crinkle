@@ -25,7 +25,7 @@ type note struct {
 	Match                                              *match
 	Place                                              *place
 	Route                                              []line
-	Folded, Resting                                    bool
+	Folded                                             bool
 	Photos                                             []string
 }
 

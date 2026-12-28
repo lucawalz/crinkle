@@ -113,7 +113,8 @@ func TestADrawCanBeLimitedToWhatStreamsOnTheServices(t *testing.T) {
 	}
 	first.wantStreamingDraw(firstID)
 	first.mustSettle(firstID, "jar")
-	second.wantNothingStreams()
+	second.wantStreamingDraw(firstID)
+	second.mustSettle(firstID, "jar")
 
 	w.random = func(n int) int { return n - 1 }
 	drawn := second.draw()

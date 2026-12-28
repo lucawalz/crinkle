@@ -29,7 +29,7 @@ const (
 		SELECT notes.id, jar, state, title, text, link, comment, name, created_at, settled_at,
 			CASE WHEN title_id IS NOT NULL THEN jsonb_build_object('kind', title_kind, 'id', title_id, 'about', about, 'checkedAt', refreshed_at) END,
 			CASE WHEN latitude IS NOT NULL THEN jsonb_build_object('name', place_name, 'latitude', latitude, 'longitude', longitude, 'googleId', google_place_id) END, route,
-			` + isOpen + ` AND coalesce(NOT $2::bigint = ANY (unfolded_by), false), ` + isResting + `,
+			` + isOpen + ` AND coalesce(NOT $1::bigint = ANY (unfolded_by), false),
 			array(SELECT photos.id FROM photos WHERE note_id = notes.id ORDER BY position)
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
@@ -76,7 +76,6 @@ type note struct {
 	Place     *place      `json:"place"`
 	Route     route       `json:"route"`
 	Folded    bool        `json:"folded"`
-	Resting   bool        `json:"resting"`
 
 	Photos []pgtype.UUID `json:"photos"`
 }
@@ -170,7 +169,7 @@ func (s *server) listNotes(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "delete expired notes", err)
 		return
 	}
-	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`, s.eveningStart(), currentSession(r).personID)
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`ORDER BY created_at DESC, notes.id`, currentSession(r).personID)
 	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[note])
 	if err != nil {
 		failRequest(w, r, "list the notes", err)
@@ -314,7 +313,7 @@ func (s *server) deleteExpired(ctx context.Context) error {
 }
 
 func (s *server) findNote(r *http.Request, id pgtype.UUID) (note, error) {
-	rows, _ := s.pool.Query(r.Context(), selectNotes+`WHERE notes.id = $3`, s.eveningStart(), currentSession(r).personID, id)
+	rows, _ := s.pool.Query(r.Context(), selectNotes+`WHERE notes.id = $2`, currentSession(r).personID, id)
 	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[note])
 }
 

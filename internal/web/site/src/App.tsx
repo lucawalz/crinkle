@@ -9,7 +9,6 @@ import {
   editNote,
   inLanguage,
   listNotes,
-  NoRedrawError,
   NoteOpenError,
   NothingStreamsError,
   RefusedError,
@@ -42,15 +41,13 @@ function signInNotice(text: Messages): Notice | null {
 }
 
 function keep(notes: Note[], saved: Note): Note[] {
-  const others = saved.resting ? notes.map((note) => (note.jar === saved.jar ? { ...note, resting: false } : note)) : notes
-  return others.some(({ id }) => id === saved.id) ? others.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...others]
+  return notes.some(({ id }) => id === saved.id) ? notes.map((note) => (note.id === saved.id ? saved : note)) : [saved, ...notes]
 }
 
 function explain(text: Messages, error: unknown): string {
   const refused = refusalOf(error)
   if (refused) return explainRefusal(refused, text)
   if (error instanceof NoteOpenError) return text.noteOpen
-  if (error instanceof NoRedrawError) return text.noRedraw
   if (error instanceof NothingStreamsError) return text.nothingStreams
   return error instanceof ChangedError ? text.changed : text.unreachable
 }

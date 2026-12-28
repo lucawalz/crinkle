@@ -16,7 +16,6 @@ export class TooLongError extends Error {}
 export class RefusedError extends Error {}
 export class ChangedError extends RefusedError {}
 export class NoteOpenError extends ChangedError {}
-export class NoRedrawError extends RefusedError {}
 export class NothingStreamsError extends RefusedError {}
 
 export class DuplicateError extends Error {
@@ -38,7 +37,6 @@ async function request(method: string, path: string, content?: unknown, cancel?:
   if (response.status === CONFLICT) {
     const refusal: { error: string; author: string } = await response.json()
     if (refusal.error === 'duplicate') throw new DuplicateError(refusal.author)
-    if (refusal.error === 'no redraw left') throw new NoRedrawError()
     if (refusal.error === 'nothing streams') throw new NothingStreamsError()
     throw refusal.error === 'another note is open' ? new NoteOpenError() : new ChangedError()
   }
@@ -90,7 +88,6 @@ export type Note = {
   route: Route | null
   photos: string[]
   folded: boolean
-  resting: boolean
   waiting?: { refused?: Refusal }
 }
 

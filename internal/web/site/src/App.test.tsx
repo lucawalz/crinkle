@@ -27,7 +27,6 @@ const lighthouse = {
   route: null,
   photos: [],
   folded: false,
-  resting: false,
 }
 const moon = { ...lighthouse, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0002', title: 'Papiermond', text: '', link: '', author: 'Robin' }
 const openMoon = { ...moon, state: 'open' }
@@ -1129,28 +1128,9 @@ test('a title of one letter is searched too', async () => {
   expect(await screen.findByRole('button', { name: /Peter Bogdanovich/ })).toBeTruthy()
 })
 
-test('a used redraw is explained in a friendly way', async () => {
-  answers[drawMovies] = { status: 409, body: { error: 'no redraw left' } }
-  render(<App />)
-  await press('Draw a note')
-  expect((await screen.findByRole('alert')).textContent).toBe('That was it for today. You can still choose a note yourself.')
-  expect(screen.getByRole('button', { name: 'Draw a note' })).toBeTruthy()
-})
-
-test('a redraw is not offered when only the note just put back is left', async () => {
+test('a note that was put back can be drawn again right away', async () => {
   holds(openMoon)
-  answers[settleMoon] = { status: 200, body: { ...moon, resting: true } }
-  render(<App />)
-  await press('To the open note')
-  await press('Back in the jar')
-  expect(await screen.findByText('There is no other note to draw today.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Draw a note' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'See all notes' })).toBeTruthy()
-})
-
-test('putting back a second note frees the first one for a draw', async () => {
-  holds({ ...lighthouse, resting: true }, openMoon)
-  answers[settleMoon] = { status: 200, body: { ...moon, resting: true } }
+  answers[settleMoon] = { status: 200, body: moon }
   render(<App />)
   await press('To the open note')
   await press('Back in the jar')

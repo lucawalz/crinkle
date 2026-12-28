@@ -91,7 +91,6 @@ export function asNote({ person, createdAt, note, refused }: WaitingNote): Note 
     route: note.route ?? null,
     photos: [],
     folded: false,
-    resting: false,
     waiting: { refused },
   }
 }

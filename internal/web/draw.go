@@ -39,7 +39,6 @@ var (
 	berlin = loadZone("Europe/Berlin")
 
 	errEmptyJar       = errors.New("empty jar")
-	errNoRedraw       = errors.New("no redraw left")
 	errNothingStreams = errors.New("nothing streams")
 )
 
@@ -48,6 +47,7 @@ type drawable struct {
 	Streams bool
 	Open    bool
 	Wanted  bool
+	Resting bool
 }
 
 func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +57,7 @@ func (s *server) drawNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	drawn, err := s.openNote(r, jar, r.URL.Query().Get("streaming") == "true", r.URL.Query().Get("author"))
-	if errors.Is(err, errEmptyJar) || errors.Is(err, errNoRedraw) || errors.Is(err, errNothingStreams) {
+	if errors.Is(err, errEmptyJar) || errors.Is(err, errNothingStreams) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
@@ -100,21 +100,13 @@ func (s *server) unfoldFor(r *http.Request, id pgtype.UUID) (note, error) {
 }
 
 func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool, author string) error {
-	ctx, person, evening := r.Context(), currentSession(r).personID, s.eveningStart()
-	var redraw, spent bool
-	err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT FROM notes WHERE jar = $1 AND put_back_at >= $2),
-			EXISTS (SELECT FROM redraws WHERE jar = $1 AND evening = $2 AND person_id = $3)`,
-		jar, evening, person).Scan(&redraw, &spent)
-	if err != nil {
-		return err
-	}
+	ctx := r.Context()
 	rows, _ := s.pool.Query(ctx, `
-		SELECT notes.id, about #>> '{streaming,services,0}' IS NOT NULL, `+isOpen+`, people.name = $3
+		SELECT notes.id, about #>> '{streaming,services,0}' IS NOT NULL, `+isOpen+`, people.name = $3, `+isResting+`
 		FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
-		WHERE jar = $2 AND `+heldByJar+` AND NOT `+isResting+`
-		ORDER BY notes.id`, evening, jar, author)
+		WHERE jar = $2 AND `+heldByJar+`
+		ORDER BY notes.id`, s.eveningStart(), jar, author)
 	eligible, err := pgx.CollectRows(rows, pgx.RowToStructByPos[drawable])
 	if err != nil {
 		return err
@@ -131,21 +123,18 @@ func (s *server) drawFrom(r *http.Request, jar string, streamingOnly bool, autho
 	if len(eligible) == 0 {
 		return errNothingStreams
 	}
-	if redraw && spent {
-		return errNoRedraw
-	}
-	if slices.ContainsFunc(eligible, func(each drawable) bool { return each.Wanted }) {
-		eligible = slices.DeleteFunc(eligible, func(each drawable) bool { return !each.Wanted })
-	}
+	eligible = preferring(eligible, func(each drawable) bool { return !each.Resting })
+	eligible = preferring(eligible, func(each drawable) bool { return each.Wanted })
 	picked := eligible[s.config.Random(len(eligible))].ID
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		opened, err := tx.Exec(ctx, `UPDATE notes SET state = $2, unfolded_by = '{}' WHERE id = $1 AND `+isInJar, picked, stateOpen)
-		if err != nil || opened.RowsAffected() == 0 || !redraw {
-			return err
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO redraws (person_id, jar, evening) VALUES ($1, $2, $3)`, person, jar, evening)
-		return err
-	})
+	_, err = s.pool.Exec(ctx, `UPDATE notes SET state = $2, unfolded_by = '{}' WHERE id = $1 AND `+isInJar, picked, stateOpen)
+	return err
+}
+
+func preferring(eligible []drawable, better func(drawable) bool) []drawable {
+	if !slices.ContainsFunc(eligible, better) {
+		return eligible
+	}
+	return slices.DeleteFunc(eligible, func(each drawable) bool { return !better(each) })
 }
 
 func (s *server) unfoldNote(w http.ResponseWriter, r *http.Request) {
