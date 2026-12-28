@@ -43,6 +43,15 @@ vi.mock('./map.ts', () => ({ showMap: map.showMap, showPlaces: map.showPlaces })
 const shrink = vi.hoisted(() => vi.fn())
 vi.mock('./shrink.ts', () => ({ shrink }))
 
+const slideLater = vi.hoisted(() => vi.fn())
+vi.mock('motion', () => ({
+  animateView: (change: () => void) => {
+    slideLater(change)
+    const view = { old: () => view, new: () => view, add: () => view, finished: Promise.resolve() }
+    return Object.assign(Promise.resolve({ finished: Promise.resolve() }), view)
+  },
+}))
+
 vi.mock('./news.json', () => ({
   default: {
     '0.9.0': { en: ['Nine'], de: ['Neun'] },
@@ -778,6 +787,25 @@ test('the back gesture goes back one screen at a time', async () => {
   expect(await screen.findByLabelText('Search')).toBeTruthy()
   history.back()
   expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
+})
+
+test('a double tap during a page transition counts as one step', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  document.startViewTransition = vi.fn()
+  slideLater.mockImplementation((change: () => void) => setTimeout(() => act(change)))
+  try {
+    render(<App />)
+    const account = await screen.findByRole('button', { name: 'Account' })
+    account.click()
+    account.click()
+    await press('About Crinkle')
+    await press(/Account/)
+    await press(/Shelf/)
+    expect(await screen.findByRole('group', { name: 'Jars' })).toBeTruthy()
+  } finally {
+    Reflect.deleteProperty(document, 'startViewTransition')
+    vi.unstubAllGlobals()
+  }
 })
 
 const listed = () => within(screen.getByRole('list')).queryAllByRole('button').map((note) => note.querySelector('b')?.textContent)

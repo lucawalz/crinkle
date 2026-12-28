@@ -103,10 +103,6 @@ a:active {
   .bar:not(.out) > div > button {
     animation: pop 0.2s ease-out;
   }
-
-  .screen:not(.shelf, .sheet) {
-    animation: appear 0.2s ease-out;
-  }
 }
 
 @keyframes pop {
@@ -116,10 +112,14 @@ a:active {
   }
 }
 
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
+::view-transition-old(root),
+::view-transition-new(root) {
+  box-shadow: 0 0 28px rgb(17 17 17 / 0.18);
+  mix-blend-mode: normal;
+}
+
+:is([data-move='back'], [data-move='down'])::view-transition-old(root) {
+  z-index: 1;
 }
 
 [aria-busy='true'] {

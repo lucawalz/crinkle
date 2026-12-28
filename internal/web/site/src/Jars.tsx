@@ -12,6 +12,7 @@ import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { drawSheet, fitTitle, PAPERS, type PaperColor } from './paper.ts'
 import { Shelf } from './Shelf.tsx'
 import { usePaper } from './usePaper.ts'
+import type { Move } from './slide.ts'
 import { useTrail } from './trail.ts'
 import { draftOf, keepDraft, type Draft } from './waiting.ts'
 import { NewsList } from './WhatsNew.tsx'
@@ -29,6 +30,18 @@ type Page =
   | { at: 'add'; jar: Jar; origin: Page }
   | { at: 'note' | 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string; fromMap?: boolean }
   | { at: 'photo'; jar: Jar; id: string; photo: string; fromMap?: boolean }
+
+const SHEETS = ['add', 'edit', 'comment', 'match', 'place']
+const LISTS = ['jar', 'done', 'binned']
+
+const LISTED_COVER = '.lifted .cover'
+const OPENED_COVER = '.facts .cover'
+
+function moveOf(from: Page, to: Page, back: boolean): Move {
+  if (SHEETS.includes((back ? from : to).at)) return { to: back ? 'down' : 'up' }
+  if (!back) return { to: 'forward', lift: LISTS.includes(from.at) && to.at === 'note' ? [LISTED_COVER, OPENED_COVER] : undefined }
+  return { to: 'back', lift: from.at === 'note' && LISTS.includes(to.at) ? [OPENED_COVER, LISTED_COVER] : undefined }
+}
 
 type Props = {
   text: Messages
@@ -55,10 +68,8 @@ type Props = {
 
 export function Jars({ text, language, loaded, offline, onRetry, notes, notice, busy, account, me, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
-  const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, (to) => {
-    clearNotice()
-    if (to.at === 'shelf') setQuery('')
-  })
+  const [lifted, setLifted] = useState<string>()
+  const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, moveOf, clearNotice)
   const [front, setFront] = useState(JARS[0])
   const [streamingOnly, setStreamingOnly] = useState(false)
   const { uploads, upload, drop } = useUploads(onUpload)
@@ -72,18 +83,16 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
   const authors = [...new Set([...notes.map(({ author }) => author), me])].sort()
   const colorOf = (author: string, jar: Jar['id']): PaperColor => `${jar} ${authors.indexOf(author) % 2 ? 'dark' : 'light'}`
 
-  useEffect(() => {
-    scrollTo(0, 0)
-  }, [page])
+  if (page.at === 'shelf' && query) setQuery('')
 
-  function go(next: Page) {
+  function go(next: Page, still?: boolean) {
     clearNotice()
-    openPage(next)
+    if ('id' in next) setLifted(next.id)
+    openPage(next, still)
   }
 
   function back(to: Page) {
     clearNotice()
-    if (to.at === 'shelf') setQuery('')
     goBack(to)
   }
 
@@ -114,7 +123,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
           onDraw={onDraw}
           onDrawEnd={onDrawEnd}
           onOpened={onOpened}
-          onNote={(jar, id) => go({ at: 'note', jar, id })}
+          onNote={(jar, id, unfolded) => go({ at: 'note', jar, id }, unfolded)}
           onList={(jar) => go({ at: 'jar', jar })}
           onAdd={(toList) => go({ at: 'add', jar: front, origin: toList ? { at: 'jar', jar: front } : page })}
           onAllJars={() => go({ at: 'jars' })}
@@ -330,6 +339,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
           text={text}
           language={language}
           notes={shown}
+          lifted={lifted}
           query={query}
           onQuery={setQuery}
           onOpen={(id) => go({ at: 'note', jar, id })}
@@ -361,6 +371,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
         text={text}
         language={language}
         notes={inJar(jar)}
+        lifted={lifted}
         query={query}
         onQuery={setQuery}
         onOpen={(id) => go({ at: 'note', jar, id })}
@@ -424,11 +435,12 @@ function Screen({ shelf, paper, blank, notice, busy, back, onBack, children }: {
   )
 }
 
-function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
+function Wall({ jar, text, language, notes, lifted, query, onQuery, onOpen, empty }: {
   jar: Jar
   text: Messages
   language: Language
   notes: Note[]
+  lifted?: string
   query: string
   onQuery: (query: string) => void
   onOpen: (id: string) => void
@@ -445,7 +457,7 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
       </div>
       <ul className="wall">
         {found.map((note) => (
-          <li key={note.id}>
+          <li key={note.id} className={note.id === lifted ? 'lifted' : undefined}>
             <button type="button" onClick={() => onOpen(note.id)}>
               <span>
                 <b>{titleOf(note)}</b>

@@ -25,7 +25,7 @@ type Props = {
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onNote: (jar: Jar, id: string) => void
+  onNote: (jar: Jar, id: string, unfolded?: boolean) => void
   onList: (jar: Jar) => void
   onAdd: (toList?: boolean) => void
   onAllJars: () => void
@@ -93,7 +93,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
       const note = drawn.current
       if (!note) return
       onOpened(note)
-      onNote(jar, note.id)
+      onNote(jar, note.id, true)
     },
   })
 
