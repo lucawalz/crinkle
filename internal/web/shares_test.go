@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +85,30 @@ func TestAShareIsSavedWhileEverythingOutsideIsDown(t *testing.T) {
 	}
 	if link != "https://example.com/fest" || !strings.HasPrefix(text, "Lampionfest") {
 		t.Errorf("got the link %q and the text %q", link, text)
+	}
+}
+
+func TestAnIPhoneSendsPlainTextAsASimpleForm(t *testing.T) {
+	w, first, _ := couple(t)
+	key := first.shareKey()
+	for _, share := range []struct {
+		text   string
+		status int
+		answer string
+	}{
+		{reel + "?igsh=lantern", http.StatusCreated, savedAnswer},
+		{"", http.StatusBadRequest, "There was nothing to save."},
+		{strings.Repeat("ü", 20_001), http.StatusRequestEntityTooLarge, "That is too large for Crinkle."},
+	} {
+		response, answer := w.phone().sendBody(http.MethodPost, "/api/shares", url.Values{"text": {share.text}}.Encode(),
+			"Authorization", "Bearer "+key, "Accept-Language", "en-GB", "Content-Type", "application/x-www-form-urlencoded")
+		if response.StatusCode != share.status || answer != share.answer {
+			t.Errorf("sharing %.40q: got %d %q, want %d %q", share.text, response.StatusCode, answer, share.status, share.answer)
+		}
+	}
+	var link string
+	if err := w.pool.QueryRow(t.Context(), `SELECT link FROM shares`).Scan(&link); err != nil || !strings.HasPrefix(link, reel) {
+		t.Errorf("got the link %q and %v", link, err)
 	}
 }
 

@@ -149,6 +149,13 @@ func (s *server) findSharer(r *http.Request) (sharer, error) {
 func (s *server) readShare(r *http.Request) (share, error) {
 	var received share
 	parts, err := r.MultipartReader()
+	if errors.Is(err, http.ErrNotMultipart) {
+		if err := r.ParseForm(); err != nil {
+			return received, unreadable(err)
+		}
+		received.text = cleanShareText(r.PostForm.Get(shareTextField))
+		return received.withLink()
+	}
 	if err != nil {
 		return received, errEmptyShare
 	}
@@ -166,7 +173,7 @@ func (s *server) readShare(r *http.Request) (share, error) {
 			if err != nil {
 				return received, err
 			}
-			received.text = strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(string(sent), nullCharacter, ""), ""))
+			received.text = cleanShareText(string(sent))
 		case shareScreenshotField:
 			sent, err := readPart(part, maxScreenshotBytes)
 			if err != nil {
@@ -185,6 +192,14 @@ func (s *server) readShare(r *http.Request) (share, error) {
 			received.screenshots = append(received.screenshots, screenshot)
 		}
 	}
+	return received.withLink()
+}
+
+func cleanShareText(sent string) string {
+	return strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(sent, nullCharacter, ""), ""))
+}
+
+func (received share) withLink() (share, error) {
 	if received.text == "" && len(received.screenshots) == 0 {
 		return received, errEmptyShare
 	}
