@@ -22,5 +22,17 @@
       "Zettel entknittern sich in Cartoon-Posen, und gespeicherte Zettel liegen auf ihrem farbigen Papier.",
       "Die Schrift folgt der Textgröße eures Handys, und die App lädt mobil schneller."
     ]
+  },
+  "0.6.0": {
+    "en": [
+      "You can now send links, text and screenshots from the iPhone share menu, and they become notes to check.",
+      "Notes you have filled in are marked and shown in both languages.",
+      "Waiting shares get their own pile, and notes can now change jars."
+    ],
+    "de": [
+      "Aus dem Teilen-Menü des iPhones könnt ihr Links, Texte und Screenshots schicken. Sie werden zu Zetteln zum Prüfen.",
+      "Ausgefüllte Zettel sind jetzt markiert und erscheinen in beiden Sprachen.",
+      "Neue Freigaben landen in einem eigenen Stapel, und Zettel können jetzt in andere Gläser wechseln."
+    ]
   }
 }
