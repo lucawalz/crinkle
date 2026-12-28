@@ -12,7 +12,7 @@ import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { drawSheet, fitTitle, PAPERS, type PaperColor } from './paper.ts'
 import { Shelf } from './Shelf.tsx'
 import { usePaper } from './usePaper.ts'
-import type { Move } from './slide.ts'
+import { slideIn, type Move } from './slide.ts'
 import { useTrail } from './trail.ts'
 import { draftOf, keepDraft, type Draft } from './waiting.ts'
 import { NewsList } from './WhatsNew.tsx'
@@ -601,10 +601,18 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
   const [jar, setJar] = useState(first)
   const [routes, setRoutes] = useState<Partial<Record<Jar['id'], Route>>>({})
   const picked = useRef<HTMLButtonElement>(null)
+  const shown = useRef(first)
 
   useLayoutEffect(() => {
     const row = picked.current!.parentElement!
-    row.scrollLeft = picked.current!.offsetLeft - (row.clientWidth - picked.current!.offsetWidth) / 2
+    const left = picked.current!.offsetLeft - (row.clientWidth - picked.current!.offsetWidth) / 2
+    if (shown.current === jar) {
+      row.scrollLeft = left
+      return
+    }
+    row.scrollTo?.({ left, behavior: matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    slideIn([...row.parentElement!.children].slice(1), JARS.indexOf(jar) > JARS.indexOf(shown.current) ? 'right' : 'left')
+    shown.current = jar
   }, [jar])
 
   return frame(

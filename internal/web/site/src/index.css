@@ -100,6 +100,10 @@ a:active {
     transition: color 0.2s;
   }
 
+  .pick button {
+    transition: background-color 0.2s, color 0.2s;
+  }
+
   .bar:not(.out) > div > button {
     animation: pop 0.2s ease-out;
   }
@@ -602,6 +606,7 @@ textarea {
 }
 
 .sheet.blank {
+  overflow-x: clip;
   transition: background-color 0.25s;
   background: var(--page) url('./paper/grain.svg');
 }
