@@ -1360,9 +1360,59 @@ small a {
   position: absolute;
 }
 
-#start img {
+#start > img {
   display: block;
   animation: rock 0.9s -0.45s ease-in-out infinite alternate;
+}
+
+.dedication {
+  color: var(--muted);
+  position: absolute;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 36px);
+  left: 0;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.dedication img {
+  filter: grayscale(1);
+  animation:
+    surface 0.6s ease-out backwards,
+    float 1.6s ease-in-out infinite alternate;
+}
+
+.dedication svg {
+  animation: surface 0.6s 0.15s ease-out backwards;
+}
+
+.dedication text {
+  fill: var(--muted);
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dedication > * {
+    animation: none;
+  }
+}
+
+@keyframes surface {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes float {
+  from {
+    transform: rotate(-4deg);
+  }
+
+  to {
+    transform: translateY(-3px) rotate(4deg);
+  }
 }
 
 @keyframes rock {

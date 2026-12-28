@@ -5,6 +5,7 @@ import { snapshot } from './snapshot.ts'
 import { createUnfolder, POSES, poseOf } from './unfold.ts'
 
 const UPRIGHT_SECONDS = 0.1
+const DEDICATION_MS = 1000
 const UNFOLD_MS = 800
 const SEEDS = 2 ** 31
 const FALL = { duration: 0.56, times: [0, 0.62, 0.8, 1], ease: [[0.5, 0, 0.9, 0.6], 'easeOut', 'easeIn'] as ([number, number, number, number] | 'easeOut' | 'easeIn')[] }
@@ -16,6 +17,7 @@ export async function endStart() {
   const start = document.getElementById('start')
   if (!start || start.dataset.ending) return
   start.dataset.ending = 'true'
+  await new Promise((done) => setTimeout(done, DEDICATION_MS - performance.now()))
   try {
     if (!isStill()) await unfoldPage(start)
   } finally {
@@ -52,6 +54,8 @@ async function unfoldPage(start: HTMLElement) {
   const page = document.querySelector('main')
   if (!ball || !page) return
   await Promise.all([paperReady, ball.decode()])
+  const dedication = start.querySelector('.dedication')
+  if (dedication) animate(dedication, { opacity: 0 }, { duration: UPRIGHT_SECONDS })
   await animate(ball, { transform: [getComputedStyle(ball).transform, 'none'] }, { duration: UPRIGHT_SECONDS })
   const paper = createUnfolder()
   if (!paper) return
