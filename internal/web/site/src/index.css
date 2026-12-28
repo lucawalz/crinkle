@@ -131,6 +131,11 @@ a:active {
   }
 }
 
+.sheet.blank,
+body:has(.sheet.blank) {
+  transition: background-color 0.25s;
+}
+
 :root:active-view-transition body {
   transition: background-color 0.35s;
 }
@@ -633,7 +638,6 @@ textarea {
 
 .sheet.blank {
   overflow-x: clip;
-  transition: background-color 0.25s;
 }
 
 .sheet:is(.blank, .saved) {
