@@ -698,10 +698,25 @@ textarea {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  padding: 16px;
+  padding: 0;
   border: 0;
+}
+
+.choices fieldset + fieldset {
+  margin-top: 20px;
+}
+
+.choices [inert] {
+  opacity: 0.35;
+}
+
+.choices .idea {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
   border-radius: 18px;
   background: var(--raised);
 }
@@ -740,15 +755,6 @@ textarea {
 
 .choices .primary:disabled {
   opacity: 0.4;
-}
-
-.choices .pick {
-  margin: 0 -16px;
-  padding: 2px 16px;
-}
-
-.choices .pick button:not([aria-pressed='true']) {
-  background: var(--page);
 }
 
 .screenshots {

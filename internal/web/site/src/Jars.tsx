@@ -213,6 +213,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
             text={text}
             language={language}
             share={share}
+            notes={notes}
             onFile={(picks) => onFile(share.id, picks, left)}
             onAddText={(added, done) => onAddText(share.id, added, done)}
             onAddScreenshot={(picture) => onAddScreenshot(share.id, picture)}

@@ -115,7 +115,7 @@ func (s *server) draftOf(ctx context.Context, from unreadShare, wanted idea) not
 	content := newNote{ID: newNoteID(), Jar: wanted.Jar, Link: from.Link, Match: s.certainMatch(ctx, wanted, from.Language), Place: s.certainPlace(ctx, wanted, from.Language)}
 	versions := wanted.versions(content.Place == nil)
 	content.Title, content.Text = versions[from.Language].Title, versions[from.Language].Text
-	return noteDraft{content, versions}
+	return noteDraft{content: content, versions: versions}
 }
 
 func newNoteID() pgtype.UUID {

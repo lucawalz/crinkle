@@ -270,6 +270,26 @@ func (s *server) insertNote(ctx context.Context, db executor, content newNote, a
 	return created.RowsAffected() > 0, err
 }
 
+func (s *server) completeNote(ctx context.Context, db executor, content newNote, origin noteOrigin) error {
+	placeName, latitude, longitude, googleID := content.Place.columns()
+	completed, err := db.Exec(ctx, `
+		UPDATE notes SET unchecked = unchecked OR $3::jsonb IS NOT NULL, share_id = $2,
+			text = CASE WHEN versions IS NOT NULL AND $3 IS NOT NULL THEN $4 ELSE concat_ws(E'\n\n', nullif(text, ''), nullif($4, '')) END,
+			versions = CASE WHEN versions IS NOT NULL THEN coalesce($3, versions) END,
+			link = CASE link WHEN '' THEN $5 ELSE link END,
+			place_name = CASE WHEN latitude IS NULL THEN $6 ELSE place_name END,
+			latitude = CASE WHEN latitude IS NULL THEN $7 ELSE latitude END,
+			longitude = CASE WHEN latitude IS NULL THEN $8 ELSE longitude END,
+			google_place_id = CASE WHEN latitude IS NULL THEN $9 ELSE google_place_id END,
+			located_at = CASE WHEN latitude IS NULL AND $9::text IS NOT NULL THEN $10::timestamptz ELSE located_at END
+		WHERE id = $1 AND char_length(text) + char_length($4) < $11`,
+		content.ID, origin.shareID, origin.versions, content.Text, content.Link, placeName, latitude, longitude, googleID, s.config.Now(), maxTextLength)
+	if err == nil && completed.RowsAffected() == 0 {
+		return errNoteTooLong
+	}
+	return err
+}
+
 func (s *server) editNote(w http.ResponseWriter, r *http.Request) {
 	var id pgtype.UUID
 	if err := id.Scan(r.PathValue("id")); err != nil {
@@ -398,23 +418,23 @@ func refuseUnknownNote(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown note"})
 }
 
-func (s *server) findDuplicate(ctx context.Context, candidate note) (author string, err error) {
+func (s *server) findDuplicate(ctx context.Context, candidate note) (id pgtype.UUID, author string, err error) {
 	kind, titleID := candidate.Match.ref().columns()
 	err = s.pool.QueryRow(ctx, `
-		SELECT name FROM notes JOIN people ON people.id = author_id
+		SELECT notes.id, name FROM notes JOIN people ON people.id = author_id
 			LEFT JOIN titles ON titles.kind = title_kind AND titles.id = title_id
 		WHERE jar = $1 AND `+heldByJar+` AND notes.id <> $5 AND CASE
 			WHEN $4::bigint IS NULL THEN $2 IN (wording, lower(about->>'title'), lower(about->>'originalTitle'), lower(about->'en'->>'title'))
 			ELSE title_kind = $3 AND title_id = $4 END
-		LIMIT 1`, candidate.Jar, wording(candidate.Title), kind, titleID, candidate.ID).Scan(&author)
+		LIMIT 1`, candidate.Jar, wording(candidate.Title), kind, titleID, candidate.ID).Scan(&id, &author)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return id, "", nil
 	}
-	return author, err
+	return id, author, err
 }
 
 func (s *server) refusedAsDuplicate(w http.ResponseWriter, r *http.Request, candidate note) bool {
-	author, err := s.findDuplicate(r.Context(), candidate)
+	_, author, err := s.findDuplicate(r.Context(), candidate)
 	if err != nil {
 		failRequest(w, r, "look for a duplicate", err)
 		return true

@@ -103,6 +103,54 @@ func TestAClashFilesNothingAndNamesTheNote(t *testing.T) {
 	}
 }
 
+func TestAnotherShareCompletesAKnownNote(t *testing.T) {
+	for name, each := range map[string]struct {
+		prepare func(*phone)
+		text    string
+		both    bool
+	}{
+		"filled in by Crinkle": {func(p *phone) { p.world.shareIn(p.shareKey(), "de", "Lampionfest"); p.world.read() }, "Livemusik", true},
+		"written by hand": {func(p *phone) {
+			p.mustAdd(firstID, "lampionfest")
+			p.sendJSON(http.MethodPatch, "/api/notes/"+firstID, fields{"text": "Mit Alex", "link": "https://example.com/alt"})
+		}, "Mit Alex", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, first, second := couple(t)
+			w.outside.set(func(o *outside) {
+				o.answer = answerWith(object{"jar": "activities", "title": "Lampionfest", "highlights": []string{"Laternenlauf"}})
+			})
+			each.prepare(first)
+			if name == "written by hand" {
+				first.sendJSON(http.MethodPatch, "/api/notes/"+firstID, fields{"jar": "activities"})
+			}
+			before := first.wantOnlyNote(first.notes()[0].Title)
+			w.outside.set(func(o *outside) {
+				o.answer = answerWith(object{"jar": "activities", "title": "Lampionfest", "highlights": []string{"Livemusik"}})
+			})
+			w.shareIn(second.shareKey(), "de", "Lampionfest mit Programm https://example.com/fest")
+			w.read()
+			id := second.wantWaiting().ID
+			if status, _ := second.file(id, `[{"jar":"activities","idea":0}]`); status != http.StatusConflict {
+				t.Errorf("without asking: got %d, want 409", status)
+			}
+			if status, body := second.file(id, `[{"jar":"activities","idea":0,"update":true}]`); status != http.StatusCreated {
+				t.Fatalf("got %d %q", status, body)
+			}
+			got := first.wantOnlyNote(before.Title)
+			if got.ID != before.ID || got.Author != "Alex" || !got.Unchecked || !strings.HasPrefix(strings.TrimLeft(got.Text, "– "), each.text) || !strings.Contains(got.Text, "Livemusik") || (got.Versions != nil) != each.both {
+				t.Errorf("got %+v", got)
+			}
+			if !each.both && got.Link != "https://example.com/alt" {
+				t.Errorf("the link was replaced: %q", got.Link)
+			}
+			if len(first.waiting()) != 0 {
+				t.Error("the share still waits")
+			}
+		})
+	}
+}
+
 func TestAShareWithoutIdeasGetsATitle(t *testing.T) {
 	w, first, _ := couple(t)
 	w.outside.set(func(o *outside) { o.pages[reelPath] = "" })

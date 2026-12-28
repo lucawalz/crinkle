@@ -41,6 +41,8 @@ type pickedIdeas []struct {
 	Jar   string `json:"jar"`
 	Idea  *int   `json:"idea"`
 	Title string `json:"title"`
+
+	Update bool `json:"update"`
 }
 
 func (p *pickedIdeas) validate() error {
@@ -134,7 +136,7 @@ func (s *server) fileShare(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	for _, each := range picked {
 		if each.Idea == nil {
-			drafts = append(drafts, noteDraft{content: newNote{ID: newNoteID(), Jar: each.Jar, Title: strings.TrimSpace(each.Title), Link: from.Link}})
+			drafts = append(drafts, noteDraft{content: newNote{ID: newNoteID(), Jar: each.Jar, Title: strings.TrimSpace(each.Title), Link: from.Link}, update: each.Update})
 			continue
 		}
 		if found == nil || *each.Idea < 0 || *each.Idea >= len(found.Ideas) {
@@ -143,7 +145,9 @@ func (s *server) fileShare(w http.ResponseWriter, r *http.Request) {
 		}
 		wanted := found.Ideas[*each.Idea]
 		wanted.Jar = each.Jar
-		drafts = append(drafts, s.draftOf(lookups, from, wanted))
+		draft := s.draftOf(lookups, from, wanted)
+		draft.update = each.Update
+		drafts = append(drafts, draft)
 	}
 	if err := s.settleShare(r.Context(), from, drafts); err != nil {
 		refuseWaiting(w, r, "file a share", err)
@@ -280,10 +284,12 @@ func (e duplicateError) Error() string { return "duplicate" }
 type noteDraft struct {
 	content  newNote
 	versions map[string]noteVersion
+	update   bool
+	known    bool
 }
 
 func (s *server) settleShare(ctx context.Context, from unreadShare, drafts []noteDraft) error {
-	for _, draft := range drafts {
+	for i, draft := range drafts {
 		if err := draft.content.validate(); err != nil {
 			return err
 		}
@@ -291,12 +297,16 @@ func (s *server) settleShare(ctx context.Context, from unreadShare, drafts []not
 		if draft.content.Match != nil {
 			candidate.Match = &match{titleRef: *draft.content.Match}
 		}
-		author, err := s.findDuplicate(ctx, candidate)
+		known, author, err := s.findDuplicate(ctx, candidate)
 		if err != nil {
 			return err
 		}
-		if author != "" {
+		if author != "" && !draft.update {
 			return duplicateError{author, draft.content.Title}
+		}
+		if author != "" {
+			drafts[i].content.ID, drafts[i].known = known, true
+			continue
 		}
 		if err := s.knowTitle(ctx, draft.content.Match); err != nil {
 			return err
@@ -311,7 +321,14 @@ func (s *server) settleShare(ctx context.Context, from unreadShare, drafts []not
 			return errUnknownShare
 		}
 		for _, draft := range drafts {
-			added, err := s.insertNote(ctx, tx, draft.content, from.AuthorID, from.CreatedAt, &noteOrigin{from.ID, draft.versions})
+			origin := noteOrigin{from.ID, draft.versions}
+			if draft.known {
+				if err := s.completeNote(ctx, tx, draft.content, origin); err != nil {
+					return err
+				}
+				continue
+			}
+			added, err := s.insertNote(ctx, tx, draft.content, from.AuthorID, from.CreatedAt, &origin)
 			if err != nil {
 				return err
 			}

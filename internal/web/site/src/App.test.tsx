@@ -700,6 +700,22 @@ test('an unticked idea stays out and a clash names the note', async () => {
   expect(sent).toEqual([{ request, content: [{ jar: 'movies', idea: 0 }] }])
 })
 
+test.each([
+  ['Crinkle filled in', { versions: versionsOf('Night Train') }, /will be replaced/],
+  ['someone wrote', {}, /added below your text/],
+])('a share completes a known note that %s', async (_name, from, hint) => {
+  const request = 'POST /api/shares/7/notes'
+  answers['GET /api/shares'] = { status: 200, body: [{ ...waitingShare, ideas: waitingShare.ideas.slice(0, 1) }] }
+  answers['GET /api/notes'] = { status: 200, body: [{ ...moon, title: 'night train', ...from }] }
+  answers[request] = { status: 201, body: [{ ...moon, title: 'Night Train' }] }
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Night Train/)
+  expect(screen.getByText(hint)).toBeTruthy()
+  await press('Update the note')
+  expect(sent).toEqual([{ request, content: [{ jar: 'movies', idea: 0, update: true }] }])
+})
+
 test('a share without an idea takes a title, more text or a no', async () => {
   answers['GET /api/shares'] = { status: 200, body: [{ ...waitingShare, text: '', ideas: [], link: 'https://www.instagram.com/reel/a/' }] }
   answers['POST /api/shares/7/notes'] = { status: 201, body: [moon] }

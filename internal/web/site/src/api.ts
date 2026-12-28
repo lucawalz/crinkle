@@ -104,7 +104,7 @@ export type NoteChange = { jar?: Jar['id'] } & Partial<Pick<Note, 'title' | 'tex
 
 export type Idea = { jar: Jar['id'] | 'unsure'; versions: Record<Language, Pick<Note, 'title' | 'text'>> }
 
-export type PickedIdea = { jar: Jar['id'] } & ({ idea: number } | { title: string })
+export type PickedIdea = { jar: Jar['id']; update?: true } & ({ idea: number } | { title: string })
 
 export type WaitingShare = {
   id: number
