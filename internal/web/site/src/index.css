@@ -12,6 +12,7 @@
   --inset: env(safe-area-inset-top);
   --edge: 24px;
   --radius: 12px;
+  --hand: 88px;
 }
 
 * {
@@ -78,6 +79,47 @@ button:active,
 summary:active,
 a:active {
   opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .primary,
+  .plain,
+  .hand,
+  .icon-button {
+    transition: scale 0.15s;
+  }
+
+  .primary:active,
+  .plain:active,
+  .hand:active,
+  .icon-button:active {
+    scale: 0.95;
+  }
+
+  .names button {
+    transition: color 0.2s;
+  }
+
+  .bar:not(.out) > div > button {
+    animation: pop 0.2s ease-out;
+  }
+
+  .screen:not(.shelf, .sheet) {
+    animation: appear 0.2s ease-out;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
 [aria-busy='true'] {
@@ -1185,6 +1227,7 @@ small a {
   left: var(--edge);
   display: grid;
   grid-template-columns: 56px 1fr 56px;
+  min-height: var(--hand);
   gap: 12px;
   align-items: center;
   pointer-events: none;
@@ -1242,8 +1285,8 @@ body:has(.paper.opening) .bar.out {
 .hand {
   display: grid;
   place-content: center;
-  width: 88px;
-  height: 88px;
+  width: var(--hand);
+  height: var(--hand);
   border-radius: 50%;
   background: #111;
   color: #fff;

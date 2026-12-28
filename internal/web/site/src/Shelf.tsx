@@ -165,17 +165,17 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
               {text.unfold}
             </button>
           ) : offersDraw ? (
-            <button type="button" className="hand" aria-label={folded ? text.unfold : text.drawAny} onClick={() => pull.current?.openAny()}>
+            <button key="hand" type="button" className="hand" aria-label={folded ? text.unfold : text.drawAny} onClick={() => pull.current?.openAny()}>
               <Icon shape="open" />
             </button>
           ) : open ? (
-            <button type="button" className="primary" onClick={() => onNote(front, open.id)}>
+            <button key="open" type="button" className="primary" onClick={() => onNote(front, open.id)}>
               {text.openNote}
             </button>
           ) : (
             loaded &&
             !held.length && (
-              <button type="button" className="primary" onClick={() => onAdd(true)}>
+              <button key="first" type="button" className="primary" onClick={() => onAdd(true)}>
                 {text.firstNote}
               </button>
             )
