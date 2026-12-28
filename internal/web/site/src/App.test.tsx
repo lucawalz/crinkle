@@ -78,7 +78,7 @@ beforeEach(() => {
   localStorage.clear()
   sent = []
   held = {}
-  answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
+  answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'GET /api/shares': { status: 200, body: [] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
   speak('en-GB')
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
@@ -651,6 +651,97 @@ test('a filled in note speaks the language of the phone and an edit counts for b
   await press('Save')
   expect(await screen.findByText('Full moon')).toBeTruthy()
   expect(sent).toEqual([{ request, content: { title: 'Moon', text: 'Full moon' } }])
+})
+
+const versionsOf = (title: string) => ({ de: { title, text: '' }, en: { title, text: '' } })
+const waitingShare = {
+  id: 7,
+  author: 'Robin',
+  createdAt: '2026-12-27T18:30:00Z',
+  text: 'Two films for a rainy day',
+  link: 'https://example.com/films',
+  reading: false,
+  screenshots: [3],
+  ideas: [
+    { jar: 'movies', versions: versionsOf('Night Train') },
+    { jar: 'unsure', versions: versionsOf('The Lantern') },
+  ],
+}
+const pick = (label: string, jar: string) => fireEvent.click(within(screen.getByRole('group', { name: label })).getByRole('button', { name: jar }))
+
+test('the pile shows only while something waits and files the picked ideas', async () => {
+  const request = 'POST /api/shares/7/notes'
+  answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
+  answers[request] = { status: 201, body: [{ ...moon, title: 'Night Train' }] }
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Night Train, The Lantern.*2 ideas found/)
+  expect(screen.getByText('Two films for a rainy day')).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Put 2 notes in their jars' }).disabled).toBe(true)
+  pick('Jar for “The Lantern”', 'Books')
+  await press('Put 2 notes in their jars')
+  expect(sent).toEqual([{ request, content: [{ jar: 'movies', idea: 0 }, { jar: 'books', idea: 1 }] }])
+  sent = []
+  answers['GET /api/shares'] = { status: 200, body: [] }
+  await screen.findByRole('button', { name: 'Account' })
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: /waiting for you/ })).toBeNull())
+})
+
+test('an unticked idea stays out and a clash names the note', async () => {
+  const request = 'POST /api/shares/7/notes'
+  answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
+  answers[request] = { status: 409, body: { error: 'duplicate', author: 'Alex', title: 'Night Train' } }
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Night Train/)
+  fireEvent.click(screen.getByLabelText('The Lantern'))
+  await press('Put it in the jar')
+  expect(await screen.findByText('“Night Train”: This is already in the jar, added by Alex.')).toBeTruthy()
+  expect(sent).toEqual([{ request, content: [{ jar: 'movies', idea: 0 }] }])
+})
+
+test('a share without an idea takes a title, more text or a no', async () => {
+  answers['GET /api/shares'] = { status: 200, body: [{ ...waitingShare, text: '', ideas: [], link: 'https://www.instagram.com/reel/a/' }] }
+  answers['POST /api/shares/7/notes'] = { status: 201, body: [moon] }
+  answers['POST /api/shares/7/text'] = { status: 204 }
+  answers['DELETE /api/shares/7'] = { status: 204 }
+  vi.stubGlobal('confirm', () => true)
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Instagram reel.*No idea recognised/)
+  await write('More text, such as the caption', 'Lampion festival')
+  await press('Read it again')
+  await write('Idea', 'Lampion')
+  pick('Jar', 'Eating out')
+  await press('Put it in the jar')
+  await press('1 thing is waiting for you')
+  await press(/Instagram reel/)
+  await press('Discard')
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/shares/7', expect.objectContaining({ method: 'DELETE' })))
+  expect(sent).toEqual([
+    { request: 'POST /api/shares/7/text', content: { text: 'Lampion festival' } },
+    { request: 'POST /api/shares/7/notes', content: [{ jar: 'food', title: 'Lampion' }] },
+  ])
+})
+
+test('a note moves to another jar and asks before it loses its place', async () => {
+  const request = `PATCH /api/notes/${moon.id}`
+  const placed = { ...moon, jar: 'food', place: { name: 'Hafen', latitude: 1, longitude: 2 } }
+  answers['GET /api/notes'] = { status: 200, body: [placed] }
+  answers[request] = { status: 200, body: { ...placed, jar: 'cooking', place: null } }
+  const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', ask)
+  render(<App />)
+  await press('Eating out')
+  await press('See all notes')
+  await press(/Papiermond/)
+  await press('Change the text')
+  pick('Jar', 'Cooking')
+  await press('Save')
+  expect(sent).toEqual([])
+  await press('Save')
+  await press('Cooking')
+  expect(sent).toEqual([{ request, content: { jar: 'cooking' } }])
 })
 
 test('editing into another note keeps the form and names who added it', async () => {
@@ -1681,7 +1772,7 @@ test('every jar keeps its own draft, and cancelling drops only the shown one', a
 })
 
 const lakePlace = { name: 'Pragser Wildsee', latitude: 46.6947, longitude: 12.0858 }
-const trip = { ...recipe, jar: 'travel', title: 'Dolomiten', place: lakePlace }
+const trip = { ...recipe, id: '3f1b1c52-6a0e-4a57-9d0e-2f6a8f0f0009', jar: 'travel', title: 'Dolomiten', place: lakePlace }
 const lakeFound = { id: 'lake-id', name: 'Pragser Wildsee', area: 'Prags, Italien' }
 const lakeAt = { googleId: 'lake-id', latitude: lakePlace.latitude, longitude: lakePlace.longitude }
 const placeSearch = (query: string) => `GET /api/places?${new URLSearchParams({ query, language: 'en' })}`

@@ -180,6 +180,7 @@ body:has(.sheet.blank) {
 }
 
 .icon-button {
+  position: relative;
   display: grid;
   flex: none;
   place-content: center;
@@ -649,6 +650,115 @@ textarea {
   border-radius: 999px;
   background: var(--ink);
   color: var(--page);
+}
+
+.count {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #111;
+  color: #fff;
+  font-size: 0.706rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.share,
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.share > a {
+  overflow-wrap: anywhere;
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+.share > .quiet,
+.choices .primary,
+.share .edit .plain {
+  justify-self: center;
+}
+
+.share .edit .plain {
+  margin: 16px auto 0;
+}
+
+.choices {
+  margin-top: 8px;
+}
+
+.choices fieldset {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--raised);
+}
+
+.choices fieldset input:not([type='checkbox']) {
+  background: var(--page);
+}
+
+.choices b {
+  overflow-wrap: anywhere;
+  font: 900 1.294rem/1.15 var(--display);
+}
+
+.choices label {
+  margin: 0;
+}
+
+.share label:not(.plain) {
+  text-align: left;
+}
+
+.choices .take {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.take input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: #111;
+}
+
+.choices .primary:disabled {
+  opacity: 0.4;
+}
+
+.choices .pick {
+  margin: 0 -16px;
+  padding: 2px 16px;
+}
+
+.choices .pick button:not([aria-pressed='true']) {
+  background: var(--page);
+}
+
+.screenshots {
+  display: flex;
+  gap: 8px;
+}
+
+.screenshots img {
+  height: 140px;
+  border-radius: var(--radius);
 }
 
 .original[open] {

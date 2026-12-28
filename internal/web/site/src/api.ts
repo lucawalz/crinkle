@@ -20,10 +20,12 @@ export class NothingStreamsError extends RefusedError {}
 
 export class DuplicateError extends Error {
   readonly author: string
+  readonly title?: string
 
-  constructor(author: string) {
+  constructor(author: string, title?: string) {
     super()
     this.author = author
+    this.title = title
   }
 }
 
@@ -35,8 +37,8 @@ async function request(method: string, path: string, content?: unknown, cancel?:
   if (response.status === TOO_LONG) throw new TooLongError()
   if (response.status === NOT_FOUND) throw new ChangedError()
   if (response.status === CONFLICT) {
-    const refusal: { error: string; author: string } = await response.json()
-    if (refusal.error === 'duplicate') throw new DuplicateError(refusal.author)
+    const refusal: { error: string; author: string; title?: string } = await response.json()
+    if (refusal.error === 'duplicate') throw new DuplicateError(refusal.author, refusal.title)
     if (refusal.error === 'nothing streams') throw new NothingStreamsError()
     throw refusal.error === 'another note is open' ? new NoteOpenError() : new ChangedError()
   }
@@ -98,7 +100,22 @@ export type Refusal = { duplicateOf: string } | 'too long'
 
 export type NewNote = Pick<Note, 'id' | 'jar' | 'title'> & Partial<Pick<Note, 'text' | 'link'>> & { match?: TitleRef; place?: Place; route?: Route; createdAt?: string }
 
-export type NoteChange = Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef; place?: Place; noPlace?: true; route?: Route; noRoute?: true }
+export type NoteChange = { jar?: Jar['id'] } & Partial<Pick<Note, 'title' | 'text' | 'link' | 'comment'>> & { match?: TitleRef; place?: Place; noPlace?: true; route?: Route; noRoute?: true }
+
+export type Idea = { jar: Jar['id'] | 'unsure'; versions: Record<Language, Pick<Note, 'title' | 'text'>> }
+
+export type PickedIdea = { jar: Jar['id'] } & ({ idea: number } | { title: string })
+
+export type WaitingShare = {
+  id: number
+  author: string
+  createdAt: string
+  text: string
+  link: string
+  reading: boolean
+  screenshots: number[]
+  ideas: Idea[]
+}
 
 export function titleOf(note: Note): string {
   const { title, originalTitle = '' } = note.match?.about ?? {}
@@ -140,6 +157,30 @@ export async function signOutOthers(): Promise<void> {
 
 export async function listNotes(): Promise<Note[]> {
   return (await request('GET', '/api/notes')).json()
+}
+
+export async function listShares(): Promise<WaitingShare[]> {
+  return (await request('GET', '/api/shares')).json()
+}
+
+export async function fileShare(id: number, picks: PickedIdea[]): Promise<Note[]> {
+  return (await request('POST', `/api/shares/${id}/notes`, picks)).json()
+}
+
+export async function addShareText(id: number, text: string): Promise<void> {
+  await request('POST', `/api/shares/${id}/text`, { text })
+}
+
+export async function addShareScreenshot(id: number, picture: Blob): Promise<void> {
+  await request('POST', `/api/shares/${id}/screenshots`, picture)
+}
+
+export async function discardShare(id: number): Promise<void> {
+  await request('DELETE', `/api/shares/${id}`)
+}
+
+export function screenshotAddress(id: number): string {
+  return `/api/screenshots/${id}`
 }
 
 export async function findTitles(source: MatchSource, query: string, language: Language, cancel: AbortSignal): Promise<FoundTitle[]> {

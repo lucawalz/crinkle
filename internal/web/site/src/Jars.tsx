@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
+import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type PickedIdea, type WaitingShare, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
 import { Cover } from './Cover.tsx'
 import { Icon, IconButton } from './Icon.tsx'
+import { JarPick } from './JarPick.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, firstName, settledOn, signature, type Language, type Messages } from './messages.ts'
 import { BigMap, EditPlace, FoundPlaces, MapOfNote, PlaceFields, type MapSettings } from './places.tsx'
@@ -11,6 +12,7 @@ import { RouteFile } from './route.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { drawSheet, fitTitle, PAPERS, type PaperColor } from './paper.ts'
 import { Shelf } from './Shelf.tsx'
+import { SharePage, WaitingList } from './Waiting.tsx'
 import { usePaper } from './usePaper.ts'
 import { slideIn, type Move } from './slide.ts'
 import { useTrail } from './trail.ts'
@@ -26,6 +28,8 @@ type Page =
   | { at: 'about' }
   | { at: 'news' }
   | { at: 'map' }
+  | { at: 'waiting' }
+  | { at: 'share'; share: number }
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar: Jar; origin: Page }
   | { at: 'note' | 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string; fromMap?: boolean }
@@ -45,6 +49,11 @@ type Props = {
   offline?: boolean
   onRetry: () => void
   notes: Note[]
+  shares: WaitingShare[]
+  onFile: (id: number, picks: PickedIdea[], done: () => void) => void
+  onAddText: (id: number, added: string, done: () => void) => void
+  onAddScreenshot: (id: number, picture: File) => void
+  onDiscardShare: (id: number, done: () => void) => void
   notice: ReactNode
   busy: boolean
   account: ReactNode
@@ -61,7 +70,7 @@ type Props = {
   onDeletePhoto: (note: string, photo: string, done: () => void) => void
 }
 
-export function Jars({ text, language, loaded, offline, onRetry, notes, notice, busy, account, me, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
+export function Jars({ text, language, loaded, offline, onRetry, notes, shares, onFile, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
   const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, moveOf, clearNotice)
   const [front, setFront] = useState(JARS[0])
@@ -119,6 +128,8 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
           onNote={(jar, id, unfolded) => go({ at: 'note', jar, id }, unfolded)}
           onList={(jar) => go({ at: 'jar', jar })}
           onAdd={(toList) => go({ at: 'add', jar: front, origin: toList ? { at: 'jar', jar: front } : page })}
+          waitingShares={shares.length}
+          onWaiting={() => go({ at: 'waiting' })}
           onAllJars={() => go({ at: 'jars' })}
           onMap={() => {
             setMapSettings({ hidden: [] })
@@ -191,6 +202,29 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
     )
   }
 
+  if (page.at === 'waiting' || page.at === 'share') {
+    const share = page.at === 'share' ? shares.find(({ id }) => id === page.share) : undefined
+    const left = () => goBack(shares.length > 1 ? { at: 'waiting' } : { at: 'shelf' })
+    return (
+      <Screen notice={notice} busy={busy} back={share ? text.waitingForYou : text.toShelf} onBack={() => back({ at: share ? 'waiting' : 'shelf' })}>
+        {share ? (
+          <SharePage
+            key={share.id}
+            text={text}
+            language={language}
+            share={share}
+            onFile={(picks) => onFile(share.id, picks, left)}
+            onAddText={(added, done) => onAddText(share.id, added, done)}
+            onAddScreenshot={(picture) => onAddScreenshot(share.id, picture)}
+            onDiscard={() => onDiscardShare(share.id, left)}
+          />
+        ) : (
+          <WaitingList text={text} language={language} shares={shares} onOpen={(id) => go({ at: 'share', share: id })} />
+        )}
+      </Screen>
+    )
+  }
+
   if (page.at === 'news') {
     return (
       <Screen notice={notice} busy={busy} back={text.account} onBack={() => back({ at: 'account' })}>
@@ -234,10 +268,9 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
     )
   }
 
-  const { jar } = page
-  const wall: Page = { at: 'jar', jar }
-
   const note = 'id' in page ? notes.find(({ id }) => id === page.id) : undefined
+  const jar = JARS.find(({ id }) => id === note?.jar) ?? page.jar
+  const wall: Page = { at: 'jar', jar }
   const fromMap = ('fromMap' in page && page.fromMap) || undefined
   const detailOf = ({ id }: Note): Page => ({ at: 'note', jar, id, fromMap })
   const wayBack = (list: Page, label: string) => (fromMap ? { origin: { at: 'map' } as const, back: text.map } : { origin: list, back: label })
@@ -615,32 +648,19 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
 function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages; language: Language; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
   const [jar, setJar] = useState(first)
   const [routes, setRoutes] = useState<Partial<Record<Jar['id'], Route>>>({})
-  const picked = useRef<HTMLButtonElement>(null)
+  const compose = useRef<HTMLDivElement>(null)
   const shown = useRef(first)
 
   useLayoutEffect(() => {
-    const row = picked.current!.parentElement!
-    const left = picked.current!.offsetLeft - (row.clientWidth - picked.current!.offsetWidth) / 2
-    if (shown.current === jar) {
-      row.scrollLeft = left
-      return
-    }
-    row.scrollTo?.({ left, behavior: matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-    slideIn([...row.parentElement!.children].slice(1), JARS.indexOf(jar) > JARS.indexOf(shown.current) ? 'right' : 'left')
+    if (shown.current === jar) return
+    slideIn([...compose.current!.children].slice(1), JARS.indexOf(jar) > JARS.indexOf(shown.current) ? 'right' : 'left')
     shown.current = jar
   }, [jar])
 
   return frame(
     jar,
-    <div className="compose">
-      <div className="pick" role="group" aria-label={text.allJars}>
-        {JARS.map((each) => (
-          <button type="button" key={each.id} ref={each === jar ? picked : undefined} aria-pressed={each === jar} onClick={() => setJar(each)}>
-            <Icon shape={each.id} />
-            {text.jars[each.id]}
-          </button>
-        ))}
-      </div>
+    <div className="compose" ref={compose}>
+      <JarPick text={text} label={text.allJars} value={jar.id} onPick={setJar} />
       <NewSheet key={jar.id} text={text} language={language} jar={jar} route={routes[jar.id]} onRoute={(route) => setRoutes({ ...routes, [jar.id]: route })} onAdd={onAdd} />
     </div>,
   )
@@ -775,8 +795,10 @@ function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note:
   const now = { ...before, ...change }
 
   function save() {
-    if (!now.title.trim()) field.current?.focus()
-    else onEdit(before.versions && ('title' in change || 'text' in change) ? { title: now.title, text: now.text, ...change } : change)
+    if (!now.title.trim()) return field.current?.focus()
+    const target = JARS.find(({ id }) => id === change.jar)
+    if (target && !target.places && (note.place || note.route) && !confirm(text.losesOnMove)) return
+    onEdit(before.versions && ('title' in change || 'text' in change) ? { title: now.title, text: now.text, ...change } : change)
   }
 
   return (
@@ -787,6 +809,9 @@ function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note:
         <div className="writing">
           <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
         </div>
+      )}
+      {note.state === 'jar' && (
+        <JarPick text={text} label={text.jar} value={now.jar} onPick={({ id }) => setChange({ ...change, jar: id })} />
       )}
       <DetailFields text={text} jar={jar} details={now} onChange={(added) => setChange({ ...change, ...added })} />
       <button type="button" className="primary" onClick={save}>

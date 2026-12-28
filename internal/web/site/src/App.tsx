@@ -3,13 +3,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addNote,
   addPhoto,
+  addShareScreenshot,
+  addShareText,
   ChangedError,
   deletePhoto,
+  discardShare,
   drawNote,
   DuplicateError,
   editNote,
+  fileShare,
   inLanguage,
   listNotes,
+  listShares,
   NoteOpenError,
   NothingStreamsError,
   RefusedError,
@@ -24,10 +29,12 @@ import {
   type Note,
   type Person,
   type Refusal,
+  type WaitingShare,
 } from './api.ts'
 import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
+import { shrink } from './shrink.ts'
 import { endStart } from './start.ts'
 import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownNotes, knownPerson, markRefused, rememberNotes, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 import { markNewsSeen, unseenNews } from './news.ts'
@@ -36,12 +43,14 @@ import { WhatsNew } from './WhatsNew.tsx'
 type Shared = { person: Person; notes?: Note[] }
 
 const SHARED = ['shared']
+const SHARES = ['shares']
 
 notifyManager.setScheduler(queueMicrotask)
 onlineManager.setOnline(navigator.onLine)
 
 const SLOW_START_MS = 4000
 export const RETRY_AFTER_MS = 30_000
+const READING_CHECK_MS = 4000
 
 type Notice = { role: 'alert' | 'status'; text: string }
 
@@ -56,6 +65,7 @@ function keep(notes: Note[], saved: Note): Note[] {
 
 function explain(text: Messages, error: unknown): string {
   const refused = refusalOf(error)
+  if (error instanceof DuplicateError && error.title) return text.refusedLater(error.title, text.duplicate(error.author))
   if (refused) return explainRefusal(refused, text)
   if (error instanceof NoteOpenError) return text.noteOpen
   if (error instanceof NothingStreamsError) return text.nothingStreams
@@ -121,6 +131,18 @@ function Crinkle() {
     },
   })
   const person = shared?.person
+
+  const { data: shares = [], refetch: refetchShares } = useQuery({
+    queryKey: [...SHARES, person?.id],
+    queryFn: async () => {
+      const before = client.getQueryData<WaitingShare[]>([...SHARES, person?.id])
+      const now = await listShares()
+      if (before?.some(({ id, reading }) => reading && !now.some((each) => each.id === id))) void refetch()
+      return now
+    },
+    enabled: Boolean(person),
+    refetchInterval: ({ state: { data } }) => (data?.some(({ reading }) => reading) ? READING_CHECK_MS : false),
+  })
 
   const settled = shared ? Boolean(shared.notes) || unreachable : isFetched
   const known = Boolean(shared)
@@ -289,6 +311,37 @@ function Crinkle() {
           offline={!notes && unreachable}
           onRetry={() => void refetch()}
           notes={[...ownWaiting, ...(notes ?? []).map((note) => inLanguage(note, language))]}
+          shares={shares}
+          onFile={(id, picks, done) =>
+            run(
+              () => fileShare(id, picks),
+              (filed) => {
+                filed.forEach(store)
+                void refetchShares()
+                setNotice({ role: 'status', text: filed.length === 1 ? text.saved(text.jars[filed[0].jar]) : text.savedAll(filed.length) })
+                done()
+              },
+            )
+          }
+          onAddText={(id, added, done) =>
+            run(
+              () => addShareText(id, added),
+              () => {
+                void refetchShares()
+                done()
+              },
+            )
+          }
+          onAddScreenshot={(id, picture) => run(async () => addShareScreenshot(id, await shrink(picture)), () => void refetchShares())}
+          onDiscardShare={(id, done) =>
+            run(
+              () => discardShare(id),
+              () => {
+                void refetchShares()
+                done()
+              },
+            )
+          }
           notice={shownNotice}
           busy={busy}
           me={self.name}

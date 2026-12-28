@@ -30,6 +30,8 @@ type Props = {
   onList: (jar: Jar) => void
   onAdd: (toList?: boolean) => void
   onAllJars: () => void
+  waitingShares: number
+  onWaiting: () => void
   onMap: () => void
   onAccount: () => void
 }
@@ -39,7 +41,7 @@ function moveNames(track: HTMLElement, at: number) {
   track.style.transform = `translateX(${-(left + (right - left) * (at - Math.floor(at)))}px)`
 }
 
-export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, onMap, onAccount }: Props) {
+export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, waitingShares, onWaiting, onMap, onAccount }: Props) {
   const [out, setOut] = useState(false)
   const [arrivedAt] = useState(front)
   const [area, setArea] = useState(lastArea)
@@ -105,6 +107,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
       <header>
         <h1>Crinkle</h1>
         <nav>
+          {waitingShares > 0 && <IconButton shape="tray" label={text.waitingCount(waitingShares)} count={waitingShares} onClick={onWaiting} />}
           {notes.some(isOnMap) && <IconButton shape="map" label={text.map} onClick={onMap} />}
           <IconButton shape="person" label={text.account} onClick={onAccount} />
         </nav>

@@ -19,6 +19,7 @@ import {
   SuitcaseIcon,
   TelevisionIcon,
   TrashIcon,
+  TrayIcon,
   UserIcon,
 } from '@phosphor-icons/react'
 
@@ -27,6 +28,7 @@ const SHAPES = {
   back: CaretLeftIcon,
   more: CaretDownIcon,
   person: UserIcon,
+  tray: TrayIcon,
   map: MapTrifoldIcon,
   search: MagnifyingGlassIcon,
   list: ListIcon,
@@ -53,10 +55,11 @@ export function Icon({ shape }: { shape: Shape }) {
   return <Drawing className="icon" weight="bold" aria-hidden="true" />
 }
 
-export function IconButton({ shape, label, onClick }: { shape: Shape; label: string; onClick: () => void }) {
+export function IconButton({ shape, label, count, onClick }: { shape: Shape; label: string; count?: number; onClick: () => void }) {
   return (
     <button type="button" className="icon-button" aria-label={label} onClick={onClick}>
       <Icon shape={shape} />
+      {count !== undefined && <span className="count">{count}</span>}
     </button>
   )
 }
