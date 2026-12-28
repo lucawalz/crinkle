@@ -154,6 +154,75 @@ jobs:
       RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
+  whats-new:
+    needs: release
+    if: needs.release.outputs.release-created != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_BRANCH: release-please--branches--main
+      NEWS_FILE: internal/web/site/src/news.json
+    steps:
+      - name: Look for an open release pull request
+        id: pull-request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "open=$(gh pr list --head "$RELEASE_BRANCH" --state open --json number --jq 'length > 0')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pull-request.outputs.open == 'true'
+        with:
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pull-request.outputs.open == 'true'
+        with:
+          ref: ${{ env.RELEASE_BRANCH }}
+          path: release
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.pull-request.outputs.open == 'true'
+        with:
+          node-version-file: main/internal/web/site/.nvmrc
+      - if: steps.pull-request.outputs.open == 'true'
+        working-directory: main/internal/web/site
+        run: npm ci --ignore-scripts
+      - name: Let Claude write what is new
+        id: news
+        if: steps.pull-request.outputs.open == 'true'
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_012JCbm8U3cfviVzwogfnUaC
+          ANTHROPIC_ORGANIZATION_ID: c9f59690-1ffc-4bb2-b64d-c0b126932680
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_013bk4jqiU6pdGQCC78bQjgJ
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01DMwaD71vRnhKsbS6ZF2m9K
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/identity-token
+        run: |
+          curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -er .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+          node main/internal/web/site/scripts/write-news.ts main release
+          if git -C release diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - id: app-token
+        if: steps.news.outputs.changed == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Add it to the release pull request
+        if: steps.news.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh api -X PUT "repos/$GH_REPO/contents/$NEWS_FILE" --silent \
+            -f branch="$RELEASE_BRANCH" \
+            -f message="docs(site): write what is new in this release" \
+            -f sha="$(git -C release rev-parse "HEAD:$NEWS_FILE")" \
+            -f content="$(base64 -w0 "release/$NEWS_FILE")"
+
   release-image:
     needs: release
     if: needs.release.outputs.release-created == 'true'
