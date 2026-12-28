@@ -1896,7 +1896,7 @@ test('without a share sheet the GPX file is offered as a download', async () => 
 
 test('a route is shared as a GPX file that reads back the same', async () => {
   const route: Route = [[[12.08, 46.69], [12.09, 46.7]], [[12.1, 46.71], [12.11, 46.72]]]
-  const share = vi.fn(async (_: ShareData) => {})
+  const share = vi.fn<(data: ShareData) => Promise<void>>(async () => {})
   vi.stubGlobal('navigator', { onLine: true, language: 'en', languages: ['en'], canShare: () => true, share })
   await openTour({ ...lakeLoop, title: 'Seerunde <1/2> & zurück', route })
   await press('Share the GPX file')
