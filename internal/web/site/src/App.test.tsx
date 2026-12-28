@@ -43,6 +43,15 @@ vi.mock('./map.ts', () => ({ showMap: map.showMap, showPlaces: map.showPlaces })
 const shrink = vi.hoisted(() => vi.fn())
 vi.mock('./shrink.ts', () => ({ shrink }))
 
+vi.mock('./news.json', () => ({
+  default: {
+    '0.9.0': { en: ['Nine'], de: ['Neun'] },
+    '0.10.0': { en: ['Ten'], de: ['Zehn'] },
+    '0.8.0': { en: ['Eight'], de: ['Acht'] },
+    '0.7.0': { en: ['Seven'], de: ['Sieben'] },
+  },
+}))
+
 let answers: Record<string, Answer | 'offline'>
 let held: Record<string, Promise<void>>
 let sent: { request: string; content: Record<string, unknown> }[]
@@ -61,6 +70,9 @@ beforeEach(() => {
   held = {}
   answers = { 'GET /api/me': signedIn, 'GET /api/notes': { status: 200, body: [lighthouse, moon] }, 'POST /api/sign-out': { status: 204 }, 'POST /api/sign-out-others': { status: 204 } }
   speak('en-GB')
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
   history.replaceState(null, '', '/')
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -127,6 +139,52 @@ test('people are shown with their first name only', async () => {
   expect((await screen.findByRole('button', { name: /Omas Pfannkuchen/ })).textContent).toContain('Robin, ')
   await press(/Omas Pfannkuchen/)
   expect(screen.getByText(/^Robin, /)).toBeTruthy()
+})
+
+function updatedFrom(version?: string) {
+  localStorage.setItem('person', JSON.stringify(signedIn.body))
+  if (version) localStorage.setItem('seen-news', JSON.stringify(version))
+}
+
+const headingsIn = (container: HTMLElement) => within(container).getAllByRole('heading').map(({ textContent }) => textContent)
+
+test('what is new is shown once after an update', async () => {
+  updatedFrom()
+  render(<App />)
+  expect(headingsIn(await screen.findByRole('dialog', { name: 'What’s new' }))).toEqual(['What’s new in 0.10.0'])
+  expect(screen.getByText('Ten')).toBeTruthy()
+  await press('Got it')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  cleanup()
+  render(<App />)
+  await screen.findByRole('heading', { name: 'Movies & series' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('skipped versions are shown together, the newest first', async () => {
+  speak('de')
+  updatedFrom('0.8.0')
+  render(<App />)
+  expect(headingsIn(await screen.findByRole('dialog'))).toEqual(['Neu in 0.10.0', 'Neu in 0.9.0'])
+  expect(screen.getByText('Neun')).toBeTruthy()
+})
+
+test('after many skipped versions only the three newest are shown', async () => {
+  updatedFrom('0.6.0')
+  render(<App />)
+  expect(headingsIn(await screen.findByRole('dialog'))).toEqual(['What’s new in 0.10.0', 'What’s new in 0.9.0', 'What’s new in 0.8.0'])
+})
+
+test('someone signing in for the first time finds the news only on the account page', async () => {
+  render(<App />)
+  await press('Account')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await press('What’s new')
+  expect(headingsIn(screen.getByRole('main'))).toEqual(['What’s new in 0.10.0', 'What’s new in 0.9.0', 'What’s new in 0.8.0', 'What’s new in 0.7.0'])
+  cleanup()
+  render(<App />)
+  await screen.findByRole('heading', { name: 'Movies & series' })
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('an empty jar keeps its list button and opens an empty list', async () => {

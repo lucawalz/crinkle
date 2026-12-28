@@ -268,6 +268,95 @@ header nav {
   text-align: center;
 }
 
+.news {
+  margin-top: 24px;
+}
+
+.news ul {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding-left: 1.1em;
+  list-style: disc;
+  text-wrap: pretty;
+  font-size: 19px;
+}
+
+.whats-new {
+  width: min(100% - 40px, 380px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 36px;
+  background: var(--page);
+  color: var(--ink);
+  animation: slide-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.whats-new:focus-visible {
+  outline: none;
+}
+
+.whats-new::backdrop {
+  background: rgb(17 17 17 / 0.45);
+}
+
+.whats-new > div {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 64px);
+  padding: 0 24px 24px;
+}
+
+.whats-new-text {
+  min-height: 0;
+  margin: 0 -24px;
+  padding: 28px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+
+.whats-new img {
+  display: block;
+  border-radius: 20px;
+}
+
+.whats-new h1 {
+  font-size: 30px;
+}
+
+.whats-new .news {
+  margin-top: 20px;
+}
+
+.whats-new .news ul {
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 17px;
+}
+
+.whats-new .primary {
+  flex: none;
+  width: 100%;
+  margin: 0;
+}
+
+@keyframes slide-in {
+  from {
+    translate: 0 100dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whats-new {
+    animation: none;
+  }
+}
+
 .empty {
   display: grid;
   justify-items: center;

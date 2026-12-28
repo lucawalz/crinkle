@@ -14,6 +14,8 @@ import { Shelf } from './Shelf.tsx'
 import { usePaper } from './usePaper.ts'
 import { useTrail } from './trail.ts'
 import { draftOf, keepDraft, type Draft } from './waiting.ts'
+import { NewsList } from './WhatsNew.tsx'
+import { newsVersions } from './news.ts'
 import { useUploads } from './uploads.ts'
 
 type Page =
@@ -21,6 +23,7 @@ type Page =
   | { at: 'jars' }
   | { at: 'account' }
   | { at: 'about' }
+  | { at: 'news' }
   | { at: 'map' }
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar: Jar; origin: Page }
@@ -157,6 +160,11 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
       <Screen notice={notice} busy={busy} back={text.toShelf} onBack={() => back({ at: 'shelf' })}>
         <div className="account">
           {account}
+          {newsVersions.length > 0 && (
+            <button type="button" className="quiet" onClick={() => go({ at: 'news' })}>
+              {text.whatsNew}
+            </button>
+          )}
           <button type="button" className="quiet" onClick={() => go({ at: 'about' })}>
             {text.about}
           </button>
@@ -176,6 +184,14 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, notice, 
           onSettings={(change) => setMapSettings((current) => ({ ...current, ...change }))}
           onOpen={({ id, jar }) => go({ at: 'note', jar: JARS.find((each) => each.id === jar)!, id, fromMap: true })}
         />
+      </Screen>
+    )
+  }
+
+  if (page.at === 'news') {
+    return (
+      <Screen notice={notice} busy={busy} back={text.account} onBack={() => back({ at: 'account' })}>
+        <NewsList text={text} language={language} versions={newsVersions} />
       </Screen>
     )
   }

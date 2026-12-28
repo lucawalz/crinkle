@@ -28,6 +28,8 @@ import { Jars } from './Jars.tsx'
 import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
 import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownPerson, markRefused, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
+import { markNewsSeen, unseenNews } from './news.ts'
+import { WhatsNew } from './WhatsNew.tsx'
 
 type View = { at: 'loading' | 'signed-out' | 'unreachable' } | { at: 'signed-in'; person: Person; notes: Note[]; loaded: boolean; unreachable?: boolean }
 
@@ -71,6 +73,7 @@ async function readShared(saves: RefObject<number>): Promise<[Person, Note[]]> {
 export function App() {
   const [language] = useState(browserLanguage)
   const text = messages[language]
+  const [unseen, setUnseen] = useState(unseenNews)
   const [view, setView] = useState(openingView)
   const [waiting, setWaiting] = useState(waitingNotes)
   const [notice, setNotice] = useState(() => signInNotice(text))
@@ -135,6 +138,10 @@ export function App() {
     if (view.at === 'signed-in') rememberPerson(view.person)
     else if (view.at === 'signed-out') forgetPerson()
   }, [view])
+
+  useEffect(() => {
+    if (view.at === 'signed-in' && !unseen.length) markNewsSeen()
+  }, [view.at, unseen])
 
   const incomplete = view.at === 'signed-in' && (!view.loaded || waiting.some(({ person, refused }) => person.id === view.person.id && !refused))
 
@@ -243,76 +250,79 @@ export function App() {
   if (view.at === 'signed-in') {
     const ownWaiting = waiting.filter(({ person, note }) => person.id === view.person.id && !view.notes.some(({ id }) => id === note.id)).map(asNote)
     return (
-      <Jars
-        text={text}
-        language={language}
-        loaded={view.loaded}
-        offline={!view.loaded && view.unreachable}
-        onRetry={load}
-        notes={[...ownWaiting, ...view.notes.map((note) => inLanguage(note, language))]}
-        notice={shownNotice}
-        busy={busy}
-        me={view.person.name}
-        clearNotice={() => setNotice(null)}
-        onDraw={draw}
-        onDrawEnd={endDraw}
-        onOpened={markUnfolded}
-        onSettle={(note, next, done) =>
-          run(
-            () => settleNote(note, next),
-            (saved) => {
-              store(saved)
-              setNotice({ role: 'status', text: text.settled[next] })
-              done()
-            },
-          )
-        }
-        onAdd={(note, done) =>
-          run(
-            () => add(view.person, note),
-            (saved) => {
-              if (saved) store(saved)
-              setWaiting(waitingNotes())
-              setNotice({ role: 'status', text: saved ? text.saved(text.jars[note.jar]) : text.keptOnPhone })
-              done()
-            },
-          )
-        }
-        onDiscard={(id) => {
-          stopWaiting(id)
-          setWaiting(waitingNotes())
-        }}
-        onEdit={(id, change, done) =>
-          run(
-            () => editNote(id, change),
-            (saved) => {
-              store(saved)
-              done()
-            },
-          )
-        }
-        onUpload={upload}
-        onDeletePhoto={(note, photo, done) =>
-          run(
-            () => deletePhoto(note, photo),
-            (saved) => {
-              store(saved)
-              done()
-            },
-          )
-        }
-        account={
-          <>
-            <h1>{text.hello(view.person.name)}</h1>
-            <button type="button" className="plain" onClick={() => run(signOut, endSession)}>
-              {text.signOut}
-            </button>
-            <button type="button" className="plain" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
-              {text.signOutOthers}
-            </button>
-          </>
-        }
-      />
+      <>
+        {unseen.length > 0 && <WhatsNew text={text} language={language} versions={unseen} onClose={() => setUnseen([])} />}
+        <Jars
+          text={text}
+          language={language}
+          loaded={view.loaded}
+          offline={!view.loaded && view.unreachable}
+          onRetry={load}
+          notes={[...ownWaiting, ...view.notes.map((note) => inLanguage(note, language))]}
+          notice={shownNotice}
+          busy={busy}
+          me={view.person.name}
+          clearNotice={() => setNotice(null)}
+          onDraw={draw}
+          onDrawEnd={endDraw}
+          onOpened={markUnfolded}
+          onSettle={(note, next, done) =>
+            run(
+              () => settleNote(note, next),
+              (saved) => {
+                store(saved)
+                setNotice({ role: 'status', text: text.settled[next] })
+                done()
+              },
+            )
+          }
+          onAdd={(note, done) =>
+            run(
+              () => add(view.person, note),
+              (saved) => {
+                if (saved) store(saved)
+                setWaiting(waitingNotes())
+                setNotice({ role: 'status', text: saved ? text.saved(text.jars[note.jar]) : text.keptOnPhone })
+                done()
+              },
+            )
+          }
+          onDiscard={(id) => {
+            stopWaiting(id)
+            setWaiting(waitingNotes())
+          }}
+          onEdit={(id, change, done) =>
+            run(
+              () => editNote(id, change),
+              (saved) => {
+                store(saved)
+                done()
+              },
+            )
+          }
+          onUpload={upload}
+          onDeletePhoto={(note, photo, done) =>
+            run(
+              () => deletePhoto(note, photo),
+              (saved) => {
+                store(saved)
+                done()
+              },
+            )
+          }
+          account={
+            <>
+              <h1>{text.hello(view.person.name)}</h1>
+              <button type="button" className="plain" onClick={() => run(signOut, endSession)}>
+                {text.signOut}
+              </button>
+              <button type="button" className="plain" onClick={() => run(signOutOthers, () => setNotice({ role: 'status', text: text.othersSignedOut }))}>
+                {text.signOutOthers}
+              </button>
+            </>
+          }
+        />
+      </>
     )
   }
 

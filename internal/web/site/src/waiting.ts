@@ -3,6 +3,7 @@ import type { NewNote, Note, Person, Refusal } from './api.ts'
 const WAITING = 'waiting-notes'
 const PERSON = 'person'
 const DRAFTS = 'draft'
+const SEEN_NEWS = 'seen-news'
 
 export type WaitingNote = { person: Person; createdAt: string; note: NewNote; refused?: Refusal }
 
@@ -45,6 +46,14 @@ export function rememberPerson(person: Person) {
 
 export function forgetPerson() {
   forget(PERSON)
+}
+
+export function seenNews(): string | undefined {
+  return read(SEEN_NEWS)
+}
+
+export function rememberNews(version: string) {
+  write(SEEN_NEWS, version)
 }
 
 export function draftOf(jar: Note['jar']): Draft {
