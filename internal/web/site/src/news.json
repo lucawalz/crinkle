@@ -10,5 +10,17 @@
       "Filme und Bücher werden jetzt in der Sprache eures Browsers angezeigt.",
       "Der Listen-Knopf bleibt auch sichtbar, wenn ein Glas leer ist."
     ]
+  },
+  "0.5.0": {
+    "en": [
+      "The last known notes appear at once, and the app now starts without a connection.",
+      "Notes uncrumple in cartoon poses, and saved notes lie on their coloured paper.",
+      "Text follows your phone's text size, and the app loads faster on mobile data."
+    ],
+    "de": [
+      "Ihr seht die zuletzt bekannten Zettel sofort, und die App startet jetzt auch ohne Verbindung.",
+      "Zettel entknittern sich in Cartoon-Posen, und gespeicherte Zettel liegen auf ihrem farbigen Papier.",
+      "Die Schrift folgt der Textgröße eures Handys, und die App lädt mobil schneller."
+    ]
   }
 }

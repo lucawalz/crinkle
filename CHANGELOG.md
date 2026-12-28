@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0](https://github.com/lucawalz/crinkle/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Features
+
+* **site:** follow the phone's text size and label the streaming switch ([e5344f8](https://github.com/lucawalz/crinkle/commit/e5344f8595b9982d7d54f37d5caeb0df049a1fc5))
+* **site:** lay saved notes and memories on their coloured paper ([5f8e4da](https://github.com/lucawalz/crinkle/commit/5f8e4dab3c6695f8c799b350c315f3d09b03c1b9))
+* **site:** show the jar while loading and start offline with workbox ([d8ffeaa](https://github.com/lucawalz/crinkle/commit/d8ffeaaf51a147a83f2d9153e6d10cdd60703043))
+* **site:** show the last known notes at once and without a connection ([1fe6fc7](https://github.com/lucawalz/crinkle/commit/1fe6fc7ab2ae2170b3c4b8564b35e086c87e47b4))
+* **site:** slide between pages and let covers grow into notes ([ae56763](https://github.com/lucawalz/crinkle/commit/ae5676308bfe1f5be84a5de0213b6aaa6da5894c))
+* **site:** slide the new note sheet when switching jars ([02e57f9](https://github.com/lucawalz/crinkle/commit/02e57f9de7108cee6e688f471ce437400634e4a4))
+* **site:** uncrumple notes and the start screen in cartoon poses ([2059336](https://github.com/lucawalz/crinkle/commit/2059336d6bfa83476940ac86884ba3d61e840f76))
+
+
+### Bug Fixes
+
+* **site:** fade the page and the new note sheet together ([c814c95](https://github.com/lucawalz/crinkle/commit/c814c953d43d45f975b1fd2ef7c6b85b812c717a))
+* **site:** keep the shelf buttons in place and animate them softly ([83d0844](https://github.com/lucawalz/crinkle/commit/83d08440c5e2b084d3a6b3000fb708bd427f1607))
+* **site:** stop pages and covers from flashing when swiping back ([8f445aa](https://github.com/lucawalz/crinkle/commit/8f445aa1d919ce16b38c5c6ef4496c92ab22cbdc))
+* **site:** wait for the styles before drawing notes on paper ([799d5a4](https://github.com/lucawalz/crinkle/commit/799d5a42b3ff61b7d7d303fb5a9a1e29a7227ea5))
+
+
+### Performance Improvements
+
+* **web:** compress answers so the app loads faster on mobile data ([060ac44](https://github.com/lucawalz/crinkle/commit/060ac4424ed78e16e5f29d0a8242ad9468c96e1c))
+
 ## [0.4.0](https://github.com/lucawalz/crinkle/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 
