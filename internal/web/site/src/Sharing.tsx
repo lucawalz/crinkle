@@ -1,6 +1,7 @@
 import { AnimatePresence, domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { span as MotionSpan } from 'motion/react-m'
 import { useState } from 'react'
+import { me } from './api.ts'
 import { CopyIcon } from './CopyIcon.tsx'
 import type { Messages } from './messages.ts'
 import { useCopyToClipboard } from './useCopyToClipboard.ts'
@@ -52,13 +53,18 @@ export function SharingPage({ text, shortcut, onCreateKey }: KeyProps & { shortc
 
 function KeyButton({ text, onCreateKey }: KeyProps) {
   const [key, setKey] = useState('')
-  const { copied, copy } = useCopyToClipboard(COPIED_MS)
+  const { copied, failed, copy } = useCopyToClipboard(COPIED_MS)
   const face = key ? 'masked' : 'create'
+
+  async function create() {
+    const hasKey = await me().then((person) => person.hasKey, () => undefined)
+    if (hasKey === false || confirm(text.reallyReplaceKey)) onCreateKey(setKey)
+  }
 
   return (
     <MotionConfig reducedMotion="user" transition={SWAP}>
       <LazyMotion features={domAnimation}>
-        <button type="button" className="key" aria-label={key ? text.copyKey : undefined} data-copied={copied || undefined} onClick={() => key ? copy(key) : onCreateKey(setKey)}>
+        <button type="button" className="key" aria-label={key ? text.copyKey : undefined} data-copied={copied || undefined} onClick={() => key ? copy(key) : create()}>
           <AnimatePresence initial={false}>
             <MotionSpan key={face} className={face} initial={HIDDEN_FACE} animate={SHOWN_FACE} exit={HIDDEN_FACE}>
               {face === 'create' && text.createKey}
@@ -78,6 +84,12 @@ function KeyButton({ text, onCreateKey }: KeyProps) {
       <p className="unseen" role="status">
         {copied && text.copied}
       </p>
+      {failed && (
+        <div className="uncopied" role="alert">
+          <p>{text.notCopied}</p>
+          <code>{key}</code>
+        </div>
+      )}
     </MotionConfig>
   )
 }

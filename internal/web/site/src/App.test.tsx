@@ -863,7 +863,7 @@ const waitingShare = {
 const pick = (label: string, jar: string) => fireEvent.click(within(screen.getByRole('group', { name: label })).getByRole('button', { name: jar }))
 
 test('the sharing page makes a key once and offers the shortcut', async () => {
-  answers['GET /api/me'] = { status: 200, body: { id: 1, name: 'Alex', shortcut: 'https://shortcut.example/crinkle' } }
+  answers['GET /api/me'] = { status: 200, body: { id: 1, name: 'Alex', shortcut: 'https://shortcut.example/crinkle', hasKey: false } }
   answers['POST /api/share-key'] = { status: 201, body: { key: 'LANTERNKEY' } }
   render(<App />)
   await press('Account')
@@ -878,6 +878,23 @@ test('the sharing page makes a key once and offers the shortcut', async () => {
   expect((await screen.findByRole('status')).textContent).toBe('Copied')
   expect(screen.queryByRole('button', { name: 'Create your key' })).toBeNull()
   expect(screen.getByRole('link', { name: /Crinkle/ }).getAttribute('href')).toBe('https://shortcut.example/crinkle')
+})
+
+test('a working key is replaced only after asking and shown when copying fails', async () => {
+  answers['GET /api/me'] = { status: 200, body: { id: 1, name: 'Alex', shortcut: 'https://shortcut.example/crinkle', hasKey: true } }
+  answers['POST /api/share-key'] = { status: 201, body: { key: 'LANTERNKEY' } }
+  const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', ask)
+  document.execCommand = () => false
+  render(<App />)
+  await press('Account')
+  await press('Share to Crinkle')
+  await press('Create your key')
+  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+  expect(fetch).not.toHaveBeenCalledWith('/api/share-key', expect.anything())
+  await press('Create your key')
+  await press('Copy your key')
+  expect((await screen.findByRole('alert')).textContent).toContain('LANTERNKEY')
 })
 
 test('the pile shows only while something waits and files the picked ideas', async () => {

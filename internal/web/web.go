@@ -202,7 +202,12 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"id": currentSession(r).personID, "name": currentSession(r).name, "otter": currentSession(r).otter, "shortcut": s.config.ShortcutURL})
+	var hasKey bool
+	if err := s.pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT FROM share_keys WHERE person_id = $1)`, currentSession(r).personID).Scan(&hasKey); err != nil {
+		failRequest(w, r, "look for a share key", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": currentSession(r).personID, "name": currentSession(r).name, "otter": currentSession(r).otter, "shortcut": s.config.ShortcutURL, "hasKey": hasKey})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

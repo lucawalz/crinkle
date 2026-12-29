@@ -17,6 +17,7 @@ async function writeText(text: string): Promise<boolean> {
 
 export function useCopyToClipboard(timeout: number) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!copied) return
@@ -24,5 +25,11 @@ export function useCopyToClipboard(timeout: number) {
     return () => clearTimeout(timer)
   }, [copied, timeout])
 
-  return { copied, copy: async (text: string) => setCopied(await writeText(text)) }
+  async function copy(text: string) {
+    const written = await writeText(text)
+    setCopied(written)
+    setFailed(!written)
+  }
+
+  return { copied, failed, copy }
 }

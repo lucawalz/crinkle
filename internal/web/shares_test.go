@@ -113,6 +113,16 @@ func TestAnIPhoneSendsPlainTextAsASimpleForm(t *testing.T) {
 	}
 }
 
+func TestOnlyTheOwnerOfAShareKeyIsToldThatItExists(t *testing.T) {
+	_, first, second := couple(t)
+	key := first.shareKey()
+	for phone, want := range map[*phone]string{first: `"hasKey":true`, second: `"hasKey":false`} {
+		if _, body := phone.send(http.MethodGet, "/api/me"); !strings.Contains(body, want) || strings.Contains(body, key) {
+			t.Errorf("got %q, want %s and no key", body, want)
+		}
+	}
+}
+
 func TestAShareKeyAddsAndDoesNothingElse(t *testing.T) {
 	w, first, _ := couple(t)
 	bearer := "Bearer " + first.shareKey()

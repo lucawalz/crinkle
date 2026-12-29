@@ -859,6 +859,19 @@ textarea {
   font: 600 1rem/1 ui-monospace, monospace;
 }
 
+.uncopied {
+  margin-top: 12px;
+}
+
+.uncopied code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font: 600 1rem/1.4 ui-monospace, monospace;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
 .key i {
   margin-left: 6px;
   color: var(--muted);
