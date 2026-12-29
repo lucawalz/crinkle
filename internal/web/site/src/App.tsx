@@ -30,6 +30,7 @@ import {
   type NewNote,
   type Note,
   type Person,
+  type State,
   type Refusal,
   type WaitingShare,
 } from './api.ts'
@@ -53,8 +54,9 @@ onlineManager.setOnline(navigator.onLine)
 const SLOW_START_MS = 4000
 export const RETRY_AFTER_MS = 30_000
 const READING_CHECK_MS = 4000
+export const UNDO_MS = 6000
 
-type Notice = { role: 'alert' | 'status'; text: string }
+type Notice = { role: 'alert' | 'status'; text: string; undo?: () => void }
 
 function signInNotice(text: Messages): Notice | null {
   const outcome = new URLSearchParams(location.search).get('sign-in')
@@ -222,6 +224,14 @@ function Crinkle() {
     history.replaceState(null, '', location.pathname)
   }, [language])
 
+  useEffect(() => {
+    if (!notice?.undo) return
+    const timer = setTimeout(() => {
+      if (!document.activeElement?.closest('.notice')) setNotice(null)
+    }, UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
+
   async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void): Promise<boolean> {
     if (running.current) return false
     running.current = true
@@ -281,6 +291,18 @@ function Crinkle() {
     leave()
   }
 
+  function settle(note: Note, next: State, done?: () => void): Promise<boolean> {
+    return run(
+      () => settleNote(note, next),
+      (saved) => {
+        store(saved)
+        const undo = next === 'done' || next === 'binned' ? () => void settle(saved, 'jar') : undefined
+        setNotice({ role: 'status', text: text.settled[next], undo })
+        done?.()
+      },
+    )
+  }
+
   function markUnfolded(opened: Note) {
     store({ ...opened, folded: false })
     unfoldNote(opened.id).then(store, (error: unknown) => {
@@ -297,11 +319,20 @@ function Crinkle() {
     }
   }
 
-  const shownNotice = notice && (
-    <p className="notice" role={notice.role}>
-      {notice.text}
-    </p>
-  )
+  const shownNotice =
+    notice &&
+    (notice.undo ? (
+      <div className="notice undoable">
+        <p role="status">{notice.text}</p>
+        <button type="button" onClick={notice.undo}>
+          {text.undo}
+        </button>
+      </div>
+    ) : (
+      <p className="notice" role={notice.role}>
+        {notice.text}
+      </p>
+    ))
 
   if (shared) {
     const { person: self, notes } = shared
@@ -357,16 +388,7 @@ function Crinkle() {
           onDraw={draw}
           onDrawEnd={endDraw}
           onOpened={markUnfolded}
-          onSettle={(note, next, done) =>
-            run(
-              () => settleNote(note, next),
-              (saved) => {
-                store(saved)
-                setNotice({ role: 'status', text: text.settled[next] })
-                done()
-              },
-            )
-          }
+          onSettle={settle}
           onAdd={(note, done) =>
             run(
               () => add(self, note),

@@ -72,7 +72,7 @@ type Props = {
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onSettle: (note: Note, next: State, done: () => void) => Promise<boolean>
+  onSettle: (note: Note, next: State, done?: () => void) => Promise<boolean>
   onAdd: (note: NewNote, done: () => void) => void
   onDiscard: (id: string) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
@@ -305,8 +305,9 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
   const wayBack = (list: Page, label: string) => (fromMap ? { origin: { at: 'map' } as const, back: text.map } : { origin: list, back: label })
 
   const actionsOf = (listed: Note): RowActions => {
-    const settle = (state: Outcome): RowAction => ({ shape: state, label: text.actions[state], leaves: true, onPick: () => onSettle(listed, state, () => {}) })
+    const settle = (state: Outcome): RowAction => ({ shape: state, label: text.actions[state], leaves: true, onPick: () => onSettle(listed, state) })
     if (listed.state === 'binned') return { left: [settle('jar')] }
+    if (listed.state === 'done') return { left: [{ ...settle('jar'), label: text.notDone }] }
     if (listed.state !== 'jar') return {}
     return { left: [settle('done')], right: [{ shape: 'pen', label: text.edit, onPick: () => go({ at: 'edit', jar, id: listed.id }) }, settle('binned')] }
   }
@@ -568,7 +569,7 @@ const NEXT_STATES: Record<State, State[]> = {
   open: ['done', 'jar', 'binned'],
   jar: ['open', 'done', 'binned'],
   binned: ['jar'],
-  done: [],
+  done: ['jar'],
 }
 
 function NoteDetail({ text, language, note, choosable, photos, onComment, onCheck, onAgain, onSettle }: {
@@ -616,18 +617,18 @@ function NoteDetail({ text, language, note, choosable, photos, onComment, onChec
         </button>
       )}
       <div className="outcomes">
-        {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
-          <button type="button" key={next} onClick={() => onSettle(next)}>
-            <Icon shape={next} />
-            {text.actions[next]}
-          </button>
-        ))}
         {note.state === 'done' && (
           <button type="button" onClick={() => onAgain({ id: copyId, jar: note.jar, title: note.title, text: note.text, link: note.link, match: refOf(note), place: note.place ?? undefined, route: note.route ?? undefined })}>
             <Icon shape="again" />
             {text.again}
           </button>
         )}
+        {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
+          <button type="button" key={next} onClick={() => onSettle(next)}>
+            <Icon shape={next} />
+            {note.state === 'done' ? text.notDone : text.actions[next]}
+          </button>
+        ))}
       </div>
     </>
   )
@@ -665,7 +666,7 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
       </h1>
       {note.text && <p className="written">{note.text}</p>}
       {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
-      {note.comment && <p className="written">{note.comment}</p>}
+      {note.state === 'done' && note.comment && <p className="written">{note.comment}</p>}
       <small>{signature(note, language)}</small>
       {note.settledAt && <small>{settledOn(note, text, language)}</small>}
     </article>

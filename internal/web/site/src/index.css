@@ -317,6 +317,23 @@ header nav {
   animation: leave 0.4s 2.6s forwards;
 }
 
+.screen .notice.undoable {
+  position: fixed;
+  z-index: 5;
+  inset: auto var(--edge) calc(env(safe-area-inset-bottom) + 120px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 4px;
+  text-align: left;
+}
+
+.undoable button {
+  flex: none;
+  font-weight: 700;
+}
+
 @keyframes leave {
   to {
     opacity: 0;

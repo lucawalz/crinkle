@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { keepWaiting, rememberNotes, waitingNotes } from './waiting.ts'
-import { App, RETRY_AFTER_MS } from './App.tsx'
+import { App, RETRY_AFTER_MS, UNDO_MS } from './App.tsx'
 import type { Note, Route } from './api.ts'
 import { readRoute } from './gpx.ts'
 import { TYPING_PAUSES_MS } from './jars.ts'
@@ -1187,6 +1187,57 @@ test.each([
   expect(sent).toEqual([{ request: settleMoon, content }])
   await press(list)
   expect(listed()).toEqual(['Papiermond'])
+})
+
+test.each([
+  ['Done', doneMoon],
+  ['Throw away', binnedMoon],
+])('"%s" can be undone and puts the note back in the jar', async (action, settled) => {
+  answers[settleMoon] = { status: 200, body: settled }
+  render(<App />)
+  await press('See all notes')
+  await swiped('Papiermond', action)
+  await screen.findByRole('button', { name: 'Undo' })
+  answers[settleMoon] = { status: 200, body: moon }
+  await press('Undo')
+  expect(await screen.findByText('It is back in the jar.')).toBeTruthy()
+  expect(listed()).toEqual(['Der Leuchtturm', 'Papiermond'])
+  expect(sent[1]).toEqual({ request: settleMoon, content: { from: settled.state, state: 'jar' } })
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+})
+
+test.each([
+  ['goes away after a while', false],
+  ['stays while it has the focus', true],
+])('the offer to undo %s', async (_, focused) => {
+  answers[settleMoon] = { status: 200, body: doneMoon }
+  render(<App />)
+  await press('See all notes')
+  await press(/Papiermond/)
+  const timers = vi.spyOn(globalThis, 'setTimeout')
+  await press('Done')
+  const undo = await screen.findByRole('button', { name: 'Undo' })
+  if (focused) undo.focus()
+  act(() => timers.mock.calls.find(([, after]) => after === UNDO_MS)![0]())
+  expect(undo.isConnected).toBe(focused)
+})
+
+test.each(['swiping it', 'its page'])('a memory goes back in the jar by %s, without its comment', async (way) => {
+  holds({ ...doneMoon, comment: 'Wunderbar' })
+  answers[settleMoon] = { status: 200, body: { ...moon, comment: 'Wunderbar' } }
+  render(<App />)
+  await press('See all notes')
+  await press('Memories')
+  if (way === 'swiping it') await swiped('Papiermond', 'Not done after all')
+  else {
+    await press(/Papiermond/)
+    await press('Not done after all')
+  }
+  expect(await screen.findByText('No memories yet.')).toBeTruthy()
+  expect(sent).toEqual([{ request: settleMoon, content: { from: 'done', state: 'jar' } }])
+  await press(/Movies & series/)
+  await press(/Papiermond/)
+  expect(screen.queryByText('Wunderbar')).toBeNull()
 })
 
 test('a swiped note comes back when saving fails, and the last one leaves an empty jar', async () => {
