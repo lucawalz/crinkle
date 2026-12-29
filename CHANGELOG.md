@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.7.0](https://github.com/lucawalz/crinkle/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* **reels:** fetch still frames and sound of a shared reel ([504e569](https://github.com/lucawalz/crinkle/commit/504e56944416b8e7da055a591d593d6535934d93))
+* **site:** ask before throwing away a note with photos or a comment ([0a3cbe3](https://github.com/lucawalz/crinkle/commit/0a3cbe3bcf40d7f97c0176fcdd3ee6e86dd7785d))
+* **site:** ask for the check on top and align notes left ([0e936b2](https://github.com/lucawalz/crinkle/commit/0e936b2a973aa425463e061e8841f67bcd821d65))
+* **site:** edit notes on their own coloured paper without a line ([fe9e368](https://github.com/lucawalz/crinkle/commit/fe9e368612c406e7bb98d48ce4fcd2927940377e))
+* **site:** keep unsaved edits on the phone and ask before discarding ([00d1881](https://github.com/lucawalz/crinkle/commit/00d1881d93cc5f6ea683de1ef7770f64220410dd))
+* **site:** load a waiting version on coming back to the shelf ([81a2f85](https://github.com/lucawalz/crinkle/commit/81a2f85ac8469302ecd5a010c9fc4ef1cbe5b258))
+* **site:** move focus and document title along with page changes ([dadb4cc](https://github.com/lucawalz/crinkle/commit/dadb4ccc7c239109845fddd67c9a491cfcd5b46c))
+* **site:** offer a reload when the page breaks while rendering ([25b732b](https://github.com/lucawalz/crinkle/commit/25b732badc6f007166a22814b5108117cd96cec9))
+* **site:** say on the shelf when stored notes may be outdated ([56b63f7](https://github.com/lucawalz/crinkle/commit/56b63f7cdf40b2415e17cd30b5bb0ba20c379e75))
+* **site:** simplify the page that sorts one waiting share ([e05b032](https://github.com/lucawalz/crinkle/commit/e05b032181e76e1409d23b7524929145ed92e2d8))
+* **site:** swipe notes both ways and edit them with a pen ([a174905](https://github.com/lucawalz/crinkle/commit/a1749052b11cd88446029323304ad7dd7ad91c83))
+* **site:** undo a settled note and put memories back in the jar ([cff2353](https://github.com/lucawalz/crinkle/commit/cff235325a9573ca6493b7cb9e1d63b4ffa9cfac))
+* **web:** let a memory go back in the jar with comment and photos ([b2034b6](https://github.com/lucawalz/crinkle/commit/b2034b69193d79a3c1f73a924d44818d412731cc))
+* **web:** read shared reels from caption, pictures and speech together ([4ab2021](https://github.com/lucawalz/crinkle/commit/4ab2021ef18c80f12c4e94f28b5b520e7792ebcf))
+
+
+### Bug Fixes
+
+* **site:** align hints on the edit page with its fields ([5de52f8](https://github.com/lucawalz/crinkle/commit/5de52f8237251376f2ebf440de1e38f7a09ce841))
+* **site:** fit long words in titles and widen the save button ([df9f3b9](https://github.com/lucawalz/crinkle/commit/df9f3b9ef3f5337a783b402773a3d7cba3448627))
+* **site:** fit the sharing page on small screens and large text ([158b8eb](https://github.com/lucawalz/crinkle/commit/158b8ebee15ff8c5ff0a82e46a1f563acfbe9d2b))
+* **site:** give the about links and the bin a larger target ([bf73021](https://github.com/lucawalz/crinkle/commit/bf73021fc6551cbc60d538538e5f067f5f5a3132))
+* **site:** keep a note in full colour while it is swiped ([0e838ef](https://github.com/lucawalz/crinkle/commit/0e838ef2a181b536b046a200a250263ab6794d17))
+* **site:** keep back and pen tappable below error notices ([f801e90](https://github.com/lucawalz/crinkle/commit/f801e904cf38985182ddb064614ca810d3315321))
+* **site:** keep shelf buttons and text visible on a turned phone ([e0b943a](https://github.com/lucawalz/crinkle/commit/e0b943a95f5ff6f578ac853d2db5ed3574aff087))
+* **site:** keep swipes clear of the back gesture and buttons still ([bfe358c](https://github.com/lucawalz/crinkle/commit/bfe358cbc5d82c5173cd035935e2239348bfa3f4))
+* **site:** keep the picked jar and title when reading finishes ([66045a4](https://github.com/lucawalz/crinkle/commit/66045a4f715a1c1c5504809f739517c3b62150b5))
+* **site:** keep the start picture still when motion is reduced ([d6a633c](https://github.com/lucawalz/crinkle/commit/d6a633caa2c5153d2fe92d947362013a927d8e9e))
+* **site:** raise the contrast of swipe actions and dark paper fields ([dcf958d](https://github.com/lucawalz/crinkle/commit/dcf958d7f06b6c1d76522b95d79fbda0109f92fe))
+* **site:** refresh notes quietly every minute instead of warning about age ([d22419c](https://github.com/lucawalz/crinkle/commit/d22419c7a16e68c9e305edac57b63deb834b9014))
+* **site:** reserve room for the full photo and explain load errors ([1c89041](https://github.com/lucawalz/crinkle/commit/1c890414010110dc4d3f07daa3e05b5c0c35873e))
+* **site:** say what is missing when saving without a title ([23b1608](https://github.com/lucawalz/crinkle/commit/23b160855804d0283ead3240468c0963afce6c83))
+* **site:** show an added screenshot as busy while it uploads ([92101c2](https://github.com/lucawalz/crinkle/commit/92101c210899ebc7f6da4e7485e2a88982d7b194))
+* **site:** tell a server error apart from a missing connection ([9984531](https://github.com/lucawalz/crinkle/commit/998453136904abdddf889ee4e33fb1a5b4bd0325))
+* **web:** ask before replacing a key and show an uncopied one ([c5f1a1a](https://github.com/lucawalz/crinkle/commit/c5f1a1ae34b04e6ede5dad0f3f4c90873a3019e9))
+
 ## [0.6.0](https://github.com/lucawalz/crinkle/compare/v0.5.0...v0.6.0) (2026-12-28)
 
 
