@@ -517,7 +517,7 @@ function Screen({ heading, shelf, paper, blank, saved, notice, busy, back, onBac
       inert={busy}
       style={paper && ({ '--page': PAPERS[paper].fill, '--ink': PAPERS[paper].ink } as CSSProperties)}
       onClickCapture={({ target }) => {
-        tapped.current = (target as Element).closest('button')
+        tapped.current = (target as Element).closest('button, label')
       }}
     >
       {back && (

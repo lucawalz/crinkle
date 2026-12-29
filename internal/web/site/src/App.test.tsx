@@ -970,6 +970,23 @@ test.each([
   expect(sent).toEqual([{ request, content: [{ jar: 'food', ...kept }] }])
 })
 
+test('adding a screenshot to a share looks busy until it is there', async () => {
+  const request = 'POST /api/shares/7/screenshots'
+  answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
+  answers[request] = { status: 204 }
+  const release = hold(request)
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Night Train/)
+  const picker = screen.getByLabelText('Add a screenshot')
+  fireEvent.click(picker)
+  fireEvent.change(picker, { target: { files: [new File(['x'], 'reel.png', { type: 'image/png' })] } })
+  const control = picker.closest('label')!
+  await vi.waitFor(() => expect(control.getAttribute('aria-busy')).toBe('true'))
+  release()
+  await vi.waitFor(() => expect(control.getAttribute('aria-busy')).toBeNull())
+})
+
 test('a note moves to another jar and asks before it loses its place', async () => {
   const request = `PATCH /api/notes/${moon.id}`
   const placed = { ...moon, jar: 'food', place: { name: 'Hafen', latitude: 1, longitude: 2 } }
