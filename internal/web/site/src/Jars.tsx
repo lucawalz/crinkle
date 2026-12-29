@@ -722,6 +722,7 @@ function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
   const [mapVersion, setMapVersion] = useState(0)
   const showsPlace = jar.places && Boolean(placing || place || (jar.routes && route))
   const showsDetails = jar.recipe || (jar.places && Boolean(detailing || details.text || details.link))
+  const [refused, setRefused] = useState(false)
   const sent = useRef<{ id: string; content: string }>(null)
   const field = useRef<HTMLTextAreaElement>(null)
 
@@ -749,6 +750,7 @@ function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
 
   function put(match?: TitleRef) {
     if (!title.trim()) {
+      setRefused(true)
       field.current?.focus()
       return
     }
@@ -771,6 +773,7 @@ function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
       {text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
       <div className="writing">
         <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
+        {refused && !title.trim() && <p role="alert">{text.nothingWritten}</p>}
       </div>
       {jar.matchSource && <Matches text={text} language={language} source={jar.matchSource} typed={title} onPick={put} />}
       {showsPlace && (
@@ -854,6 +857,7 @@ function EditNote({ text, language, jar, note, draft, frame, onEdit }: EditProps
   const { change, write: setChange, isRestored, unsaved } = useChange(before, draft)
   const [changing, setChanging] = useState<'place' | 'match' | undefined>(change.place && 'place')
   const [mapVersion, setMapVersion] = useState(0)
+  const [refused, setRefused] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const now = { ...before, ...change }
   const place = (!change.noPlace && now.place) || undefined
@@ -878,7 +882,11 @@ function EditNote({ text, language, jar, note, draft, frame, onEdit }: EditProps
   }
 
   function save(match?: TitleRef) {
-    if (!now.title.trim()) return field.current?.focus()
+    if (!now.title.trim()) {
+      setRefused(true)
+      field.current?.focus()
+      return
+    }
     const target = JARS.find(({ id }) => id === change.jar)
     if (target && !target.places && (note.place || note.route) && !confirm(text.losesOnMove)) return
     onEdit({
@@ -898,6 +906,7 @@ function EditNote({ text, language, jar, note, draft, frame, onEdit }: EditProps
       ) : (
         <div className="writing">
           <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
+          {refused && !now.title.trim() && <p role="alert">{text.nothingWritten}</p>}
         </div>
       )}
       {note.state === 'jar' && <JarPick text={text} label={text.jar} value={now.jar} onPick={({ id }) => move(id)} />}

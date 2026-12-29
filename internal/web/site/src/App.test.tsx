@@ -393,6 +393,17 @@ test('an empty idea is not sent', async () => {
   await saveIn('Cooking', '  ')
   expect(sent).toEqual([])
   expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
+  expect(screen.getByRole('alert').textContent).toBe('Nothing written yet.')
+  await write('Idea', 'Ramen')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('an edit without a title says so and is not sent', async () => {
+  await editLighthouse()
+  await write('Idea', ' ')
+  await press('Save')
+  expect(screen.getByRole('alert').textContent).toBe('Nothing written yet.')
+  expect(sent).toEqual([])
 })
 
 const bringToFront = async (name: string) => {
