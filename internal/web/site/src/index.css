@@ -14,7 +14,9 @@
   --text: -apple-system, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
   --inset: env(safe-area-inset-top);
-  --edge: 24px;
+  --inset-left: env(safe-area-inset-left);
+  --inset-right: env(safe-area-inset-right);
+  --edge: max(24px, var(--inset-left), var(--inset-right));
   --radius: 12px;
   --hand: 88px;
 }
@@ -227,7 +229,7 @@ h1:focus-visible,
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);
+  padding: calc(env(safe-area-inset-top) + 24px) var(--edge) calc(env(safe-area-inset-bottom) + 24px);
   text-align: center;
 }
 
@@ -1529,10 +1531,15 @@ textarea {
 
 .shelf {
   height: 100dvh;
-  min-height: 460px;
   padding-inline: 0;
   padding-bottom: 0;
   overflow: clip;
+}
+
+@media (orientation: portrait) {
+  .shelf {
+    min-height: 460px;
+  }
 }
 
 .shelf > header {

@@ -169,7 +169,7 @@ export function fitTitle(title: string, { width, fold }: Sheet): FittedTitle | u
   const pen = document.createElement('canvas').getContext('2d')
   if (!pen) return
   const font = displayFont()
-  const room = width - 2 * TITLE.left
+  const room = width - 2 * edge()
   for (let size = TITLE.size; ; size -= 2) {
     pen.font = `900 ${size}px ${font}`
     const lines: string[] = []
@@ -184,9 +184,11 @@ export function fitTitle(title: string, { width, fold }: Sheet): FittedTitle | u
   }
 }
 
-function inset(): number {
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset')) || 0
+function inset(name: '--inset' | '--inset-left' | '--inset-right'): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 }
+
+const edge = () => Math.max(TITLE.left, inset('--inset-left'), inset('--inset-right'))
 
 function drawInk(title: string, sheet: Sheet, color: PaperColor): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
@@ -199,10 +201,11 @@ function drawInk(title: string, sheet: Sheet, color: PaperColor): HTMLCanvasElem
   pen.fillStyle = PAPERS[color].ink
   pen.font = `900 ${size}px ${displayFont()}`
   const leading = size * TITLE.leading
+  const left = edge()
   lines.forEach((line, i) => {
     const text = line.endsWith(' ') ? line : `${line}-`
     const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = pen.measureText(text)
-    pen.fillText(text, TITLE.left, inset() + TITLE.top + (i + 0.5) * leading + (ascent - descent) / 2)
+    pen.fillText(text, left, inset('--inset') + TITLE.top + (i + 0.5) * leading + (ascent - descent) / 2)
   })
   return canvas
 }
