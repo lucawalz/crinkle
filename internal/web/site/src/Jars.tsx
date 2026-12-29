@@ -8,6 +8,7 @@ import { Icon, IconButton } from './Icon.tsx'
 import { Otter } from './Otter.tsx'
 import { JarPick } from './JarPick.tsx'
 import { JARS, type Jar } from './jars.ts'
+import { linkName, webAddress } from './links.ts'
 import { explainRefusal, firstName, settledOn, signature, type Language, type Messages } from './messages.ts'
 import { BigMap, FoundPlaces, MapOfNote, PlaceFields, type MapSettings } from './places.tsx'
 import { FullPhoto, Photos } from './photos.tsx'
@@ -573,13 +574,6 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, actionsOf, e
   )
 }
 
-const WITHOUT_SCHEME = /^[^\s/:@]+\.[^\s/:@]{2,}(\/\S*)?$/
-
-function webAddress(link: string): string | undefined {
-  const address = URL.parse(WITHOUT_SCHEME.test(link.trim()) ? `https://${link.trim()}` : link)
-  return address && ['http:', 'https:'].includes(address.protocol) ? address.href : undefined
-}
-
 const NEXT_STATES: Record<State, State[]> = {
   open: ['done', 'jar', 'binned'],
   jar: ['open', 'done', 'binned'],
@@ -601,18 +595,19 @@ function NoteDetail({ text, language, note, choosable, photos, onComment, onChec
   const [copyId] = useState(() => crypto.randomUUID())
   return (
     <>
-      <NoteSheet text={text} language={language} note={note} />
-      {note.unchecked && (
-        <section className="check" aria-label={text.pleaseCheck}>
-          <p>
-            <b>{text.pleaseCheck}</b>
-            {text.filledIn}
-          </p>
-          <button type="button" onClick={onCheck}>
-            {text.looksRight}
-          </button>
-        </section>
-      )}
+      <NoteSheet text={text} language={language} note={note}>
+        {note.unchecked && (
+          <section className="check" aria-label={text.pleaseCheck}>
+            <p>
+              <b>{text.pleaseCheck}</b>
+              {text.filledIn}
+            </p>
+            <button type="button" onClick={onCheck}>
+              {text.looksRight}
+            </button>
+          </section>
+        )}
+      </NoteSheet>
       {note.original && (
         <details className="edit original">
           <summary>
@@ -667,7 +662,7 @@ function Paper({ note, color }: { note: Note; color: PaperColor }) {
   return <canvas className="sheet-paper" ref={canvas} aria-hidden="true" />
 }
 
-function NoteSheet({ text, language, note }: { text: Messages; language: Language; note: Note }) {
+function NoteSheet({ text, language, note, children }: { text: Messages; language: Language; note: Note; children?: ReactNode }) {
   const address = webAddress(note.link)
   const title = useRef<HTMLHeadingElement>(null)
   const ready = usePaper()
@@ -679,8 +674,9 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
       <h1 ref={title} tabIndex={-1} aria-label={titleOf(note)} style={fitted && { fontSize: fitted.size }}>
         {fitted ? fitted.lines.map((line, i) => <span key={i}>{line}</span>) : titleOf(note)}
       </h1>
+      {children}
       {note.text && <p className="written">{note.text}</p>}
-      {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{note.link}</a> : note.link}</p>}
+      {note.link && <p>{address ? <a href={address} target="_blank" rel="noreferrer">{linkName(address, text)}</a> : note.link}</p>}
       {note.state === 'done' && note.comment && <p className="written">{note.comment}</p>}
       <small>{signature(note, language)}</small>
       {note.settledAt && <small>{settledOn(note, text, language)}</small>}

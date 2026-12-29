@@ -767,9 +767,17 @@ test('an open note shows everything and its link opens on the phone', async () =
   expect(screen.getByRole('heading', { name: 'Der Leuchtturm' })).toBeTruthy()
   expect(screen.getByText(/Mit Untertiteln/).textContent).toBe(lighthouse.text)
   expect(screen.getByText(/Alex, October 5, 2026/)).toBeTruthy()
-  const link = screen.getByRole('link', { name: lighthouse.link })
+  const link = screen.getByRole('link', { name: 'example.com' })
   expect(link.getAttribute('href')).toBe(lighthouse.link)
   expect(link.getAttribute('rel')).toBe('noreferrer')
+})
+
+test('a shared reel is offered by the name of its app instead of its address', async () => {
+  holds({ ...lighthouse, link: 'https://www.instagram.com/reel/abc/' })
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  expect(screen.getByRole('link', { name: 'Open on Instagram' }).getAttribute('href')).toBe('https://www.instagram.com/reel/abc/')
 })
 
 test.each(['javascript:alert(1)', 'data:text/html,x', 'just words'])('%s is shown as text and not as a link', async (link) => {
@@ -808,6 +816,14 @@ test('a note Crinkle filled in shows its original text and is checked off', asyn
   await vi.waitFor(() => expect(screen.queryByText('Please check')).toBeNull())
   expect(screen.getByText('Ein Film über den Mond')).toBeTruthy()
   expect(sent).toEqual([{ request, content: {} }])
+})
+
+test('the question to check a note stands before its text', async () => {
+  holds({ ...lighthouse, unchecked: true })
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  expect(screen.getByRole('region', { name: 'Please check' }).previousElementSibling).toBe(screen.getByRole('heading', { name: 'Der Leuchtturm' }))
 })
 
 test('a filled in note speaks the language of the phone and an edit counts for both', async () => {
@@ -1036,7 +1052,7 @@ test('a link without https can be opened too', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Der Leuchtturm/)
-  const link = screen.getByRole('link', { name: 'www.example.com/leuchtturm' })
+  const link = screen.getByRole('link', { name: 'example.com' })
   expect(link.getAttribute('href')).toBe('https://www.example.com/leuchtturm')
 })
 
