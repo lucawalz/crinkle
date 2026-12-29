@@ -14,6 +14,7 @@ import {
   MagnifyingGlassIcon,
   MapTrifoldIcon,
   MountainsIcon,
+  PencilSimpleIcon,
   PlayIcon,
   PlusIcon,
   SuitcaseIcon,
@@ -25,6 +26,7 @@ import {
 
 const SHAPES = {
   add: PlusIcon,
+  pen: PencilSimpleIcon,
   back: CaretLeftIcon,
   more: CaretDownIcon,
   person: UserIcon,

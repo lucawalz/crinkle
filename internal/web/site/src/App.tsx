@@ -220,15 +220,17 @@ function Crinkle() {
     history.replaceState(null, '', location.pathname)
   }, [language])
 
-  async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void) {
-    if (running.current) return
+  async function run<Result>(action: () => Promise<Result>, done: (result: Result) => void): Promise<boolean> {
+    if (running.current) return false
     running.current = true
     setBusy(true)
     setNotice(null)
     try {
       done(await action())
+      return true
     } catch (error) {
       fail(error, explain(text, error))
+      return false
     } finally {
       running.current = false
       setBusy(false)

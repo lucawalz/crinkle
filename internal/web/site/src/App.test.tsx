@@ -87,6 +87,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, matches: false }))
   vi.stubGlobal('scrollTo', () => Promise.resolve())
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const request = `${init?.method ?? 'GET'} ${path}`
     if (init?.body) sent.push({ request, content: init.body instanceof Blob ? {} : JSON.parse(String(init.body)) })
@@ -105,7 +106,7 @@ afterEach(() => {
 })
 
 const press = async (name: string | RegExp) => {
-  const reachable = (button: HTMLElement) => !button.closest('.swipe [inert]')
+  const reachable = (button: HTMLElement) => !button.closest('[inert]')
   const [button, ...others] = await vi.waitFor(() => {
     const found = screen.getAllByRole('button', { name }).filter(reachable)
     if (!found.length) throw new Error(`no button ${name} in front`)
@@ -114,6 +115,8 @@ const press = async (name: string | RegExp) => {
   expect(others).toEqual([])
   fireEvent.click(button)
 }
+
+const listed = () => [...screen.getByRole('list').querySelectorAll('li b')].map((title) => title.textContent)
 
 const saveAsMovie = () => press('Save as typed')
 
@@ -600,14 +603,14 @@ test('a waiting note thrown away while another is being sent is not sent', async
 test('the notes of a jar can be searched by title, text and author', async () => {
   render(<App />)
   await press('See all notes')
-  const titles = () => within(screen.getByRole('list')).queryAllByRole('button').map((note) => note.querySelector('b')?.textContent)
+  const titles = listed
   expect(titles()).toEqual(['Der Leuchtturm', 'Papiermond'])
   for (const [wanted, found] of [['LEUCHT', 'Der Leuchtturm'], ['popcorn', 'Der Leuchtturm'], [' robin ', 'Papiermond']]) {
     await write('Search', wanted)
-    expect(titles()).toEqual([found])
+    await vi.waitFor(() => expect(titles()).toEqual([found]))
   }
   await write('Search', 'xyz')
-  expect(titles()).toEqual([])
+  await vi.waitFor(() => expect(titles()).toEqual([]))
   expect(screen.getByText('No note found')).toBeTruthy()
 })
 
@@ -638,7 +641,7 @@ test('editing sends only what changed and shows the result', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Papiermond/)
-  await press('Change the text')
+  await press('Edit')
   await write('Details', 'Im Freien')
   await write('Link', 'https://example.com/mond')
   await press('Save')
@@ -670,7 +673,7 @@ test('a filled in note speaks the language of the phone and an edit counts for b
   await press('See all notes')
   await press(/^Moon/)
   expect(screen.getByText('Bright moon')).toBeTruthy()
-  await press('Change the text')
+  await press('Edit')
   await write('Details', 'Full moon')
   await press('Save')
   expect(await screen.findByText('Full moon')).toBeTruthy()
@@ -793,7 +796,7 @@ test('a note moves to another jar and asks before it loses its place', async () 
   await press('Eating out')
   await press('See all notes')
   await press(/Papiermond/)
-  await press('Change the text')
+  await press('Edit')
   pick('Jar', 'Cooking')
   await press('Save')
   expect(sent).toEqual([])
@@ -807,7 +810,7 @@ test('editing into another note keeps the form and names who added it', async ()
   render(<App />)
   await press('See all notes')
   await press(/Der Leuchtturm/)
-  await press('Change the text')
+  await press('Edit')
   await write('Idea', 'papiermond')
   await press('Save')
   expect((await screen.findByRole('alert')).textContent).toBe('This is already in the jar, added by Robin.')
@@ -1005,7 +1008,7 @@ test('the back gesture goes back one screen at a time', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Der Leuchtturm/)
-  await press('Change the text')
+  await press('Edit')
   await press(/Cancel/)
   expect(screen.getByRole('heading', { name: 'Der Leuchtturm' })).toBeTruthy()
   await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1050,8 +1053,6 @@ test('a double tap during a page transition counts as one step', async () => {
     vi.unstubAllGlobals()
   }
 })
-
-const listed = () => within(screen.getByRole('list')).queryAllByRole('button').map((note) => note.querySelector('b')?.textContent)
 
 test.each([
   ['the open note', openMoon, ['To the open note']],
@@ -1155,6 +1156,71 @@ test('a note thrown away from the list can be recovered from the bin', async () 
   expect(screen.getByText('The bin is empty.')).toBeTruthy()
   await press(/Movies & series/)
   expect(listed()).toEqual(['Der Leuchtturm', 'Papiermond'])
+})
+
+const swiped = async (note: string, action: string) => {
+  const row = (await screen.findByText(note, { selector: 'li b' })).closest('li')!
+  fireEvent.click(within(row).getByRole('button', { name: action, hidden: true }))
+}
+
+test.each([
+  ['Done', { from: 'jar', state: 'done' }, doneMoon, 'Memories'],
+  ['Throw away', { from: 'jar', state: 'binned' }, binnedMoon, 'Bin'],
+])('swiping a note to "%s" settles it without opening it', async (action, content, settled, list) => {
+  answers[settleMoon] = { status: 200, body: settled }
+  render(<App />)
+  await press('See all notes')
+  await swiped('Papiermond', action)
+  await vi.waitFor(() => expect(listed()).toEqual(['Der Leuchtturm']))
+  expect(sent).toEqual([{ request: settleMoon, content }])
+  await press(list)
+  expect(listed()).toEqual(['Papiermond'])
+})
+
+test('a swiped note comes back when saving fails, and the last one leaves an empty jar', async () => {
+  holds(moon)
+  answers[settleMoon] = 'offline'
+  render(<App />)
+  await press('See all notes')
+  await swiped('Papiermond', 'Throw away')
+  await screen.findByRole('alert')
+  await vi.waitFor(() => expect(document.querySelector('[data-gone]')).toBeNull())
+  expect(listed()).toEqual(['Papiermond'])
+  answers[settleMoon] = { status: 200, body: binnedMoon }
+  await swiped('Papiermond', 'Throw away')
+  expect(await screen.findByText('Nothing in here yet.')).toBeTruthy()
+})
+
+test('swiping offers the pen in the jar and only the way back in the bin', async () => {
+  holds(lighthouse, binnedMoon)
+  answers[settleMoon] = { status: 200, body: moon }
+  render(<App />)
+  await press('See all notes')
+  await swiped('Der Leuchtturm', 'Edit')
+  expect((await screen.findByLabelText<HTMLTextAreaElement>('Idea')).value).toBe('Der Leuchtturm')
+  await press('Cancel')
+  await press(/Movies & series/)
+  await press('Bin')
+  expect(screen.queryByRole('button', { name: 'Throw away', hidden: true })).toBeNull()
+  await swiped('Papiermond', 'Back in the jar')
+  expect(await screen.findByText('The bin is empty.')).toBeTruthy()
+})
+
+test('a share is discarded from the list only after asking', async () => {
+  answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
+  answers[`DELETE /api/shares/${waitingShare.id}`] = { status: 204 }
+  const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', ask)
+  render(<App />)
+  await press('1 thing is waiting for you')
+  const discards = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE').length
+  const discard = () => fireEvent.click(screen.getByRole('button', { name: 'Discard', hidden: true }))
+  discard()
+  expect([ask.mock.calls.length, discards()]).toEqual([1, 0])
+  answers['GET /api/shares'] = { status: 200, body: [] }
+  discard()
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Discard', hidden: true })).toBeNull())
+  expect(discards()).toBe(1)
 })
 
 test('recovering a duplicate is refused and names who added it', async () => {
@@ -1314,6 +1380,7 @@ test('an unmatched note asks which one it is and can be matched later', async ()
   await press('See all notes')
   expect(screen.getAllByText('Which one?')).toHaveLength(1)
   await press(/papierm.*Which one/)
+  await press('Edit')
   await press('Which one?')
   await screen.findByRole('button', { name: /Nachtzug/ })
   await write('Search', 'paper moon')
@@ -1352,7 +1419,7 @@ test('notes are found by matched and by original title', async () => {
   await press('See all notes')
   for (const wanted of ['papiermond', 'paper moon', 'bogdan']) {
     await write('Search', wanted)
-    expect(listed()).toEqual(['Papiermond'])
+    await vi.waitFor(() => expect(listed()).toEqual(['Papiermond']))
   }
 })
 
@@ -1373,7 +1440,7 @@ test('editing a matched note leaves its title alone', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Papiermond/)
-  await press('Change the text')
+  await press('Edit')
   expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
   expect(screen.queryByLabelText('Idea')).toBeNull()
   expect(screen.getByLabelText('Details')).toBeTruthy()
@@ -1424,7 +1491,7 @@ test('the title of a book known only in another language can be corrected', asyn
   render(<App />)
   await openJar('Books')
   await press(/Die Vermesung/)
-  await press('Change the text')
+  await press('Edit')
   await write('Idea', 'Die Vermessung der Welt')
   await press('Save')
   expect(await screen.findByRole('heading', { name: 'Die Vermessung der Welt' })).toBeTruthy()
@@ -1460,6 +1527,7 @@ test('a wrong match can be replaced', async () => {
   render(<App />)
   await press('See all notes')
   await press(/Papiermond/)
+  await press('Edit')
   await press('Pick another match')
   await press(/Nachtzug/)
   expect(await screen.findByRole('heading', { name: 'Nachtzug' })).toBeTruthy()
@@ -1749,7 +1817,7 @@ test('editing a recipe with a link alone suggests pasting the text and saves wit
   render(<App />)
   await openJar('Cooking')
   await press(/Omas Pfannkuchen/)
-  await press('Change the text')
+  await press('Edit')
   expect(screen.getByLabelText('Recipe')).toBeTruthy()
   expect(screen.getByText(/Paste the recipe here too/)).toBeTruthy()
   await press('Save')
@@ -1765,7 +1833,7 @@ test('fields of one kind of jar are not offered in the others', async () => {
   expect(screen.queryByText('Which one?')).toBeNull()
   await press(/Der Leuchtturm/)
   expect(screen.queryByRole('button', { name: 'Which one?' })).toBeNull()
-  await press('Change the text')
+  await press('Edit')
   expect(screen.queryByLabelText('Recipe')).toBeNull()
   expect(screen.getByLabelText('Details')).toBeTruthy()
 })
@@ -1877,11 +1945,13 @@ test('a note without a place shows no map, and only some jars offer one', async 
   render(<App />)
   await openJar('Travel')
   await press(/Dolomiten/)
+  await press('Edit')
   expect(screen.getByRole('button', { name: 'Add a place' })).toBeTruthy()
   cleanup()
   render(<App />)
   await openJar('Cooking')
   await press(/Omas Pfannkuchen/)
+  await press('Edit')
   expect(screen.queryByRole('button', { name: 'Add a place' })).toBeNull()
   expect(map.showMap).not.toHaveBeenCalled()
 })
@@ -1935,11 +2005,11 @@ test('a place is found by name, moved by hand and saved', async () => {
   render(<App />)
   await openJar('Travel')
   await press(/Dolomiten/)
+  await press('Edit')
   await press('Add a place')
   expect(screen.getByLabelText<HTMLInputElement>('Search for a place').value).toBe('')
   await write('Search for a place', 'xyz')
   expect(await screen.findByText('No place found.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   await write('Search for a place', 'Lago')
   const found = await screen.findByRole('button', { name: /Pragser Wildsee/ })
   expect(found.textContent).toBe('Pragser WildseePrags, Italien')
@@ -1958,7 +2028,7 @@ test('a place is found by name, moved by hand and saved', async () => {
   await vi.waitFor(() => expect(map.showMap.mock.lastCall![1].place).toMatchObject(lakeAt))
   act(() => map.showMap.mock.lastCall![1].onPin({ latitude: 46.7, longitude: 12.1 }))
   await press('Save')
-  expect(await screen.findByRole('button', { name: 'Change the place' })).toBeTruthy()
+  expect(await screen.findByText('Pragser Wildsee')).toBeTruthy()
   expect(sent).toEqual([{ request, content: { place: { name: 'Dolomiten', latitude: 46.7, longitude: 12.1 } } }])
 })
 
@@ -1969,10 +2039,11 @@ test('without the search the pin is set by hand and keeps what was typed', async
   render(<App />)
   await openJar('Travel')
   await press(/Dolomiten/)
+  await press('Edit')
   await press('Add a place')
   await vi.waitFor(() => expect(map.showMap).toHaveBeenCalled())
   act(() => map.showMap.mock.calls.at(-1)![1].onPin({ latitude: 1, longitude: 2 }))
-  expect(screen.getByText('Dolomiten')).toBeTruthy()
+  expect(screen.getByText('Dolomiten', { selector: '.hint' })).toBeTruthy()
   map.pin.mockClear()
   await write('Search for a place', ' Unsere Bucht ')
   expect(map.pin).not.toHaveBeenCalled()
@@ -1988,9 +2059,13 @@ test('a place can be removed again', async () => {
   render(<App />)
   await openJar('Travel')
   await press(/Dolomiten/)
+  await press('Edit')
   await press('Change the place')
   await press('Remove the place')
-  expect(await screen.findByRole('button', { name: 'Add a place' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add a place' })).toBeTruthy()
+  expect(sent).toEqual([])
+  await press('Save')
+  await screen.findByRole('button', { name: 'Edit' })
   expect(sent).toEqual([{ request, content: { noPlace: true } }])
 })
 
@@ -2034,7 +2109,7 @@ test('the map filter and position stay while a pin is opened and closed', async 
   act(() => map.showPlaces.mock.calls[0][1].onMove(view))
   act(() => map.showPlaces.mock.calls[0][1].onSelect([trip.id]))
   expect(await screen.findByRole('heading', { name: 'Dolomiten' })).toBeTruthy()
-  await press('Change the text')
+  await press('Edit')
   await press(/Cancel/)
   await press(/Map/)
   await vi.waitFor(() => expect(map.showPlaces).toHaveBeenCalledTimes(2))
@@ -2189,6 +2264,8 @@ async function openTour(note: object = lakeLoop) {
   await press(/Seerunde/)
 }
 
+const editTour = () => press('Edit')
+
 async function chooseGpx(label: string, content: string, size?: number) {
   const file = new File([content], 'tour.gpx')
   if (size) Object.defineProperty(file, 'size', { value: size })
@@ -2211,16 +2288,21 @@ test('the route of a GPX file is simplified without times, drawn, and its start 
   const place = { name: 'Seerunde', latitude: 46.69, longitude: 12.08 }
   answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, route, place } }
   await openTour()
+  await editTour()
   await chooseGpx('Add a GPX file', twoSegments)
+  await screen.findByRole('button', { name: 'Replace the GPX file' })
+  await press('Save')
   expect(await sentRoute()).toEqual({ route, place })
   await vi.waitFor(() => expect(map.showMap).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ route, place })))
-  expect(await screen.findByRole('button', { name: 'Replace the GPX file' })).toBeTruthy()
 })
 
 test('a file with only a planned route works, and a place that was set stays', async () => {
   answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, place: lakePlace, route: oldRoute } }
   await openTour({ ...lakeLoop, place: lakePlace })
+  await editTour()
   await chooseGpx('Add a GPX file', gpx(`<rte>${point('rtept', 11, 47)}${point('rtept', 11.1, 47.1)}</rte>`))
+  await screen.findByRole('button', { name: 'Replace the GPX file' })
+  await press('Save')
   expect(await sentRoute()).toEqual({ route: oldRoute })
 })
 
@@ -2228,7 +2310,10 @@ test('a long recording is reduced to what the server takes', async () => {
   const zigzag = Array.from({ length: 5000 }, (_, index) => point('trkpt', 11 + index / 10_000, 47 + (index % 2) / 1000))
   answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, route: oldRoute } }
   await openTour()
+  await editTour()
   await chooseGpx('Add a GPX file', gpx(`<trk><trkseg>${zigzag.join('')}</trkseg></trk>`))
+  await screen.findByRole('button', { name: 'Replace the GPX file' })
+  await press('Save')
   const [line] = (await sentRoute()).route as number[][][]
   expect(line.length).toBeLessThanOrEqual(1000)
   expect([line[0], line.at(-1)]).toEqual([[11, 47], [11.4999, 47.001]])
@@ -2248,6 +2333,7 @@ test.each<[string, string, string, number?]>([
   ['a recording in too many pieces', gpx(shortLine.repeat(501)), tooBig],
 ])('%s is refused with a clear message', async (_, content, message, size) => {
   await openTour()
+  await editTour()
   await chooseGpx('Add a GPX file', content, size)
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   expect(sent).toEqual([])
@@ -2277,29 +2363,37 @@ test('a GPX file is replaced and, only after asking, removed', async () => {
   answers[editLakeLoop] = { status: 200, body: { ...lakeLoop, route } }
   await openTour({ ...lakeLoop, route: oldRoute })
   await vi.waitFor(() => expect(map.showMap).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ route: oldRoute })))
+  await editTour()
   await chooseGpx('Replace the GPX file', gpx(`<trk><trkseg>${point('trkpt', 12, 46)}${point('trkpt', 12.1, 46.1)}</trkseg></trk>`))
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ route })))
+  await press('Save')
   expect(await sentRoute()).toMatchObject({ route })
   await vi.waitFor(() => expect(map.showMap).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ route })))
 
   sent = []
   answers[editLakeLoop] = { status: 200, body: lakeLoop }
+  await editTour()
   await press('Remove the GPX file')
-  expect(sent).toEqual([])
+  expect(screen.getByRole('button', { name: 'Replace the GPX file' })).toBeTruthy()
   confirmed.mockReturnValue(true)
   await press('Remove the GPX file')
-  expect(await sentRoute()).toEqual({ noRoute: true })
   expect(await screen.findByLabelText('Add a GPX file', { selector: 'input' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Remove the GPX file' })).toBeNull()
+  expect(sent).toEqual([])
+  await press('Save')
+  expect(await sentRoute()).toEqual({ noRoute: true })
 })
 
 test('only tours offer a GPX file, and any file can be tapped in the picker', async () => {
   await openTour()
+  await editTour()
   expect((await screen.findByLabelText('Add a GPX file', { selector: 'input' })).hasAttribute('accept')).toBe(false)
   cleanup()
   holds(trip)
   render(<App />)
   await openJar('Travel')
   await press(/Dolomiten/)
+  await press('Edit')
   await screen.findByRole('button', { name: 'Change the place' })
   expect(screen.queryByLabelText('Add a GPX file')).toBeNull()
 })
@@ -2318,6 +2412,10 @@ test('replacing a wrong file moves the place along when it is still the old star
   const place = { name: 'Parkplatz', latitude: 47, longitude: 11 }
   answers[editLakeLoop] = { status: 200, body: lakeLoop }
   await openTour({ ...lakeLoop, route: oldRoute, place })
+  await editTour()
+  map.showMap.mockClear()
   await chooseGpx('Replace the GPX file', gpx(`<trk><trkseg>${point('trkpt', 12, 46)}${point('trkpt', 12.1, 46.1)}</trkseg></trk>`))
+  await vi.waitFor(() => expect(map.showMap).toHaveBeenCalled())
+  await press('Save')
   expect(await sentRoute()).toEqual({ route: [[[12, 46], [12.1, 46.1]]], place: { name: 'Parkplatz', latitude: 46, longitude: 12 } })
 })

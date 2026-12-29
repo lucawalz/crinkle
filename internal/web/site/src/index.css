@@ -705,8 +705,7 @@ textarea {
   transform: rotate(180deg);
 }
 
-.edit > .quiet,
-.edit nav .quiet {
+.edit > .quiet {
   display: block;
   width: 100%;
 }
@@ -1857,3 +1856,74 @@ body:has(.paper.opening) .bar.out {
   font: 900 min(1.412rem, 9vw)/1.1 var(--display);
 }
 
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.top .icon-button {
+  margin-right: -10px;
+}
+
+.wall li {
+  overflow: hidden;
+}
+
+.wall li.swiping {
+  margin: 0 -12px;
+}
+
+.wall li.swiping:is([data-dragging], [data-gone], :not([data-state='closed'])) {
+  border-color: transparent;
+  border-radius: 20px;
+}
+
+.swiped-content {
+  padding: 0 12px;
+  background: var(--page);
+  touch-action: pan-y;
+}
+
+.wall .row-action {
+  padding: 0;
+  border-radius: 20px;
+  background: #8e8e93;
+  color: #fff;
+}
+
+.wall .row-action.binned {
+  background: #ff3b30;
+}
+
+.wall .row-action.done,
+.wall .row-action.jar {
+  background: #34c759;
+}
+
+.wall .row-action > span {
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+}
+
+.swiping[data-gone] > * {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.swiping[data-gone='right'] > * {
+  transform: translateX(-100%) !important;
+}
+
+.swiping[data-gone='left'] > * {
+  transform: translateX(100%) !important;
+}
+
+.swiping[data-gone] .row-action {
+  transform: none !important;
+  transition: transform 0.2s;
+}
+
+.wall img {
+  -webkit-user-drag: none;
+}

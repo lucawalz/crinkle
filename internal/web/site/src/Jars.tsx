@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react'
 import { type CSSProperties, lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { mentions, refOf, titleOf, type NewNote, type Note, type NoteChange, type PickedIdea, type WaitingShare, type Place, type Route, type Outcome, type State, type TitleRef } from './api.ts'
 import { seedOf } from './crumple.ts'
@@ -8,11 +9,12 @@ import { Otter } from './Otter.tsx'
 import { JarPick } from './JarPick.tsx'
 import { JARS, type Jar } from './jars.ts'
 import { explainRefusal, firstName, settledOn, signature, type Language, type Messages } from './messages.ts'
-import { BigMap, EditPlace, FoundPlaces, MapOfNote, PlaceFields, type MapSettings } from './places.tsx'
+import { BigMap, FoundPlaces, MapOfNote, PlaceFields, type MapSettings } from './places.tsx'
 import { FullPhoto, Photos } from './photos.tsx'
 import { RouteFile } from './route.tsx'
 import { Credits, Matches, StreamingOn, TitleFacts } from './titles.tsx'
 import { drawSheet, fitTitle, PAPERS, type PaperColor } from './paper.ts'
+import { SwipeRow, type RowAction, type RowActions } from './SwipeRow.tsx'
 import { Shelf } from './Shelf.tsx'
 import { SharePage, WaitingList } from './Waiting.tsx'
 import { usePaper } from './usePaper.ts'
@@ -37,10 +39,10 @@ type Page =
   | { at: 'share'; share: number }
   | { at: Outcome; jar: Jar }
   | { at: 'add'; jar: Jar; origin: Page }
-  | { at: 'note' | 'edit' | 'comment' | 'match' | 'place'; jar: Jar; id: string; fromMap?: boolean }
+  | { at: 'note' | 'edit' | 'comment'; jar: Jar; id: string; fromMap?: boolean }
   | { at: 'photo'; jar: Jar; id: string; photo: string; fromMap?: boolean }
 
-const SHEETS = ['add', 'edit', 'comment', 'match', 'place']
+const SHEETS = ['add', 'edit', 'comment']
 
 function moveOf(from: Page, to: Page, back: boolean): Move {
   if (SHEETS.includes((back ? from : to).at)) return back ? 'down' : 'up'
@@ -59,7 +61,7 @@ type Props = {
   onCreateKey: (done: (key: string) => void) => void
   onAddText: (id: number, added: string, done: () => void) => void
   onAddScreenshot: (id: number, picture: File) => void
-  onDiscardShare: (id: number, done: () => void) => void
+  onDiscardShare: (id: number, done: () => void) => Promise<boolean>
   notice: ReactNode
   busy: boolean
   account: ReactNode
@@ -70,7 +72,7 @@ type Props = {
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onSettle: (note: Note, next: State, done: () => void) => void
+  onSettle: (note: Note, next: State, done: () => void) => Promise<boolean>
   onAdd: (note: NewNote, done: () => void) => void
   onDiscard: (id: string) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void
@@ -236,7 +238,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
             onDiscard={() => onDiscardShare(share.id, left)}
           />
         ) : (
-          <WaitingList text={text} language={language} shares={shares} onOpen={(id) => go({ at: 'share', share: id })} />
+          <WaitingList text={text} language={language} shares={shares} onOpen={(id) => go({ at: 'share', share: id })} onDiscard={(id) => confirm(text.reallyDiscard) && onDiscardShare(id, () => {})} />
         )}
       </Screen>
     )
@@ -302,6 +304,13 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
   const detailOf = ({ id }: Note): Page => ({ at: 'note', jar, id, fromMap })
   const wayBack = (list: Page, label: string) => (fromMap ? { origin: { at: 'map' } as const, back: text.map } : { origin: list, back: label })
 
+  const actionsOf = (listed: Note): RowActions => {
+    const settle = (state: Outcome): RowAction => ({ shape: state, label: text.actions[state], leaves: true, onPick: () => onSettle(listed, state, () => {}) })
+    if (listed.state === 'binned') return { left: [settle('jar')] }
+    if (listed.state !== 'jar') return {}
+    return { left: [settle('done')], right: [{ shape: 'pen', label: text.edit, onPick: () => go({ at: 'edit', jar, id: listed.id }) }, settle('binned')] }
+  }
+
   if (note?.waiting) {
     const { origin, back: label } = wayBack(wall, text.jars[jar.id])
     const discard = () => {
@@ -330,8 +339,8 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
     )
   }
 
-  if (note && (page.at === 'edit' || page.at === 'comment' || page.at === 'match' || page.at === 'place')) {
-    const Form = { edit: EditNote, comment: EditComment, match: MatchNote, place: EditPlace }[page.at]
+  if (note && (page.at === 'edit' || page.at === 'comment')) {
+    const Form = page.at === 'edit' ? EditNote : EditComment
     return (
       <Screen notice={notice} busy={busy} back={text.cancel} onBack={() => back(detailOf(note))}>
         <Form key={note.id} text={text} language={language} jar={jar} note={note} onEdit={(change) => onEdit(note.id, change, () => goBack(detailOf(note)))} />
@@ -344,22 +353,17 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
       note.state === 'open' ? { at: 'shelf' } : { at: note.state, jar },
       { open: text.toShelf, jar: text.jars[jar.id], ...text.lists }[note.state],
     )
-    const open = (at: 'edit' | 'match' | 'place' | 'comment') => go({ at, jar, id: note.id, fromMap })
+    const open = (at: 'edit' | 'comment') => go({ at, jar, id: note.id, fromMap })
     return (
-      <Screen paper={note.state === 'binned' ? undefined : colorOf(note.author, jar.id)} saved={note.state === 'jar' || note.state === 'done'} notice={notice} busy={busy} back={label} onBack={() => back(origin)}>
+      <Screen paper={note.state === 'binned' ? undefined : colorOf(note.author, jar.id)} saved={note.state === 'jar' || note.state === 'done'} notice={notice} busy={busy} back={label} onBack={() => back(origin)} tool={(note.state === 'open' || note.state === 'jar') && <IconButton shape="pen" label={text.edit} onClick={() => open('edit')} />}>
         {note.state === 'open' && <Paper note={note} color={colorOf(note.author, jar.id)} />}
         <NoteDetail
           key={`${note.id} ${note.state}`}
           text={text}
           language={language}
-          jar={jar}
           note={note}
           choosable={!openIn(jar)}
-          onEdit={() => open('edit')}
-          onMatch={() => open('match')}
-          onPlace={() => open('place')}
           onComment={() => open('comment')}
-          onRoute={(change) => onEdit(note.id, change, () => {})}
           onCheck={() => onEdit(note.id, {}, () => {})}
           photos={
             <Photos
@@ -390,6 +394,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         <h1>{text.lists[page.at]}</h1>
         <small>{page.at === 'binned' ? text.binLimit : text.count(shown.length)}</small>
         <Wall
+          key={page.at}
           jar={jar}
           text={text}
           language={language}
@@ -397,6 +402,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
           query={query}
           onQuery={setQuery}
           onOpen={(id) => go({ at: 'note', jar, id })}
+          actionsOf={actionsOf}
           empty={<p>{text.nothingSettled[page.at]}</p>}
         />
       </Screen>
@@ -421,6 +427,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         </button>
       </nav>
       <Wall
+        key="jar"
         jar={jar}
         text={text}
         language={language}
@@ -428,6 +435,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         query={query}
         onQuery={setQuery}
         onOpen={(id) => go({ at: 'note', jar, id })}
+        actionsOf={actionsOf}
         empty={
           <>
             <p>{text.empty}</p>
@@ -441,7 +449,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
   )
 }
 
-function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, children }: {
+function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, tool, children }: {
   shelf?: boolean
   paper?: PaperColor
   blank?: boolean
@@ -450,6 +458,7 @@ function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, childr
   busy: boolean
   back?: string
   onBack?: () => void
+  tool?: ReactNode
   children: ReactNode
 }) {
   const tapped = useRef<Element>(null)
@@ -478,10 +487,13 @@ function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, childr
       }}
     >
       {back && (
-        <button type="button" className="back" onClick={onBack}>
-          <Icon shape="back" />
-          {back}
-        </button>
+        <div className="top">
+          <button type="button" className="back" onClick={onBack}>
+            <Icon shape="back" />
+            {back}
+          </button>
+          {tool}
+        </div>
       )}
       {notice}
       {children}
@@ -489,7 +501,7 @@ function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, childr
   )
 }
 
-function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
+function Wall({ jar, text, language, notes, query, onQuery, onOpen, actionsOf, empty }: {
   jar: Jar
   text: Messages
   language: Language
@@ -497,9 +509,12 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
   query: string
   onQuery: (query: string) => void
   onOpen: (id: string) => void
+  actionsOf: (note: Note) => RowActions
   empty: ReactNode
 }) {
-  if (!notes.length) return <div className="empty">{empty}</div>
+  const [filled, setFilled] = useState(notes.length > 0)
+  if (notes.length && !filled) setFilled(true)
+  if (!notes.length && !filled) return <div className="empty">{empty}</div>
   const found = notes.filter((note) => mentions(note, query.trim().toLowerCase()))
   const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' })
   return (
@@ -509,23 +524,25 @@ function Wall({ jar, text, language, notes, query, onQuery, onOpen, empty }: {
         <input type="search" aria-label={text.search} placeholder={text.search} value={query} onChange={(event) => onQuery(event.target.value)} />
       </div>
       <ul className="wall">
-        {found.map((note) => (
-          <li key={note.id}>
-            <button type="button" onClick={() => onOpen(note.id)}>
-              <span>
-                <b>{titleOf(note)}</b>
-                {note.match?.about && <small className="known">{[text.kinds[note.match.kind], note.match.about.year, note.match.about.people[0]].filter(Boolean).join(', ')}</small>}
-                {note.waiting && <small className="mark">{note.waiting.refused ? text.notAdded : text.waiting}</small>}
-                {note.unchecked && <small className="mark">{text.pleaseCheck}</small>}
-                {note.state === 'jar' && jar.matchSource && !note.match && !note.waiting && <small className="mark">{text.whichOne[jar.matchSource]}</small>}
-                <small>{settledOn(note, text, language) ?? `${firstName(note.author)}, ${month.format(new Date(note.createdAt))}`}</small>
-              </span>
-              {note.match?.about?.poster && <Cover kind={note.match.kind} poster={note.match.about.poster} lazy />}
-            </button>
-          </li>
-        ))}
+        <AnimatePresence initial={false} onExitComplete={() => setFilled(notes.length > 0)}>
+          {found.map((note) => (
+            <SwipeRow key={note.id} {...(note.waiting ? {} : actionsOf(note))}>
+              <button type="button" onClick={() => onOpen(note.id)}>
+                <span>
+                  <b>{titleOf(note)}</b>
+                  {note.match?.about && <small className="known">{[text.kinds[note.match.kind], note.match.about.year, note.match.about.people[0]].filter(Boolean).join(', ')}</small>}
+                  {note.waiting && <small className="mark">{note.waiting.refused ? text.notAdded : text.waiting}</small>}
+                  {note.unchecked && <small className="mark">{text.pleaseCheck}</small>}
+                  {note.state === 'jar' && jar.matchSource && !note.match && !note.waiting && <small className="mark">{text.whichOne[jar.matchSource]}</small>}
+                  <small>{settledOn(note, text, language) ?? `${firstName(note.author)}, ${month.format(new Date(note.createdAt))}`}</small>
+                </span>
+                {note.match?.about?.poster && <Cover kind={note.match.kind} poster={note.match.about.poster} lazy />}
+              </button>
+            </SwipeRow>
+          ))}
+        </AnimatePresence>
       </ul>
-      {!found.length && <p className="empty">{text.notFound}</p>}
+      {notes.length > 0 && !found.length && <p className="empty">{text.notFound}</p>}
     </>
   )
 }
@@ -544,18 +561,13 @@ const NEXT_STATES: Record<State, State[]> = {
   done: [],
 }
 
-function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMatch, onPlace, onComment, onRoute, onCheck, onAgain, onSettle }: {
+function NoteDetail({ text, language, note, choosable, photos, onComment, onCheck, onAgain, onSettle }: {
   text: Messages
   language: Language
-  jar: Jar
   note: Note
   choosable: boolean
   photos: ReactNode
-  onEdit: () => void
-  onMatch: () => void
-  onPlace: () => void
   onComment: () => void
-  onRoute: (change: NoteChange) => void
   onCheck: () => void
   onAgain: (copy: NewNote) => void
   onSettle: (next: State) => void
@@ -592,28 +604,6 @@ function NoteDetail({ text, language, jar, note, choosable, photos, onEdit, onMa
         <button type="button" className="quiet" onClick={onComment}>
           {note.comment ? text.editComment : text.addComment}
         </button>
-      )}
-      {(note.state === 'open' || note.state === 'jar') && (
-        <details className="edit" onToggle={({ currentTarget }) => currentTarget.open && currentTarget.scrollIntoView({ block: 'nearest' })}>
-          <summary>
-            {text.edit}
-            <Icon shape="more" />
-          </summary>
-          {jar.matchSource && (
-            <button type="button" className="quiet" onClick={onMatch}>
-              {note.match ? text.otherMatch : text.whichOne[jar.matchSource]}
-            </button>
-          )}
-          {jar.places && (
-            <button type="button" className="quiet" onClick={onPlace}>
-              {note.place ? text.changePlace : text.addPlace}
-            </button>
-          )}
-          <button type="button" className="quiet" onClick={onEdit}>
-            {text.editText}
-          </button>
-          {jar.routes && <RouteFile text={text} title={titleOf(note)} place={note.place ?? undefined} route={note.route ?? undefined} onEdit={(change) => (!change.noRoute || confirm(text.reallyRemoveRoute)) && onRoute(change)} />}
-        </details>
       )}
       <div className="outcomes">
         {NEXT_STATES[note.state].filter((next) => next !== 'open' || choosable).map((next) => (
@@ -815,17 +805,44 @@ function DetailFields({ text, jar, details, onChange }: { text: Messages; jar: J
   )
 }
 
-function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
+function EditNote({ text, language, jar, note, onEdit }: { text: Messages; language: Language; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
   const [before] = useState(note)
   const [change, setChange] = useState<NoteChange>({})
+  const [changing, setChanging] = useState<'place' | 'match'>()
+  const [mapVersion, setMapVersion] = useState(0)
   const field = useRef<HTMLTextAreaElement>(null)
   const now = { ...before, ...change }
+  const place = now.place ?? undefined
+  const route = now.route ?? undefined
+  const staying = now.jar === jar.id
 
-  function save() {
+  function move(id: Jar['id']) {
+    setChanging(undefined)
+    setChange({ ...change, jar: id, place: undefined, noPlace: undefined, route: undefined, noRoute: undefined })
+  }
+
+  function changeRoute(chosen: NoteChange) {
+    if (chosen.noRoute && !confirm(text.reallyRemoveRoute)) return
+    setChange({ ...change, route: undefined, noRoute: undefined, ...(chosen.noRoute && !before.route ? {} : chosen), ...(chosen.place && { noPlace: undefined }) })
+    setMapVersion(mapVersion + 1)
+    setChanging(place || chosen.place ? 'place' : undefined)
+  }
+
+  function removePlace() {
+    setChange({ ...change, place: undefined, noPlace: before.place ? true : undefined })
+    setChanging(undefined)
+  }
+
+  function save(match?: TitleRef) {
     if (!now.title.trim()) return field.current?.focus()
     const target = JARS.find(({ id }) => id === change.jar)
     if (target && !target.places && (note.place || note.route) && !confirm(text.losesOnMove)) return
-    onEdit(before.versions && ('title' in change || 'text' in change) ? { title: now.title, text: now.text, ...change } : change)
+    onEdit({
+      ...(before.versions && ('title' in change || 'text' in change) && { title: now.title, text: now.text }),
+      ...change,
+      ...(change.place && { place: { ...change.place, name: change.place.name.trim() || now.title } }),
+      ...(match && { match }),
+    })
   }
 
   return (
@@ -837,11 +854,35 @@ function EditNote({ text, jar, note, onEdit }: { text: Messages; jar: Jar; note:
           <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
         </div>
       )}
-      {note.state === 'jar' && (
-        <JarPick text={text} label={text.jar} value={now.jar} onPick={({ id }) => setChange({ ...change, jar: id })} />
-      )}
+      {note.state === 'jar' && <JarPick text={text} label={text.jar} value={now.jar} onPick={({ id }) => move(id)} />}
       <DetailFields text={text} jar={jar} details={now} onChange={(added) => setChange({ ...change, ...added })} />
-      <button type="button" className="primary" onClick={save}>
+      {changing === 'place' && (
+        <section className="placing">
+          <PlaceFields key={mapVersion} text={text} language={language} title={now.title} place={place} route={route} onPlace={(chosen) => setChange({ ...change, place: chosen, noPlace: undefined })} />
+        </section>
+      )}
+      {changing === 'match' && jar.matchSource && <SearchMatch text={text} language={language} source={jar.matchSource} title={now.title} onPick={save} />}
+      {staying && (
+        <div className="extras">
+          {jar.matchSource && changing !== 'match' && (
+            <button type="button" onClick={() => setChanging('match')}>
+              {note.match ? text.otherMatch : text.whichOne[jar.matchSource]}
+            </button>
+          )}
+          {jar.places && changing !== 'place' && (
+            <button type="button" onClick={() => setChanging('place')}>
+              {place ? text.changePlace : text.addPlace}
+            </button>
+          )}
+          {place && (
+            <button type="button" onClick={removePlace}>
+              {text.removePlace}
+            </button>
+          )}
+          {jar.routes && <RouteFile text={text} title={now.title} place={place} route={route} onEdit={changeRoute} />}
+        </div>
+      )}
+      <button type="button" className="primary" onClick={() => save()}>
         {text.save}
       </button>
     </>
@@ -863,13 +904,12 @@ function EditComment({ text, note, onEdit }: { text: Messages; note: Note; onEdi
   )
 }
 
-function MatchNote({ text, language, jar, note, onEdit }: { text: Messages; language: Language; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
-  const [typed, setTyped] = useState(note.title)
+function SearchMatch({ text, language, source, title, onPick }: { text: Messages; language: Language; source: NonNullable<Jar['matchSource']>; title: string; onPick: (match: TitleRef) => void }) {
+  const [typed, setTyped] = useState(title)
   return (
     <>
-      <h1>{jar.matchSource && text.whichOne[jar.matchSource]}</h1>
       <input type="search" aria-label={text.search} value={typed} onChange={(event) => setTyped(event.target.value)} />
-      {jar.matchSource && <Matches text={text} language={language} source={jar.matchSource} typed={typed} onPick={(match) => onEdit({ match })} />}
+      <Matches text={text} language={language} source={source} typed={typed} onPick={onPick} />
     </>
   )
 }

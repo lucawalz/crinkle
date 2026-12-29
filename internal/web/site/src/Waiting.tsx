@@ -1,6 +1,8 @@
+import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import { screenshotAddress, type Idea, type Note, type PickedIdea, type WaitingShare } from './api.ts'
 import { Icon } from './Icon.tsx'
+import { SwipeRow } from './SwipeRow.tsx'
 import { JarPick } from './JarPick.tsx'
 import type { Jar } from './jars.ts'
 import { firstName, type Language, type Messages } from './messages.ts'
@@ -18,24 +20,26 @@ function nameOf(share: WaitingShare, text: Messages, language: Language): string
   return /instagram\.com$/.test(URL.parse(share.link)?.hostname ?? '') ? text.sharedReel : share.link
 }
 
-export function WaitingList({ text, language, shares, onOpen }: { text: Messages; language: Language; shares: WaitingShare[]; onOpen: (id: number) => void }) {
+export function WaitingList({ text, language, shares, onOpen, onDiscard }: { text: Messages; language: Language; shares: WaitingShare[]; onOpen: (id: number) => void; onDiscard: (id: number) => false | Promise<boolean> }) {
   const day = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long' })
   return (
     <>
       <h1>{text.waitingForYou}</h1>
       {!shares.length && <p className="empty">{text.nothingWaits}</p>}
       <ul className="wall waiting">
-        {shares.map((share) => (
-          <li key={share.id}>
-            <button type="button" onClick={() => onOpen(share.id)}>
-              <span>
-                <b>{nameOf(share, text, language)}</b>
-                <small className="mark">{share.reading ? text.stillReading : share.ideas.length ? text.ideasFound(share.ideas.length) : text.nothingRecognised}</small>
-                <small>{`${firstName(share.author)}, ${day.format(new Date(share.createdAt))}`}</small>
-              </span>
-            </button>
-          </li>
-        ))}
+        <AnimatePresence initial={false}>
+          {shares.map((share) => (
+            <SwipeRow key={share.id} right={[{ shape: 'binned', label: text.discard, leaves: true, onPick: () => onDiscard(share.id) }]}>
+              <button type="button" onClick={() => onOpen(share.id)}>
+                <span>
+                  <b>{nameOf(share, text, language)}</b>
+                  <small className="mark">{share.reading ? text.stillReading : share.ideas.length ? text.ideasFound(share.ideas.length) : text.nothingRecognised}</small>
+                  <small>{`${firstName(share.author)}, ${day.format(new Date(share.createdAt))}`}</small>
+                </span>
+              </button>
+            </SwipeRow>
+          ))}
+        </AnimatePresence>
       </ul>
     </>
   )

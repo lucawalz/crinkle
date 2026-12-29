@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { findPlaces, isOnMap, locatePlace, titleOf, type Note, type NoteChange, type Place, type Position, type Route } from './api.ts'
+import { findPlaces, isOnMap, locatePlace, titleOf, type Note, type Place, type Position, type Route } from './api.ts'
 import Skeleton from 'react-loading-skeleton'
 import { JARS, TYPING_PAUSES_MS, type Jar } from './jars.ts'
 import type { View } from './map.ts'
@@ -215,26 +215,6 @@ export function PlaceFields({ text, language, title, start = '', place, route, o
         <p className="hint">{place ? name.trim() || title : text.pinHint}</p>
         <PlaceMap text={text} language={language} place={place} route={route} onPin={(position) => onPlace({ name, ...position })} />
       </FoundPlaces>
-    </>
-  )
-}
-
-export function EditPlace({ text, language, note, onEdit }: { text: Messages; language: Language; note: Note; onEdit: (change: NoteChange) => void }) {
-  const [place, setPlace] = useState(note.place ?? undefined)
-  return (
-    <>
-      <h1>{text.place}</h1>
-      <PlaceFields text={text} language={language} title={note.title} place={place} onPlace={setPlace} />
-      {place && (
-        <button type="button" className="primary" onClick={() => onEdit({ place: { ...place, name: place.name.trim() || note.title } })}>
-          {text.save}
-        </button>
-      )}
-      {note.place && (
-        <button type="button" className="quiet" onClick={() => onEdit({ noPlace: true })}>
-          {text.removePlace}
-        </button>
-      )}
     </>
   )
 }
