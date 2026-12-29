@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { changeOf, keepChange, keepWaiting, rememberNotes, waitingNotes } from './waiting.ts'
-import { App, RETRY_AFTER_MS, UNDO_MS } from './App.tsx'
+import { App, REFRESH_AFTER_MS, RETRY_AFTER_MS, UNDO_MS } from './App.tsx'
 import type { Note, NoteChange, Route } from './api.ts'
 import { readRoute } from './gpx.ts'
 import { TYPING_PAUSES_MS } from './jars.ts'
@@ -454,20 +454,6 @@ test('the app opens with the last known notes while loading and without a connec
   expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
 })
 
-test('notes from an earlier visit are marked as possibly out of date until loading works again', async () => {
-  render(<App />)
-  await screen.findByText('2 notes')
-  expect(screen.queryByText('These notes may be out of date.')).toBeNull()
-  cleanup()
-  answers['GET /api/notes'] = 'offline'
-  render(<App />)
-  expect(await screen.findByText('These notes may be out of date.')).toBeTruthy()
-  holds(lighthouse)
-  await press(/Try again/)
-  expect(await screen.findByText('1 note')).toBeTruthy()
-  expect(screen.queryByText('These notes may be out of date.')).toBeNull()
-})
-
 test('notes stored by another version of the app are not shown', async () => {
   render(<App />)
   await screen.findByText('2 notes')
@@ -727,6 +713,25 @@ test('a waiting note is sent again after a while, and one that keeps failing doe
   sent = []
   await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS)
   await vi.waitFor(() => expect(sent.map(({ content }) => content.title)).toEqual(['Ramen', 'Curry']))
+})
+
+test('an open app picks up new notes and shares by itself and stays quiet while that fails', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  holds(lighthouse)
+  render(<App />)
+  await press('See all notes')
+  expect(listed()).toEqual(['Der Leuchtturm'])
+  answers['GET /api/notes'] = { status: 500 }
+  await vi.advanceTimersByTimeAsync(REFRESH_AFTER_MS)
+  expect(listed()).toEqual(['Der Leuchtturm'])
+  expect(screen.queryByRole('alert')).toBeNull()
+  holds(lighthouse, moon)
+  await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS)
+  await vi.waitFor(() => expect(listed()).toEqual(['Der Leuchtturm', 'Papiermond']))
+  answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
+  await vi.advanceTimersByTimeAsync(REFRESH_AFTER_MS)
+  await press('To the jar')
+  expect(await screen.findByRole('button', { name: /waiting/ })).toBeTruthy()
 })
 
 test('a waiting note thrown away while another is being sent is not sent', async () => {

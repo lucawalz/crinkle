@@ -52,7 +52,8 @@ notifyManager.setScheduler(queueMicrotask)
 onlineManager.setOnline(navigator.onLine)
 
 const SLOW_START_MS = 4000
-export const RETRY_AFTER_MS = 30_000
+export const RETRY_AFTER_MS = 10_000
+export const REFRESH_AFTER_MS = 60_000
 const READING_CHECK_MS = 4000
 export const UNDO_MS = 6000
 
@@ -132,7 +133,7 @@ function Crinkle() {
     initialData: knownShared,
     refetchInterval: ({ state: { data, status } }) => {
       const unsent = waiting.some(({ person, refused }) => person.id === data?.person.id && !refused)
-      return data && (!data.notes || status === 'error' || unsent) ? RETRY_AFTER_MS : false
+      return data ? (!data.notes || status === 'error' || unsent ? RETRY_AFTER_MS : REFRESH_AFTER_MS) : false
     },
   })
   const person = shared?.person
@@ -146,7 +147,7 @@ function Crinkle() {
       return now
     },
     enabled: Boolean(person),
-    refetchInterval: ({ state: { data } }) => (data?.some(({ reading }) => reading) ? READING_CHECK_MS : false),
+    refetchInterval: ({ state: { data } }) => (data?.some(({ reading }) => reading) ? READING_CHECK_MS : REFRESH_AFTER_MS),
   })
 
   const settled = shared ? Boolean(shared.notes) || Boolean(loadError) : isFetched
@@ -346,7 +347,6 @@ function Crinkle() {
           language={language}
           loaded={notes !== undefined}
           offline={!notes && loadError ? explain(text, loadError) : undefined}
-          outdated={Boolean(notes && loadError)}
           onRetry={() => void refetch()}
           notes={[...ownWaiting, ...(notes ?? []).map((note) => inLanguage(note, language))]}
           shares={shares}
