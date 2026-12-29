@@ -79,7 +79,7 @@ type Props = {
   onDraw: (jar: Jar, streamingOnly: boolean, folded?: Note, author?: string) => Promise<Note | undefined>
   onDrawEnd: () => void
   onOpened: (note: Note) => void
-  onSettle: (note: Note, next: State, done?: () => void) => Promise<boolean>
+  onSettle: (note: Note, next: State, done?: () => void) => false | Promise<boolean>
   onAdd: (note: NewNote, done: () => void) => void
   onDiscard: (id: string) => void
   onEdit: (id: string, change: NoteChange, done: () => void) => void

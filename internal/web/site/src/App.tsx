@@ -291,7 +291,8 @@ function Crinkle() {
     leave()
   }
 
-  function settle(note: Note, next: State, done?: () => void): Promise<boolean> {
+  function settle(note: Note, next: State, done?: () => void): false | Promise<boolean> {
+    if (next === 'binned' && (note.photos.length > 0 || note.comment) && !confirm(text.reallyBinMemory)) return false
     return run(
       () => settleNote(note, next),
       (saved) => {

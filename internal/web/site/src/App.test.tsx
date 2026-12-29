@@ -1519,6 +1519,21 @@ test('a swiped note comes back when saving fails, and the last one leaves an emp
   expect(await screen.findByText('Nothing in here yet.')).toBeTruthy()
 })
 
+test('throwing away a note with a comment or photos asks first', async () => {
+  const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', ask)
+  holds({ ...moon, comment: 'Wunderbar' })
+  answers[settleMoon] = { status: 200, body: { ...binnedMoon, comment: 'Wunderbar' } }
+  render(<App />)
+  await press('See all notes')
+  await swiped('Papiermond', 'Throw away')
+  expect(sent).toEqual([])
+  expect(listed()).toEqual(['Papiermond'])
+  await swiped('Papiermond', 'Throw away')
+  expect(await screen.findByText('Nothing in here yet.')).toBeTruthy()
+  expect(ask).toHaveBeenCalledTimes(2)
+})
+
 test('swiping offers the pen in the jar and only the way back in the bin', async () => {
   holds(lighthouse, binnedMoon)
   answers[settleMoon] = { status: 200, body: moon }
