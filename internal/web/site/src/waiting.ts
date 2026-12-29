@@ -1,10 +1,12 @@
-import type { NewNote, Note, Person, Refusal } from './api.ts'
+import type { NewNote, Note, NoteChange, Person, Refusal } from './api.ts'
 
 const WAITING = 'waiting-notes'
 const PERSON = 'person'
 const NOTES = 'notes'
 const BUILD = import.meta.url
 const DRAFTS = 'draft'
+const CHANGES = 'unsaved-changes'
+const WRITER = 'writer'
 const SEEN_NEWS = 'seen-news'
 
 export type WaitingNote = { person: Person; createdAt: string; note: NewNote; refused?: Refusal }
@@ -12,6 +14,8 @@ export type WaitingNote = { person: Person; createdAt: string; note: NewNote; re
 export type Draft = Pick<Note, 'title' | 'text' | 'link'> & Pick<NewNote, 'place'>
 
 type Drafts = Partial<Record<Note['jar'], Draft>>
+
+type Changes = Record<string, NoteChange>
 
 function read<Value>(key: string): Value | undefined {
   try {
@@ -45,6 +49,8 @@ export function knownPerson(): Person | undefined {
 }
 
 export function rememberPerson(person: Person) {
+  if ((read<number>(WRITER) ?? person.id) !== person.id) forgetDrafts()
+  write(WRITER, person.id)
   write(PERSON, person)
 }
 
@@ -55,6 +61,9 @@ export function knownNotes(): Note[] | undefined {
 
 export function rememberNotes(notes: Note[]) {
   write(NOTES, { build: BUILD, notes })
+  const changes = Object.entries(read<Changes>(CHANGES) ?? {})
+  const kept = changes.filter(([form]) => notes.some(({ id }) => form.endsWith(id)))
+  if (kept.length < changes.length) write(CHANGES, Object.fromEntries(kept))
 }
 
 export function forgetPerson() {
@@ -78,8 +87,24 @@ export function keepDraft(jar: Note['jar'], draft?: Draft) {
   write(DRAFTS, { ...read<Drafts>(DRAFTS), [jar]: draft })
 }
 
+export function hasDraft(jar: Note['jar']): boolean {
+  const { title, text, link, place } = draftOf(jar)
+  return Boolean((title + text + link).trim() || place)
+}
+
 export function forgetDrafts() {
   forget(DRAFTS)
+  forget(CHANGES)
+}
+
+export function changeOf(form: string): NoteChange {
+  return read<Changes>(CHANGES)?.[form] ?? {}
+}
+
+export function keepChange(form: string, change: NoteChange = {}) {
+  const kept = Object.keys(change).length ? change : undefined
+  const changes = { ...read<Changes>(CHANGES), [form]: kept }
+  if (!write(CHANGES, changes)) write(CHANGES, { ...changes, [form]: { ...kept, route: undefined } })
 }
 
 export function waitingNotes(): WaitingNote[] {

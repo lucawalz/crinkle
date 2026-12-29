@@ -39,7 +39,7 @@ import type { Jar } from './jars.ts'
 import { browserLanguage, explainRefusal, messages, type Messages } from './messages.ts'
 import { shrink } from './shrink.ts'
 import { endStart } from './start.ts'
-import { asNote, forgetDrafts, forgetPerson, keepWaiting, knownNotes, knownPerson, markRefused, rememberNotes, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
+import { asNote, forgetDrafts, forgetPerson, keepDraft, keepWaiting, knownNotes, knownPerson, markRefused, rememberNotes, rememberPerson, stopWaiting, waitingNotes } from './waiting.ts'
 import { markNewsSeen, unseenNews } from './news.ts'
 import { WhatsNew } from './WhatsNew.tsx'
 
@@ -280,7 +280,7 @@ function Crinkle() {
     } catch (error) {
       const refused = refusalOf(error)
       if (refused) stopWaiting(note.id)
-      if (kept && error instanceof SignedOutError) forgetDrafts()
+      if (kept && error instanceof SignedOutError) keepDraft(note.jar)
       if (!kept || refused || error instanceof SignedOutError) throw error
     }
   }

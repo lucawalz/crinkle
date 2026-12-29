@@ -20,7 +20,7 @@ import { SharePage, WaitingList } from './Waiting.tsx'
 import { usePaper } from './usePaper.ts'
 import { slideIn, type Move } from './slide.ts'
 import { useTrail } from './trail.ts'
-import { draftOf, keepDraft, type Draft } from './waiting.ts'
+import { changeOf, draftOf, hasDraft, keepChange, keepDraft, type Draft } from './waiting.ts'
 import { NewsList } from './WhatsNew.tsx'
 import { newsVersions } from './news.ts'
 import { useUploads } from './uploads.ts'
@@ -278,7 +278,8 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
       setFront(into)
       goBack(origin)
     }
-    const leave = (from: Jar) => {
+    const leave = (from: Jar, hasRoute: boolean) => {
+      if ((hasRoute || hasDraft(from.id)) && !confirm(text.reallyDiscardUnsaved)) return
       keepDraft(from.id)
       back(origin)
     }
@@ -287,8 +288,8 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         text={text}
         language={language}
         jar={page.jar}
-        frame={(into, form) => (
-          <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => leave(into)}>
+        frame={(into, form, hasRoute) => (
+          <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => leave(into, hasRoute)}>
             {form}
           </Screen>
         )}
@@ -342,6 +343,12 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
 
   if (note && (page.at === 'edit' || page.at === 'comment')) {
     const Form = page.at === 'edit' ? EditNote : EditComment
+    const draft = `${page.at} ${note.id}`
+    const cancel = (unsaved: boolean) => {
+      if (unsaved && !confirm(text.reallyDiscardUnsaved)) return
+      keepChange(draft)
+      back(detailOf(note))
+    }
     return (
       <Form
         key={note.id}
@@ -349,12 +356,18 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
         language={language}
         jar={jar}
         note={note}
-        frame={(into, form) => (
-          <Screen paper={colorOf(note.author, into)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => back(detailOf(note))}>
+        draft={draft}
+        frame={(into, form, unsaved) => (
+          <Screen paper={colorOf(note.author, into)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => cancel(unsaved)}>
             {form}
           </Screen>
         )}
-        onEdit={(change) => onEdit(note.id, change, () => goBack(detailOf(note)))}
+        onEdit={(change) =>
+          onEdit(note.id, change, () => {
+            keepChange(draft)
+            goBack(detailOf(note))
+          })
+        }
       />
     )
   }
@@ -673,7 +686,7 @@ function NoteSheet({ text, language, note }: { text: Messages; language: Languag
   )
 }
 
-function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages; language: Language; jar: Jar; frame: (jar: Jar, form: ReactNode) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
+function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages; language: Language; jar: Jar; frame: (jar: Jar, form: ReactNode, hasRoute: boolean) => ReactNode; onAdd: (note: NewNote, into: Jar) => void }) {
   const [jar, setJar] = useState(first)
   const [routes, setRoutes] = useState<Partial<Record<Jar['id'], Route>>>({})
   const compose = useRef<HTMLDivElement>(null)
@@ -691,6 +704,7 @@ function AddNote({ text, language, jar: first, frame, onAdd }: { text: Messages;
       <JarPick text={text} label={text.allJars} value={jar.id} onPick={setJar} />
       <NewSheet key={jar.id} text={text} language={language} jar={jar} route={routes[jar.id]} onRoute={(route) => setRoutes({ ...routes, [jar.id]: route })} onAdd={onAdd} />
     </div>,
+    Boolean(routes[jar.id]),
   )
 }
 
@@ -816,17 +830,34 @@ function DetailFields({ text, jar, details, onChange }: { text: Messages; jar: J
   )
 }
 
-type EditProps = { text: Messages; language: Language; jar: Jar; note: Note; frame: (into: Jar['id'], form: ReactNode) => ReactNode; onEdit: (change: NoteChange) => void }
+type EditProps = { text: Messages; language: Language; jar: Jar; note: Note; draft: string; frame: (into: Jar['id'], form: ReactNode, unsaved: boolean) => ReactNode; onEdit: (change: NoteChange) => void }
 
-function EditNote({ text, language, jar, note, frame, onEdit }: EditProps) {
+function changedIn(before: Note, change: NoteChange): NoteChange {
+  return Object.fromEntries(Object.entries(change).filter(([field, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(before[field as keyof Note])))
+}
+
+function useChange(before: Note, draft: string) {
+  const [restored] = useState(() => {
+    const { jar, ...change } = changeOf(draft)
+    return changedIn(before, before.state === 'jar' ? { jar, ...change } : change)
+  })
+  const [change, setChange] = useState(restored)
+  const write = (next: NoteChange) => {
+    setChange(next)
+    keepChange(draft, changedIn(before, next))
+  }
+  return { change, write, isRestored: Object.keys(restored).length > 0, unsaved: Object.keys(changedIn(before, change)).length > 0 }
+}
+
+function EditNote({ text, language, jar, note, draft, frame, onEdit }: EditProps) {
   const [before] = useState(note)
-  const [change, setChange] = useState<NoteChange>({})
-  const [changing, setChanging] = useState<'place' | 'match'>()
+  const { change, write: setChange, isRestored, unsaved } = useChange(before, draft)
+  const [changing, setChanging] = useState<'place' | 'match' | undefined>(change.place && 'place')
   const [mapVersion, setMapVersion] = useState(0)
   const field = useRef<HTMLTextAreaElement>(null)
   const now = { ...before, ...change }
-  const place = now.place ?? undefined
-  const route = now.route ?? undefined
+  const place = (!change.noPlace && now.place) || undefined
+  const route = (!change.noRoute && now.route) || undefined
   const staying = now.jar === jar.id
 
   function move(id: Jar['id']) {
@@ -861,6 +892,7 @@ function EditNote({ text, language, jar, note, frame, onEdit }: EditProps) {
   return frame(
     now.jar,
     <>
+      {isRestored && <p className="hint">{text.unsavedBack}</p>}
       {note.match?.about?.title ? (
         <h1>{note.match.about.title}</h1>
       ) : (
@@ -900,22 +932,27 @@ function EditNote({ text, language, jar, note, frame, onEdit }: EditProps) {
         {text.save}
       </button>
     </>,
+    unsaved,
   )
 }
 
-function EditComment({ text, jar, note, frame, onEdit }: EditProps) {
-  const [comment, setComment] = useState(note.comment)
+function EditComment({ text, jar, note, draft, frame, onEdit }: EditProps) {
+  const [before] = useState(note)
+  const { change, write, isRestored, unsaved } = useChange(before, draft)
+  const { comment = before.comment } = change
   return frame(
     jar.id,
     <>
+      {isRestored && <p className="hint">{text.unsavedBack}</p>}
       <label>
         {text.comment}
-        <textarea rows={6} autoFocus value={comment} onChange={(event) => setComment(event.target.value)} />
+        <textarea rows={6} autoFocus value={comment} onChange={(event) => write({ comment: event.target.value })} />
       </label>
       <button type="button" className="primary" onClick={() => onEdit({ comment })}>
         {text.save}
       </button>
     </>,
+    unsaved,
   )
 }
 

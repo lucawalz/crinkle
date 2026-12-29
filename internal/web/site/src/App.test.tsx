@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { keepWaiting, rememberNotes, waitingNotes } from './waiting.ts'
+import { changeOf, keepChange, keepWaiting, rememberNotes, waitingNotes } from './waiting.ts'
 import { App, RETRY_AFTER_MS, UNDO_MS } from './App.tsx'
-import type { Note, Route } from './api.ts'
+import type { Note, NoteChange, Route } from './api.ts'
 import { readRoute } from './gpx.ts'
 import { TYPING_PAUSES_MS } from './jars.ts'
 import { bowlOf } from './pile.ts'
@@ -560,7 +560,9 @@ test.each(['signing out', 'an ended session'])('%s removes the notes and the per
   await vi.waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toMatch(/Alex|Papiermond/))
 })
 
-test('an idea being typed survives an ended session and is dropped on cancel', async () => {
+test('an idea being typed survives an ended session and is dropped on cancel only after asking', async () => {
+  const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', ask)
   render(<App />)
   await press('New idea')
   await write('Idea', 'Ramen')
@@ -571,10 +573,117 @@ test('an idea being typed survives an ended session and is dropped on cancel', a
   answers['GET /api/me'] = signedIn
   render(<App />)
   await press('New idea')
+  await press(/Cancel/)
   expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('Ramen')
   await press(/Cancel/)
   await press('New idea')
   expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe('')
+  await press(/Cancel/)
+  expect(ask).toHaveBeenCalledTimes(2)
+})
+
+const editLighthouse = async () => {
+  render(<App />)
+  await press('See all notes')
+  await press(/Der Leuchtturm/)
+  await press('Edit')
+}
+const title = () => screen.getByLabelText<HTMLTextAreaElement>('Idea').value
+const editRequest = `PATCH /api/notes/${lighthouse.id}`
+
+test.each(['while saving', 'on returning to the app'])('an edit survives a session that ended %s and is gone once saved', async (when) => {
+  await editLighthouse()
+  expect(screen.queryByText('Your unsaved changes are back.')).toBeNull()
+  await write('Idea', 'Leuchtfeuer')
+  if (when === 'while saving') {
+    answers[editRequest] = signedOut
+    await press('Save')
+  } else {
+    answers['GET /api/me'] = signedOut
+    comeBack()
+  }
+  await screen.findByRole('link', { name: 'Sign in with Google' })
+  cleanup()
+  answers['GET /api/me'] = signedIn
+  answers[editRequest] = { status: 200, body: { ...lighthouse, title: 'Leuchtfeuer' } }
+  await editLighthouse()
+  expect(title()).toBe('Leuchtfeuer')
+  expect(screen.getByText('Your unsaved changes are back.')).toBeTruthy()
+  await press('Save')
+  await press('Edit')
+  expect(sent.at(-1)).toEqual({ request: editRequest, content: { title: 'Leuchtfeuer' } })
+  expect(screen.queryByText('Your unsaved changes are back.')).toBeNull()
+})
+
+test('cancelling an edit asks before dropping it, the back gesture keeps it', async () => {
+  const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal('confirm', ask)
+  await editLighthouse()
+  await write('Idea', 'Leuchtfeuer')
+  history.back()
+  await press('Edit')
+  expect(ask).not.toHaveBeenCalled()
+  expect(title()).toBe('Leuchtfeuer')
+  await press('Cancel')
+  expect(title()).toBe('Leuchtfeuer')
+  await press('Cancel')
+  await press('Edit')
+  expect(title()).toBe('Der Leuchtturm')
+  await press('Cancel')
+  expect(ask).toHaveBeenCalledTimes(2)
+})
+
+test('an unsaved comment comes back', async () => {
+  holds({ ...doneMoon, comment: 'Wunderbar' })
+  render(<App />)
+  await press('See all notes')
+  await press('Memories')
+  await press(/Papiermond/)
+  await press('Edit comment')
+  await write('Comment', 'Wunderbar und lang')
+  history.back()
+  await press('Edit comment')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Comment').value).toBe('Wunderbar und lang')
+})
+
+test('a removed place stays removed in an edit that comes back', async () => {
+  holds(trip)
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  await press('Edit')
+  await press('Remove the place')
+  history.back()
+  await press('Edit')
+  await screen.findByText('Your unsaved changes are back.')
+  expect(screen.getByRole('button', { name: 'Add a place' })).toBeTruthy()
+})
+
+test.each(['signing out', 'another person signing in', 'the note being gone'])('an unsaved edit does not outlive %s', async (how) => {
+  render(<App />)
+  await screen.findByText('2 notes')
+  const form = `edit ${lighthouse.id}`
+  keepChange(form, { title: 'Leuchtfeuer' })
+  if (how === 'signing out') {
+    await press('Account')
+    await press('Sign out')
+  } else {
+    if (how === 'the note being gone') holds(moon)
+    else answers['GET /api/me'] = { status: 200, body: { id: 2, name: 'Robin' } }
+    comeBack()
+  }
+  await vi.waitFor(() => expect(changeOf(form)).toEqual({}))
+})
+
+test('an unsaved route too large for the phone is left out, the rest is kept', () => {
+  const setItem = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (value.includes('route')) throw new DOMException('full', 'QuotaExceededError')
+    setItem.call(this, key, value)
+  })
+  const change: NoteChange = { title: 'Seerunde', route: [[[12, 46]]] }
+  keepChange('edit tour', change)
+  expect(changeOf('edit tour')).toEqual({ title: 'Seerunde' })
 })
 
 test('a waiting note is sent again after a while, and one that keeps failing does not hold back others', async () => {
@@ -1960,6 +2069,7 @@ test('after adding from the shelf the jar that got the note is in front', async 
 
 test('every jar keeps its own draft, and cancelling drops only the shown one', async () => {
   const idea = () => screen.getByLabelText<HTMLTextAreaElement>('Idea').value
+  vi.stubGlobal('confirm', () => true)
   render(<App />)
   await press('New idea')
   await press('Eating out')
