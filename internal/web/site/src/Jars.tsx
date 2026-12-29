@@ -506,7 +506,7 @@ function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, tool, 
 
   return (
     <main
-      className={['screen', shelf && 'shelf', paper && 'sheet', blank && 'blank', saved && 'saved'].filter(Boolean).join(' ')}
+      className={['screen', shelf && 'shelf', paper && 'sheet', paper?.endsWith('dark') && 'dark', blank && 'blank', saved && 'saved'].filter(Boolean).join(' ')}
       inert={busy}
       style={paper && ({ '--page': PAPERS[paper].fill, '--ink': PAPERS[paper].ink } as CSSProperties)}
       onClickCapture={({ target }) => {

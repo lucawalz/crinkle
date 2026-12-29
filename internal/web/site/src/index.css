@@ -1090,6 +1090,10 @@ textarea {
   color: var(--ink);
 }
 
+.sheet.dark {
+  --raised: rgb(255 255 255 / 0.12);
+}
+
 .sheet.blank {
   overflow-x: clip;
 }
@@ -1971,7 +1975,7 @@ body:has(.paper.opening) .bar.out {
 
 .wall .row-action.done,
 .wall .row-action.jar {
-  background: #34c759;
+  background: #259b45;
 }
 
 .wall .row-action > span {
