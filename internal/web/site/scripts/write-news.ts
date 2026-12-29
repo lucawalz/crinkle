@@ -39,9 +39,9 @@ export function checkNews(news?: Partial<News> | null): News {
   return { en, de }
 }
 
-async function askClaude(changes: string, attempt = 1): Promise<News> {
+async function askClaude(changes: string, claude = new Anthropic(), attempt = 1): Promise<News> {
   const lines = { type: 'array', items: { type: 'string' } } as const
-  const reply = await new Anthropic().messages.parse({
+  const reply = await claude.messages.parse({
     model: MODEL,
     max_tokens: MAX_TOKENS,
     system: TASK,
@@ -56,7 +56,7 @@ async function askClaude(changes: string, attempt = 1): Promise<News> {
   } catch (error) {
     if (attempt === MOST_ATTEMPTS) throw error
     console.warn(`attempt ${attempt} was refused:`, error)
-    return askClaude(changes, attempt + 1)
+    return askClaude(changes, claude, attempt + 1)
   }
 }
 
