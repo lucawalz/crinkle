@@ -800,6 +800,7 @@ textarea {
 
 .sharing ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
   margin-top: 28px;
   padding: 0;
@@ -822,6 +823,7 @@ textarea {
   border-radius: 14px;
   background: #111;
   color: #fff;
+  font-size: min(1rem, 18px);
   font-weight: 700;
   line-height: 28px;
   text-align: center;
@@ -829,7 +831,7 @@ textarea {
 
 .sharing h2 {
   margin: 0 0 4px;
-  font: 900 1.294rem/28px var(--display);
+  font: 900 min(1.294rem, 9vw)/1.28 var(--display);
 }
 
 .key {
@@ -837,7 +839,7 @@ textarea {
   width: 100%;
   min-height: 52px;
   margin-top: 12px;
-  padding: 0 16px;
+  padding: 8px 16px;
   border-radius: var(--radius);
   background: var(--raised);
 }
@@ -932,6 +934,7 @@ textarea {
 
 .sharing .shortcut {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   margin-top: 12px;
@@ -949,8 +952,7 @@ textarea {
 }
 
 .shortcut span {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 
 .shortcut b,
