@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { photoAddress, type Note } from './api.ts'
 import type { Messages } from './messages.ts'
 import type { ChosenPhoto, Upload } from './uploads.ts'
@@ -79,11 +79,18 @@ export function Photos({ text, note, upload, onOpen, onUpload, onDrop }: {
 
 export function FullPhoto({ text, note, photo, onDelete }: { text: Messages; note: Note; photo: string; onDelete: () => void }) {
   const image = useRef<HTMLImageElement>(null)
+  const [broken, setBroken] = useState(false)
 
   useEffect(() => image.current?.focus({ preventScroll: true }), [])
   return (
     <>
-      <img ref={image} tabIndex={-1} className="photo" src={photoAddress(note.id, photo)} alt={text.photo(note.photos.indexOf(photo) + 1, note.photos.length)} />
+      <div className="photo-frame">
+        {broken ? (
+          <p role="alert">{text.photoUnavailable}</p>
+        ) : (
+          <img ref={image} tabIndex={-1} className="photo" src={photoAddress(note.id, photo)} alt={text.photo(note.photos.indexOf(photo) + 1, note.photos.length)} onError={() => setBroken(true)} />
+        )}
+      </div>
       <button
         type="button"
         className="quiet"

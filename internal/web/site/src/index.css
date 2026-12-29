@@ -1519,10 +1519,17 @@ textarea {
   accent-color: var(--jar);
 }
 
+.photo-frame {
+  display: grid;
+  place-content: center;
+  height: 70dvh;
+  margin: 12px 0;
+}
+
 .photo {
   display: block;
   max-width: 100%;
-  margin: 12px auto;
+  max-height: 70dvh;
   border-radius: 6px;
 }
 

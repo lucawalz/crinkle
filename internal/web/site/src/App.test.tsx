@@ -2473,6 +2473,16 @@ test('a photo opens in full size and is deleted only after asking', async () => 
   expect(screen.getByRole('heading', { name: 'Papiermond' })).toBeTruthy()
 })
 
+test('a photo that cannot load says so and can still be deleted', async () => {
+  holds(photosOfMoon('1'))
+  render(<App />)
+  await openMemory()
+  await press('Photo 1 of 1')
+  fireEvent.error(await screen.findByAltText('Photo 1 of 1'))
+  expect(screen.getByRole('alert').textContent).toBe('This photo cannot be shown right now.')
+  expect(screen.getByRole('button', { name: 'Delete photo' })).toBeTruthy()
+})
+
 test('a note that is not done yet takes no photos', async () => {
   holds(moon)
   render(<App />)
