@@ -54,6 +54,7 @@ type Props = {
   language: Language
   loaded: boolean
   offline?: string
+  outdated: boolean
   onRetry: () => void
   notes: Note[]
   shares: WaitingShare[]
@@ -80,7 +81,7 @@ type Props = {
   onDeletePhoto: (note: string, photo: string, done: () => void) => void
 }
 
-export function Jars({ text, language, loaded, offline, onRetry, notes, shares, onFile, onCreateKey, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, otter, shortcut, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
+export function Jars({ text, language, loaded, offline, outdated, onRetry, notes, shares, onFile, onCreateKey, onAddText, onAddScreenshot, onDiscardShare, notice, busy, account, me, otter, shortcut, clearNotice, onDraw, onDrawEnd, onOpened, onSettle, onAdd, onDiscard, onEdit, onUpload, onDeletePhoto }: Props) {
   const [query, setQuery] = useState('')
   const { page, open: openPage, goBack } = useTrail<Page>({ at: 'shelf' }, moveOf, clearNotice)
   const [front, setFront] = useState(JARS[0])
@@ -125,6 +126,7 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
           text={text}
           loaded={loaded}
           offline={offline}
+          outdated={outdated}
           notes={notes}
           colorOf={colorOf}
           front={front}

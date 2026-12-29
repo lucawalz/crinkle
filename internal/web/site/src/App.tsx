@@ -345,6 +345,7 @@ function Crinkle() {
           language={language}
           loaded={notes !== undefined}
           offline={!notes && loadError ? explain(text, loadError) : undefined}
+          outdated={Boolean(notes && loadError)}
           onRetry={() => void refetch()}
           notes={[...ownWaiting, ...(notes ?? []).map((note) => inLanguage(note, language))]}
           shares={shares}

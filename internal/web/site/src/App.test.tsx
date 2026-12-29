@@ -450,6 +450,20 @@ test('the app opens with the last known notes while loading and without a connec
   expect(screen.getByRole('button', { name: /Ramen/ })).toBeTruthy()
 })
 
+test('notes from an earlier visit are marked as possibly out of date until loading works again', async () => {
+  render(<App />)
+  await screen.findByText('2 notes')
+  expect(screen.queryByText('These notes may be out of date.')).toBeNull()
+  cleanup()
+  answers['GET /api/notes'] = 'offline'
+  render(<App />)
+  expect(await screen.findByText('These notes may be out of date.')).toBeTruthy()
+  holds(lighthouse)
+  await press(/Try again/)
+  expect(await screen.findByText('1 note')).toBeTruthy()
+  expect(screen.queryByText('These notes may be out of date.')).toBeNull()
+})
+
 test('notes stored by another version of the app are not shown', async () => {
   render(<App />)
   await screen.findByText('2 notes')

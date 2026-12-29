@@ -17,6 +17,7 @@ type Props = {
   text: Messages
   loaded: boolean
   offline?: string
+  outdated: boolean
   notes: Note[]
   colorOf: (author: string, jar: Jar['id']) => PaperColor
   front: Jar
@@ -43,7 +44,7 @@ function moveNames(track: HTMLElement, at: number) {
   track.style.transform = `translateX(${-(left + (right - left) * (at - Math.floor(at)))}px)`
 }
 
-export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, waitingShares, onWaiting, onMap, otter, onAccount }: Props) {
+export function Shelf({ text, loaded, offline, outdated, notes, colorOf, front, streamingOnly, onRetry, onFront, onStreamingOnly, onDraw, onDrawEnd, onOpened, onNote, onList, onAdd, onAllJars, waitingShares, onWaiting, onMap, otter, onAccount }: Props) {
   const [out, setOut] = useState(false)
   const [arrivedAt] = useState(front)
   const [area, setArea] = useState(lastArea)
@@ -149,6 +150,12 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
             {text.retry}
           </button>
         </div>
+      )}
+      {outdated && (
+        <button type="button" className="outdated" onClick={onRetry}>
+          <small>{text.outdated}</small>
+          {text.retry}
+        </button>
       )}
       <div
         className="swipe"
