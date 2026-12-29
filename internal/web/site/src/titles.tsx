@@ -132,7 +132,7 @@ function JustWatch({ text }: { text: Messages }) {
 
 export function Credits({ text }: { text: Messages }) {
   return (
-    <div className="account">
+    <div className="account credits">
       <h1>{text.about}</h1>
       <p>{text.titlesFrom}</p>
       <a href={TMDB_SITE} target="_blank" rel="noreferrer">

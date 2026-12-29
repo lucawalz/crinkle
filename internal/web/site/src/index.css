@@ -288,7 +288,9 @@ header nav {
 }
 
 .lists .quiet {
+  min-width: 44px;
   padding: 0;
+  text-align: left;
   color: var(--muted);
 }
 
@@ -475,6 +477,14 @@ header nav {
   padding: 8px 0;
   border-top: 1px solid var(--line);
   text-align: left;
+}
+
+.credits a:has(img) {
+  justify-self: start;
+}
+
+.credits small {
+  margin-bottom: 12px;
 }
 
 .news {
@@ -1245,7 +1255,7 @@ textarea {
   content: ', ';
 }
 
-small a {
+:is(small, .credits) a {
   display: inline-block;
   padding: 13px 0;
   color: inherit;
