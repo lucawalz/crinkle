@@ -1708,7 +1708,8 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dedication > * {
+  #start > img,
+  .dedication :is(img, svg) {
     animation: none;
   }
 }
