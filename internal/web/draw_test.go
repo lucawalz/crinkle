@@ -191,10 +191,8 @@ func TestOtherChangesOfStateAreRefused(t *testing.T) {
 	}
 	first.mustSettle(firstID, "done")
 	first.mustSettle(firstID, "done")
-	for _, state := range []string{"jar", "binned"} {
-		if status, body := first.settle(firstID, state); status != http.StatusConflict {
-			t.Errorf("from done to %s: got %d %q, want 409", state, status, body)
-		}
+	if status, body := first.settle(firstID, "binned"); status != http.StatusConflict {
+		t.Errorf("from done to the bin: got %d %q, want 409", status, body)
 	}
 	for _, id := range []string{unknownID, "one"} {
 		if status, _ := first.settle(id, "done"); status != http.StatusNotFound {

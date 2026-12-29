@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,33 @@ func TestDoingAFreshCopyAddsAnotherMemory(t *testing.T) {
 	if len(notes) != 2 || notes[0].State != "done" || notes[1].State != "done" {
 		t.Errorf("got %+v, want two memories", notes)
 	}
+}
+
+func TestAMemoryGoesBackInTheJarAndKeepsItsCommentAndPhotos(t *testing.T) {
+	_, first, second := memoryOfTwo(t)
+	first.comment(firstID, "Wunderbar")
+	first.mustUpload(firstID, firstPhoto, jpegOf(t, photoWidth, photoHeight))
+	second.mustSettle(firstID, "jar")
+	if waiting := first.wantOnlyNoteIs("jar"); waiting.SettledAt != nil || waiting.Author != "Alex" {
+		t.Errorf("got %+v, want it back as it was", waiting)
+	}
+	if drawn := first.draw(); drawn.ID != firstID {
+		t.Errorf("drew %+v, want the note that was put back", drawn)
+	}
+	first.mustSettle(firstID, "done")
+	memory := second.wantOnlyNoteIs("done")
+	if memory.Comment != "Wunderbar" || !slices.Equal(memory.Photos, []string{firstPhoto}) || memory.SettledAt == nil {
+		t.Errorf("got %+v, want the comment, the photo and a date", memory)
+	}
+}
+
+func TestPuttingBackAMemoryIsRefusedWhileACopyIsInTheJar(t *testing.T) {
+	_, first, second := memoryOfTwo(t)
+	second.mustAdd(secondID, "papiermond")
+	status, body := first.settle(firstID, "jar")
+	wantDuplicateOf(t, "Robin", status, body)
+	second.mustSettle(secondID, "binned")
+	first.mustSettle(firstID, "jar")
 }
 
 func TestABinnedNoteIsRecoverableFor30Days(t *testing.T) {

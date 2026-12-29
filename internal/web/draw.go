@@ -30,7 +30,7 @@ const (
 
 var (
 	allowedBefore = map[string][]string{
-		stateInJar:  {stateOpen, stateBinned},
+		stateInJar:  {stateOpen, stateDone, stateBinned},
 		stateOpen:   {stateInJar},
 		stateDone:   {stateInJar, stateOpen},
 		stateBinned: {stateInJar, stateOpen},
@@ -206,7 +206,7 @@ func (s *server) settleNote(w http.ResponseWriter, r *http.Request) {
 		failRequest(w, r, "find the note to settle", err)
 		return
 	}
-	if stored.State == stateBinned && wanted.State == stateInJar && s.refusedAsDuplicate(w, r, stored) {
+	if (stored.State == stateDone || stored.State == stateBinned) && wanted.State == stateInJar && s.refusedAsDuplicate(w, r, stored) {
 		return
 	}
 	_, err = s.pool.Exec(r.Context(), `
