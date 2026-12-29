@@ -34,5 +34,17 @@
       "Ausgefüllte Zettel sind jetzt markiert und erscheinen in beiden Sprachen.",
       "Neue Freigaben landen in einem eigenen Stapel, und Zettel können jetzt in andere Gläser wechseln."
     ]
+  },
+  "0.7.0": {
+    "en": [
+      "Unsaved edits stay on the phone. The app asks before a note with photos or a comment is thrown away.",
+      "A settled note can be undone. Memories with a comment and photos can go back into the jar.",
+      "Notes can now be swiped both ways. Editing also works on coloured paper, without a line."
+    ],
+    "de": [
+      "Änderungen bleiben auf dem Handy. Vor dem Wegwerfen eines Zettels mit Fotos oder Kommentar fragt die App nach.",
+      "Ein abgelegter Zettel lässt sich rückgängig machen. Erinnerungen mit Kommentar und Fotos kommen zurück ins Glas.",
+      "Zettel lassen sich jetzt in beide Richtungen wischen. Auch auf farbigem Papier könnt ihr ohne Linie bearbeiten."
+    ]
   }
 }
