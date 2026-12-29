@@ -272,7 +272,7 @@ export const messages = {
     discard: 'Verwerfen',
     reallyDiscard: 'Das für euch beide verwerfen?',
     reallyDiscardUnsaved: 'Verwerfen, ohne zu speichern?',
-    unsavedBack: 'Die ungespeicherten Änderungen sind wieder da.',
+    unsavedBack: 'Ungespeichertes ist wieder da.',
     losesOnMove: 'In diesem Glas gibt es keine Orte. Ort und Route vom Zettel entfernen?',
     otherMatch: 'Anderen Treffer wählen',
     kinds: { movie: 'Film', tv: 'Serie', book: 'Buch' },

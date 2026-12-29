@@ -1175,6 +1175,9 @@ textarea {
 
 .compose .hint {
   margin-top: 12px;
+}
+
+.blank .hint {
   text-align: left;
 }
 
