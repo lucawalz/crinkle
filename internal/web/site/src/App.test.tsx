@@ -1206,6 +1206,16 @@ test('swiping offers the pen in the jar and only the way back in the bin', async
   expect(await screen.findByText('The bin is empty.')).toBeTruthy()
 })
 
+test('a jar button that stays does not animate again when the front jar changes', async () => {
+  holds(lighthouse, recipe)
+  render(<App />)
+  await screen.findByText('1 note')
+  await press('Cooking')
+  expect(screen.getByRole('button', { name: 'Draw a note' }).closest('.bar')!.classList.contains('swiped')).toBe(false)
+  await press('Books')
+  expect((await screen.findByRole('button', { name: 'Write the first note' })).closest('.bar')!.classList.contains('swiped')).toBe(true)
+})
+
 test('a share is discarded from the list only after asking', async () => {
   answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
   answers[`DELETE /api/shares/${waitingShare.id}`] = { status: 204 }

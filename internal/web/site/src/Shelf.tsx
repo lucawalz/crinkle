@@ -63,7 +63,9 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
   }
   const { held, open, folded, drawable, offersDraw } = stateOf(front)
   const limited = drawable && front.matchSource === 'titles'
-
+  const middle = offersDraw ? 'hand' : open ? 'open' : loaded && !held.length ? 'first' : undefined
+  const [shown, setShown] = useState({ middle, pops: false })
+  if (middle !== shown.middle) setShown({ middle, pops: shown.pops || front !== arrivedAt })
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -159,19 +161,19 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
       >
         {JARS.map((jar) => {
           const each = stateOf(jar)
-          const shown = [...each.held, ...(each.folded ? [each.folded] : [])]
+          const looks = [...each.held, ...(each.folded ? [each.folded] : [])]
             .sort((a, b) => seedOf(a.id) - seedOf(b.id))
             .slice(0, MOST_BALLS)
             .map(({ id, author }) => ({ id, author, color: colorOf(author, jar.id) }))
           return (
             <section key={jar.id} inert={jar !== front}>
               <h2 className="unseen">{text.jars[jar.id]}</h2>
-              <Bowl looks={shown} size={size} front={jar === front} hooks={jar === front && each.offersDraw ? hooksFor(jar) : undefined} pullRef={pull} />
+              <Bowl looks={looks} size={size} front={jar === front} hooks={jar === front && each.offersDraw ? hooksFor(jar) : undefined} pullRef={pull} />
             </section>
           )
         })}
       </div>
-      <div className={out ? 'bar out' : front === arrivedAt ? 'bar' : 'bar swiped'}>
+      <div className={out ? 'bar out' : shown.pops ? 'bar swiped' : 'bar'}>
         {!out && <IconButton shape="list" label={text.seeAll} onClick={() => onList(front)} />}
         <div>
           {out && <p role="status">{text.pullApart}</p>}
@@ -179,17 +181,16 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
             <button type="button" className="primary" onClick={() => pull.current?.openAny()}>
               {text.unfold}
             </button>
-          ) : offersDraw ? (
+          ) : middle === 'hand' ? (
             <button key="hand" type="button" className="hand" aria-label={folded ? text.unfold : text.drawAny} onClick={() => pull.current?.openAny()}>
               <Icon shape="open" />
             </button>
-          ) : open ? (
+          ) : middle === 'open' && open ? (
             <button key="open" type="button" className="primary" onClick={() => onNote(front, open.id)}>
               {text.openNote}
             </button>
           ) : (
-            loaded &&
-            !held.length && (
+            middle === 'first' && (
               <button key="first" type="button" className="primary" onClick={() => onAdd(true)}>
                 {text.firstNote}
               </button>
