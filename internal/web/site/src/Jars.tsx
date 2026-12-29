@@ -20,7 +20,7 @@ import { Shelf } from './Shelf.tsx'
 import { SharePage, WaitingList } from './Waiting.tsx'
 import { usePaper } from './usePaper.ts'
 import { slideIn, type Move } from './slide.ts'
-import { useTrail } from './trail.ts'
+import { arrive, useTrail } from './trail.ts'
 import { changeOf, draftOf, hasDraft, keepChange, keepDraft, type Draft } from './waiting.ts'
 import { NewsList } from './WhatsNew.tsx'
 import { newsVersions } from './news.ts'
@@ -42,6 +42,11 @@ type Page =
   | { at: 'add'; jar: Jar; origin: Page }
   | { at: 'note' | 'edit' | 'comment'; jar: Jar; id: string; fromMap?: boolean }
   | { at: 'photo'; jar: Jar; id: string; photo: string; fromMap?: boolean }
+
+function Arrival() {
+  useLayoutEffect(arrive, [])
+  return null
+}
 
 const SHEETS = ['add', 'edit', 'comment']
 
@@ -252,6 +257,7 @@ export function Jars({ text, language, loaded, offline, outdated, onRetry, notes
       <Screen notice={notice} busy={busy} back={text.account} onBack={() => back({ at: 'account' })}>
         <Suspense>
           {shortcut && <SharingPage text={text} shortcut={shortcut} onCreateKey={onCreateKey} />}
+          <Arrival />
         </Suspense>
       </Screen>
     )
@@ -292,7 +298,7 @@ export function Jars({ text, language, loaded, offline, outdated, onRetry, notes
         language={language}
         jar={page.jar}
         frame={(into, form, hasRoute) => (
-          <Screen paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => leave(into, hasRoute)}>
+          <Screen heading={text.newIdea} paper={colorOf(me, into.id)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => leave(into, hasRoute)}>
             {form}
           </Screen>
         )}
@@ -338,7 +344,7 @@ export function Jars({ text, language, loaded, offline, outdated, onRetry, notes
 
   if (note && page.at === 'photo' && note.photos.includes(page.photo)) {
     return (
-      <Screen notice={notice} busy={busy} back={text.back} onBack={() => back(detailOf(note))}>
+      <Screen heading={text.photo(note.photos.indexOf(page.photo) + 1, note.photos.length)} notice={notice} busy={busy} back={text.back} onBack={() => back(detailOf(note))}>
         <FullPhoto text={text} note={note} photo={page.photo} onDelete={() => onDeletePhoto(note.id, page.photo, () => goBack(detailOf(note)))} />
       </Screen>
     )
@@ -361,7 +367,7 @@ export function Jars({ text, language, loaded, offline, outdated, onRetry, notes
         note={note}
         draft={draft}
         frame={(into, form, unsaved) => (
-          <Screen paper={colorOf(note.author, into)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => cancel(unsaved)}>
+          <Screen heading={page.at === 'comment' ? text.comment : note.match?.about?.title ? undefined : text.edit} paper={colorOf(note.author, into)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => cancel(unsaved)}>
             {form}
           </Screen>
         )}
@@ -476,7 +482,8 @@ export function Jars({ text, language, loaded, offline, outdated, onRetry, notes
   )
 }
 
-function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, tool, children }: {
+function Screen({ heading, shelf, paper, blank, saved, notice, busy, back, onBack, tool, children }: {
+  heading?: string
   shelf?: boolean
   paper?: PaperColor
   blank?: boolean
@@ -522,6 +529,7 @@ function Screen({ shelf, paper, blank, saved, notice, busy, back, onBack, tool, 
           {tool}
         </div>
       )}
+      {heading && <h1 className="unseen">{heading}</h1>}
       {notice}
       {children}
     </main>

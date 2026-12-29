@@ -98,8 +98,12 @@ beforeEach(() => {
   }))
 })
 
+const A_FEW_FRAMES_MS = 100
+
 afterEach(() => {
   cleanup()
+  // jsdom never draws again when its frame timer is left behind in the fake clock.
+  if (vi.isFakeTimers()) vi.advanceTimersByTime(A_FEW_FRAMES_MS)
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -1164,6 +1168,29 @@ test('an opened note receives the focus so that it is read out', async () => {
   render(<App />)
   await press('To the open note')
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Papiermond' }))
+})
+
+test('a new page takes the focus to its heading and names the document after it', async () => {
+  render(<App />)
+  await press('Account')
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Hello, Alex' }))
+  expect(document.title).toBe('Hello, Alex · Crinkle')
+  await press('Shelf')
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Crinkle' }))
+  expect(document.title).toBe('Crinkle')
+})
+
+test('the page for a new idea has a heading and leaves the focus in its field', async () => {
+  render(<App />)
+  await press('New idea')
+  expect(screen.getByRole('heading', { name: 'New idea' })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByLabelText('Idea'))
+})
+
+test('only the name of the jar in front is a stop for the keyboard', async () => {
+  render(<App />)
+  const names = await screen.findByRole('group', { name: 'Jars' })
+  expect(within(names).getAllByRole('button').filter(({ tabIndex }) => tabIndex === 0).map(({ textContent }) => textContent)).toEqual(['Movies & series'])
 })
 
 test('the back gesture goes back one screen at a time', async () => {

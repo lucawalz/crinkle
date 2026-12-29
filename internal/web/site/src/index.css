@@ -220,6 +220,7 @@ body:has(.sheet.blank) {
   outline-offset: 2px;
 }
 
+main:focus-visible,
 h1:focus-visible,
 .photo:focus-visible {
   outline: none;

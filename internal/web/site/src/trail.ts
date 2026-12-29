@@ -4,16 +4,40 @@ import { slide, type Move } from './slide.ts'
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 
+const APP_NAME = 'Crinkle'
+
+export function arrive() {
+  const heading = document.querySelector<HTMLElement>('main h1')
+  const name = (heading?.getAttribute('aria-label') ?? heading?.textContent)?.trim() || APP_NAME
+  document.title = name.includes(APP_NAME) ? name : `${name} · ${APP_NAME}`
+  if (document.activeElement?.matches('input, textarea')) return
+  const target = heading ?? document.querySelector('main')
+  if (!target) return
+  target.tabIndex = -1
+  target.focus({ preventScroll: true })
+}
+
 export function useTrail<Page>(start: Page, moveOf: (from: Page, to: Page, back: boolean) => Move, onSystemBack: (page: Page) => void) {
   const [page, setPage] = useState(start)
   const trail = useRef([start])
   const position = useRef(0)
   const rewinding = useRef(0)
   const scrolled = useRef([0])
+  const arrivedAt = useRef(page)
 
   useLayoutEffect(() => {
     scrollTo(0, scrolled.current[position.current] ?? 0)
+    if (arrivedAt.current === page) return
+    arrivedAt.current = page
+    arrive()
   }, [page])
+
+  useLayoutEffect(
+    () => () => {
+      document.title = APP_NAME
+    },
+    [],
+  )
 
   function open(next: Page, still = false) {
     const from = trail.current[position.current]

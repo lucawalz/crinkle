@@ -126,7 +126,7 @@ export function Shelf({ text, loaded, offline, outdated, notes, colorOf, front, 
       <div className="names" role="group" aria-label={text.allJars}>
         <div ref={names}>
           {JARS.map((jar) => (
-            <button type="button" key={jar.id} aria-pressed={jar === front} onClick={() => (jar === front ? onAllJars() : onFront(jar))}>
+            <button type="button" key={jar.id} tabIndex={jar === front ? 0 : -1} aria-pressed={jar === front} onClick={() => (jar === front ? onAllJars() : onFront(jar))}>
               {text.jars[jar.id]}
             </button>
           ))}
