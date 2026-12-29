@@ -1092,37 +1092,25 @@ textarea {
 .writing textarea {
   display: block;
   width: 100%;
-  min-height: 64px;
-  margin-top: 8px;
-  padding: 12px 0;
+  margin-top: 26px;
+  padding: 0 0 0.2em;
   border: 0;
-  border-bottom: 2px solid var(--line);
   border-radius: 0;
   background: none;
   caret-color: var(--jar);
-  font: 900 min(1.882rem, 13vw)/1.05 var(--display);
+  font: 900 min(3.059rem, 17vw)/0.95 var(--display);
   field-sizing: content;
 }
 
 .writing textarea:focus {
-  border-color: var(--jar);
   outline: none;
-}
-
-.blank .writing textarea {
-  min-height: 0;
-  margin-top: 26px;
-  padding: 0 0 0.2em;
-  border: 0;
-  font-size: min(3.059rem, 17vw);
-  line-height: 0.95;
 }
 
 .compose .matches {
   margin-top: 20px;
 }
 
-.blank .writing textarea::placeholder {
+.writing textarea::placeholder {
   color: inherit;
   opacity: 0.7;
 }

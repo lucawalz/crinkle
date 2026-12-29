@@ -1206,6 +1206,20 @@ test('swiping offers the pen in the jar and only the way back in the bin', async
   expect(await screen.findByText('The bin is empty.')).toBeTruthy()
 })
 
+test('the edit page lies on the paper of the note and follows the picked jar', async () => {
+  holds(trip)
+  render(<App />)
+  await openJar('Travel')
+  await press(/Dolomiten/)
+  const paper = () => document.querySelector('main')!.style.getPropertyValue('--page')
+  const before = paper()
+  await press('Edit')
+  expect(before).toBeTruthy()
+  expect(paper()).toBe(before)
+  pick('Jar', 'Eating out')
+  expect(paper()).not.toBe(before)
+})
+
 test('a jar button that stays does not animate again when the front jar changes', async () => {
   holds(lighthouse, recipe)
   render(<App />)

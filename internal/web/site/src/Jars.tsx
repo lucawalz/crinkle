@@ -342,9 +342,19 @@ export function Jars({ text, language, loaded, offline, onRetry, notes, shares, 
   if (note && (page.at === 'edit' || page.at === 'comment')) {
     const Form = page.at === 'edit' ? EditNote : EditComment
     return (
-      <Screen notice={notice} busy={busy} back={text.cancel} onBack={() => back(detailOf(note))}>
-        <Form key={note.id} text={text} language={language} jar={jar} note={note} onEdit={(change) => onEdit(note.id, change, () => goBack(detailOf(note)))} />
-      </Screen>
+      <Form
+        key={note.id}
+        text={text}
+        language={language}
+        jar={jar}
+        note={note}
+        frame={(into, form) => (
+          <Screen paper={colorOf(note.author, into)} blank notice={notice} busy={busy} back={text.cancel} onBack={() => back(detailOf(note))}>
+            {form}
+          </Screen>
+        )}
+        onEdit={(change) => onEdit(note.id, change, () => goBack(detailOf(note)))}
+      />
     )
   }
 
@@ -805,7 +815,9 @@ function DetailFields({ text, jar, details, onChange }: { text: Messages; jar: J
   )
 }
 
-function EditNote({ text, language, jar, note, onEdit }: { text: Messages; language: Language; jar: Jar; note: Note; onEdit: (change: NoteChange) => void }) {
+type EditProps = { text: Messages; language: Language; jar: Jar; note: Note; frame: (into: Jar['id'], form: ReactNode) => ReactNode; onEdit: (change: NoteChange) => void }
+
+function EditNote({ text, language, jar, note, frame, onEdit }: EditProps) {
   const [before] = useState(note)
   const [change, setChange] = useState<NoteChange>({})
   const [changing, setChanging] = useState<'place' | 'match'>()
@@ -845,7 +857,8 @@ function EditNote({ text, language, jar, note, onEdit }: { text: Messages; langu
     })
   }
 
-  return (
+  return frame(
+    now.jar,
     <>
       {note.match?.about?.title ? (
         <h1>{note.match.about.title}</h1>
@@ -885,13 +898,14 @@ function EditNote({ text, language, jar, note, onEdit }: { text: Messages; langu
       <button type="button" className="primary" onClick={() => save()}>
         {text.save}
       </button>
-    </>
+    </>,
   )
 }
 
-function EditComment({ text, note, onEdit }: { text: Messages; note: Note; onEdit: (change: NoteChange) => void }) {
+function EditComment({ text, jar, note, frame, onEdit }: EditProps) {
   const [comment, setComment] = useState(note.comment)
-  return (
+  return frame(
+    jar.id,
     <>
       <label>
         {text.comment}
@@ -900,7 +914,7 @@ function EditComment({ text, note, onEdit }: { text: Messages; note: Note; onEdi
       <button type="button" className="primary" onClick={() => onEdit({ comment })}>
         {text.save}
       </button>
-    </>
+    </>,
   )
 }
 
