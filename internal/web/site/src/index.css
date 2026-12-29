@@ -299,6 +299,7 @@ header nav {
   border-radius: var(--radius);
   background: var(--ink);
   color: var(--page);
+  font-size: min(1rem, 6.5vw);
   text-align: center;
 }
 
@@ -1063,10 +1064,14 @@ textarea {
 }
 
 .sheet .notice {
-  position: fixed;
-  inset: calc(env(safe-area-inset-top) + 8px) var(--edge) auto;
   background: #111;
   color: #fff;
+}
+
+.sheet:not(.blank, .saved) .notice[role='alert'] {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + 18px + max(44px, 1.4rem)) var(--edge) auto;
+  margin: 0;
 }
 
 .sheet .outcomes {
