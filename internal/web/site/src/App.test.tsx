@@ -951,6 +951,25 @@ test('a share without an idea takes a title, more text or a no', async () => {
   ])
 })
 
+test.each([
+  ['a typed title and its jar', 'Lampion', { title: 'Lampion' }],
+  ['a jar picked without a title', undefined, { idea: 0 }],
+])('finishing the reading of a share keeps %s', async (_name, title, kept) => {
+  const request = 'POST /api/shares/7/notes'
+  answers['GET /api/shares'] = { status: 200, body: [{ ...waitingShare, reading: true, ideas: [] }] }
+  answers[request] = { status: 201, body: [moon] }
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Two films for a rainy day/)
+  if (title) await write('Idea', title)
+  pick('Jar', 'Eating out')
+  answers['GET /api/shares'] = { status: 200, body: [{ ...waitingShare, ideas: waitingShare.ideas.slice(0, 1) }] }
+  comeBack()
+  await screen.findByText('Night Train')
+  await press('Put it in the jar')
+  expect(sent).toEqual([{ request, content: [{ jar: 'food', ...kept }] }])
+})
+
 test('a note moves to another jar and asks before it loses its place', async () => {
   const request = `PATCH /api/notes/${moon.id}`
   const placed = { ...moon, jar: 'food', place: { name: 'Hafen', latitude: 1, longitude: 2 } }

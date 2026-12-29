@@ -9,7 +9,9 @@ import { firstName, type Language, type Messages } from './messages.ts'
 
 const MOST_SCREENSHOTS = 4
 
-type Choice = { jar?: Jar['id']; taken: boolean; title: string }
+const OWN = 'own'
+
+type Choice = { jar?: Jar['id']; taken?: boolean; title?: string }
 
 function nameOf(share: WaitingShare, text: Messages, language: Language): string {
   const titles = share.ideas.map(({ versions }) => versions[language].title)
@@ -78,7 +80,7 @@ export function SharePage(props: {
         </div>
       )}
       {share.reading && <p role="status">{text.stillReading}</p>}
-      <Choices key={share.ideas.length} {...props} />
+      <Choices {...props} />
       {share.text && (
         <details className="edit original">
           <summary>
@@ -138,51 +140,64 @@ function findKnown(notes: Note[], jar: Jar['id'] | undefined, titles: string[]):
   return notes.find((note) => note.jar === jar && (note.state === 'jar' || note.state === 'open') && !note.waiting && [note.title, ...titlesOf(note)].some((title) => wanted.includes(wording(title))))
 }
 
+function keyOf(ideas: Idea[], at: number): string {
+  const title = wording(ideas[at].versions.de.title)
+  const sameBefore = ideas.slice(0, at).filter(({ versions }) => wording(versions.de.title) === title)
+  return `${sameBefore.length} ${title}`
+}
+
 function Choices({ text, language, share, notes, onFile }: { text: Messages; language: Language; share: WaitingShare; notes: Note[]; onFile: (picks: PickedIdea[]) => void }) {
-  const ideas: (Idea | undefined)[] = share.ideas.length ? share.ideas : [undefined]
-  const [choices, setChoices] = useState<Choice[]>(() => ideas.map((idea) => ({ jar: !idea || idea.jar === 'unsure' ? undefined : idea.jar, taken: true, title: '' })))
-  const change = (at: number, changed: Partial<Choice>) => setChoices(choices.map((choice, i) => (i === at ? { ...choice, ...changed } : choice)))
-  const taken = choices.filter((choice) => choice.taken)
-  const known = choices.map(({ jar, taken, title }, i) => (taken ? findKnown(notes, jar, ideas[i] ? titlesOf(ideas[i]) : [title]) : undefined))
+  const [choices, setChoices] = useState<Record<string, Choice>>({})
+  const change = (key: string, changed: Choice) => setChoices({ ...choices, [key]: { ...choices[key], ...changed } })
+  const { title: ownTitle, jar: ownJar } = choices[OWN] ?? {}
+  const typed = Boolean(ownTitle?.trim())
+  const found = share.ideas.map((idea, at) => {
+    const key = keyOf(share.ideas, at)
+    const { jar = (!typed && ownJar) || (idea.jar === 'unsure' ? undefined : idea.jar), taken = !typed } = choices[key] ?? {}
+    return { key, jar, taken, idea, pick: { idea: at }, known: taken ? findKnown(notes, jar, titlesOf(idea)) : undefined }
+  })
+  const own = { key: OWN, jar: ownJar, taken: typed || !found.length, idea: undefined, pick: { title: ownTitle ?? '' }, known: findKnown(notes, ownJar, [ownTitle ?? '']) }
+  const entries = !found.length || ownTitle !== undefined ? [own, ...found] : found
+  const taken = entries.filter((entry) => entry.taken)
 
   return (
     <form
       className="choices"
       onSubmit={(event) => {
         event.preventDefault()
-        onFile(choices.flatMap(({ jar, taken, title }, i) => (taken && jar ? [{ jar, ...(ideas[i] ? { idea: i } : { title }), ...(known[i] && { update: true as const }) }] : [])))
+        onFile(taken.flatMap(({ jar, pick, known }) => (jar ? [{ jar, ...pick, ...(known && { update: true as const }) }] : [])))
       }}
     >
-      {ideas.map((idea, i) => {
+      {entries.map(({ key, jar, taken, idea, known }) => {
         const { title, text: details } = idea?.versions[language] ?? { title: '', text: '' }
         return (
-          <fieldset key={i}>
-            <div inert={!choices[i].taken}>
-              {!choices[i].jar && <p>{text.whichJar}</p>}
-              <JarPick text={text} label={title ? text.jarFor(title) : text.jar} value={choices[i].jar} onPick={({ id }) => change(i, { jar: id })} />
+          <fieldset key={key}>
+            <div inert={!taken}>
+              {!jar && <p>{text.whichJar}</p>}
+              <JarPick text={text} label={title ? text.jarFor(title) : text.jar} value={jar} onPick={({ id }) => change(key, { jar: id })} />
             </div>
             <div className="idea">
               {!idea ? (
                 <label>
                   {text.idea}
-                  <input required value={choices[i].title} placeholder={text.writeIdea} onChange={(event) => change(i, { title: event.target.value })} />
+                  <input required={!found.length} value={ownTitle ?? ''} placeholder={text.writeIdea} onChange={(event) => change(key, { title: event.target.value })} />
                 </label>
-              ) : ideas.length > 1 ? (
+              ) : entries.length > 1 ? (
                 <label className="take">
-                  <input type="checkbox" checked={choices[i].taken} onChange={(event) => change(i, { taken: event.target.checked })} />
+                  <input type="checkbox" checked={taken} onChange={(event) => change(key, { taken: event.target.checked })} />
                   <b>{title}</b>
                 </label>
               ) : (
                 <b>{title}</b>
               )}
               {details && <p className="written">{details}</p>}
-              {known[i] && <p>{known[i].versions ? text.updateReplaces : text.updateAdds}</p>}
+              {known && <p>{known.versions ? text.updateReplaces : text.updateAdds}</p>}
             </div>
           </fieldset>
         )
       })}
       <button type="submit" className="primary" disabled={!taken.length || taken.some(({ jar }) => !jar)}>
-        {taken.length === 1 && known.some(Boolean) ? text.updateNote : text.intoTheJar(taken.length)}
+        {taken.length === 1 && taken[0].known ? text.updateNote : text.intoTheJar(taken.length)}
       </button>
     </form>
   )
