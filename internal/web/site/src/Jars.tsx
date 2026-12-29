@@ -53,7 +53,7 @@ type Props = {
   text: Messages
   language: Language
   loaded: boolean
-  offline?: boolean
+  offline?: string
   onRetry: () => void
   notes: Note[]
   shares: WaitingShare[]

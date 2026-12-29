@@ -13,6 +13,7 @@ const COVERS = '/api/covers/'
 
 export class SignedOutError extends Error {}
 export class TooLongError extends Error {}
+export class ServerError extends Error {}
 export class RefusedError extends Error {}
 export class ChangedError extends RefusedError {}
 export class NoteOpenError extends ChangedError {}
@@ -42,7 +43,7 @@ async function request(method: string, path: string, content?: unknown, cancel?:
     if (refusal.error === 'nothing streams') throw new NothingStreamsError()
     throw refusal.error === 'another note is open' ? new NoteOpenError() : new ChangedError()
   }
-  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`)
+  if (!response.ok) throw new ServerError(`${method} ${path} answered ${response.status}`)
   return response
 }
 

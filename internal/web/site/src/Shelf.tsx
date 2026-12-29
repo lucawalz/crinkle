@@ -16,7 +16,7 @@ let lastArea = BEFORE_LAYOUT
 type Props = {
   text: Messages
   loaded: boolean
-  offline?: boolean
+  offline?: string
   notes: Note[]
   colorOf: (author: string, jar: Jar['id']) => PaperColor
   front: Jar
@@ -144,7 +144,7 @@ export function Shelf({ text, loaded, offline, notes, colorOf, front, streamingO
       </div>
       {offline && (
         <div className="offline">
-          <p>{text.unreachable}</p>
+          <p>{offline}</p>
           <button type="button" className="quiet" onClick={onRetry}>
             {text.retry}
           </button>

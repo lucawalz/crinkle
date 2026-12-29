@@ -231,6 +231,14 @@ test('a signed-in person sees their name on the account page', async () => {
   expect(await screen.findByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
 })
 
+test('a server error while saving is not called a missing connection', async () => {
+  answers['POST /api/sign-out-others'] = { status: 502 }
+  render(<App />)
+  await press('Account')
+  await press('Sign out my other devices')
+  expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong at Crinkle. Try again in a moment.')
+})
+
 test('without a session the sign-in page opens', async () => {
   answers['GET /api/me'] = signedOut
   render(<App />)
@@ -307,10 +315,14 @@ test('a failed sign-out is reported and does not look signed out', async () => {
   expect(screen.getByRole('heading', { name: 'Hello, Alex' })).toBeTruthy()
 })
 
-test.each<Answer | 'offline'>(['offline', { status: 500 }])('an unreachable server offers another try', async (answer) => {
+test.each<[Answer | 'offline', string]>([
+  ['offline', 'Crinkle cannot be reached.'],
+  [{ status: 500 }, 'Something went wrong at Crinkle. Try again in a moment.'],
+])('a failed start (%j) says why and offers another try', async (answer, message) => {
   answers['GET /api/me'] = answer
   render(<App />)
   const retry = await screen.findByRole('button', { name: 'Try again' })
+  expect(screen.getByText(message)).toBeTruthy()
   answers['GET /api/me'] = signedIn
   fireEvent.click(retry)
   expect(await screen.findByRole('heading', { name: 'Crinkle' })).toBeTruthy()
@@ -402,7 +414,7 @@ const waitingRamen = async () => {
 
 test('without a connection a note waits on the phone, marked, and is sent once online', async () => {
   await waitingRamen()
-  expect((await screen.findByRole('status')).textContent).toBe('Crinkle cannot be reached. The note is kept on this phone and sent later.')
+  expect((await screen.findByRole('status')).textContent).toBe('This could not be sent yet. The note is kept on this phone and sent later.')
   await openJar('Cooking')
   expect((await screen.findByRole('button', { name: /Ramen/ })).textContent).toContain('Waiting to be sent')
   answers['POST /api/notes'] = { status: 201, body: { ...recipe, title: 'Ramen' } }

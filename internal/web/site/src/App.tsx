@@ -23,6 +23,7 @@ import {
   settleNote,
   signOut,
   signOutOthers,
+  ServerError,
   SignedOutError,
   TooLongError,
   unfoldNote,
@@ -70,6 +71,7 @@ function explain(text: Messages, error: unknown): string {
   if (refused) return explainRefusal(refused, text)
   if (error instanceof NoteOpenError) return text.noteOpen
   if (error instanceof NothingStreamsError) return text.nothingStreams
+  if (error instanceof ServerError) return text.serverError
   return error instanceof ChangedError ? text.changed : text.unreachable
 }
 
@@ -119,7 +121,7 @@ function Crinkle() {
 
   const {
     data: shared,
-    isError: unreachable,
+    error: loadError,
     isFetched,
     refetch,
   } = useQuery({
@@ -145,7 +147,7 @@ function Crinkle() {
     refetchInterval: ({ state: { data } }) => (data?.some(({ reading }) => reading) ? READING_CHECK_MS : false),
   })
 
-  const settled = shared ? Boolean(shared.notes) || unreachable : isFetched
+  const settled = shared ? Boolean(shared.notes) || Boolean(loadError) : isFetched
   const known = Boolean(shared)
   useEffect(() => {
     if (settled) return void endStart()
@@ -250,7 +252,7 @@ function Crinkle() {
       return folded ?? inLanguage(await drawNote(jar.id, streamingOnly, author), language)
     } catch (error) {
       drawing.current = false
-      fail(error, error instanceof RefusedError ? explain(text, error) : text.drawOffline)
+      fail(error, error instanceof RefusedError || error instanceof ServerError ? explain(text, error) : text.drawOffline)
     }
   }
 
@@ -311,7 +313,7 @@ function Crinkle() {
           text={text}
           language={language}
           loaded={notes !== undefined}
-          offline={!notes && unreachable}
+          offline={!notes && loadError ? explain(text, loadError) : undefined}
           onRetry={() => void refetch()}
           notes={[...ownWaiting, ...(notes ?? []).map((note) => inLanguage(note, language))]}
           shares={shares}
@@ -432,7 +434,7 @@ function Crinkle() {
       {shared === undefined && (
         <>
           <h1>Crinkle</h1>
-          <p>{text.unreachable}</p>
+          <p>{explain(text, loadError)}</p>
           <button type="button" className="plain" onClick={() => void refetch()}>
             {text.retry}
           </button>
