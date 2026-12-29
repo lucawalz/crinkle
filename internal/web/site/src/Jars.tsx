@@ -770,7 +770,7 @@ function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
     <>
       {text.jarHints[jar.id] && <p className="hint">{text.jarHints[jar.id]}</p>}
       <div className="writing">
-        <textarea ref={field} autoFocus aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
+        <textarea ref={field} autoFocus style={roomFor(title)} aria-label={text.idea} placeholder={text.writeIdea} value={title} onChange={(event) => write({ title: event.target.value })} />
         {refused && !title.trim() && <p role="alert">{text.nothingWritten}</p>}
       </div>
       {jar.matchSource && <Matches text={text} language={language} source={jar.matchSource} typed={title} onPick={put} />}
@@ -812,6 +812,8 @@ function NewSheet({ text, language, jar, route, onRoute, onAdd }: {
     </>
   )
 }
+
+const roomFor = (title: string) => ({ '--longest-word': Math.max(1, ...title.split(/[\s-]+/).map(({ length }) => length)) }) as CSSProperties
 
 type Details = Pick<Note, 'text' | 'link'>
 
@@ -903,7 +905,7 @@ function EditNote({ text, language, jar, note, draft, frame, onEdit }: EditProps
         <h1>{note.match.about.title}</h1>
       ) : (
         <div className="writing">
-          <textarea ref={field} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
+          <textarea ref={field} style={roomFor(now.title)} aria-label={text.idea} value={now.title} onChange={(event) => setChange({ ...change, title: event.target.value })} />
           {refused && !now.title.trim() && <p role="alert">{text.nothingWritten}</p>}
         </div>
       )}

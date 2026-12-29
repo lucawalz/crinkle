@@ -57,6 +57,11 @@ ul {
   overflow-wrap: anywhere;
 }
 
+:is(h1, h2, .wall b, .jars b) {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+
 h1,
 h2 {
   font: 900 min(2.118rem, 14vw)/1 var(--display);
@@ -238,7 +243,7 @@ h1:focus-visible,
 }
 
 .screen > .primary {
-  align-self: center;
+  width: 100%;
   margin-top: 16px;
 }
 
@@ -1154,7 +1159,7 @@ textarea {
   border-radius: 0;
   background: none;
   caret-color: var(--jar);
-  font: 900 min(3.059rem, 17vw)/0.95 var(--display);
+  font: 900 max(1.5rem, min(3.059rem, 17vw, (100vw - 2 * var(--edge)) / (0.62 * var(--longest-word))))/0.95 var(--display);
   field-sizing: content;
 }
 
@@ -1178,7 +1183,7 @@ textarea {
 
 .compose > .primary,
 .compose > .plain {
-  align-self: center;
+  width: 100%;
   margin-top: 28px;
 }
 
