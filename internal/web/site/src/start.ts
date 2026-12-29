@@ -13,11 +13,23 @@ const NEXT_NOTE_SECONDS = 0.032
 const REBOUND_PX = 9
 const INTO_NECK = 0.65
 
+const endings = new WeakMap<HTMLElement, Promise<void>>()
+let newest: Promise<unknown> = Promise.resolve()
+
+export function holdStart(until: Promise<unknown>) {
+  newest = until
+}
+
 export async function endStart() {
   const start = document.getElementById('start')
-  if (!start || start.dataset.ending) return
+  if (!start) return
+  if (!endings.has(start)) endings.set(start, finish(start))
+  return endings.get(start)
+}
+
+async function finish(start: HTMLElement) {
+  await Promise.all([newest, new Promise((done) => setTimeout(done, DEDICATION_MS - performance.now()))])
   start.dataset.ending = 'true'
-  await new Promise((done) => setTimeout(done, DEDICATION_MS - performance.now()))
   try {
     if (!isStill()) await unfoldPage(start)
   } finally {

@@ -84,3 +84,16 @@ test('an untouched form is not reloaded, and an open app looks for a new version
   vi.advanceTimersByTime(CHECK_AFTER_MS)
   expect(check).toHaveBeenCalledOnce()
 })
+
+test('a new version loads during the start even after a tap, but never over an open note', async () => {
+  const starting = open([])
+  document.body.innerHTML = '<div id="start"></div>'
+  dispatchEvent(new Event('pointerdown'))
+  await starting.updated()
+  expect(starting.reload).toHaveBeenCalledOnce()
+
+  const reading = open([])
+  document.body.innerHTML = '<main class="screen shelf"></main><dialog open></dialog>'
+  await reading.updated()
+  expect(reading.reload).not.toHaveBeenCalled()
+})

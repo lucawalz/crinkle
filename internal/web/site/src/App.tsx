@@ -102,6 +102,7 @@ function Crinkle() {
   const [language] = useState(browserLanguage)
   const text = messages[language]
   const [unseen, setUnseen] = useState(unseenNews)
+  const [started, setStarted] = useState(false)
   const [waiting, setWaiting] = useState(waitingNotes)
   const [notice, setNotice] = useState(() => signInNotice(text))
   const [busy, setBusy] = useState(false)
@@ -153,9 +154,10 @@ function Crinkle() {
   const settled = shared ? Boolean(shared.notes) || Boolean(loadError) : isFetched
   const known = Boolean(shared)
   useEffect(() => {
-    if (settled) return void endStart()
+    const end = () => void endStart().finally(() => setStarted(true))
+    if (settled) return end()
     if (!known) return
-    const timer = setTimeout(endStart, SLOW_START_MS)
+    const timer = setTimeout(end, SLOW_START_MS)
     return () => clearTimeout(timer)
   }, [settled, known])
 
@@ -341,7 +343,7 @@ function Crinkle() {
     const ownWaiting = waiting.filter(({ person, note }) => person.id === self.id && !notes?.some(({ id }) => id === note.id)).map(asNote)
     return (
       <>
-        {unseen.length > 0 && <WhatsNew text={text} language={language} versions={unseen} onClose={() => setUnseen([])} />}
+        {started && unseen.length > 0 && <WhatsNew text={text} language={language} versions={unseen} onClose={() => setUnseen([])} />}
         <Jars
           text={text}
           language={language}

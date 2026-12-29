@@ -196,6 +196,18 @@ test('what is new is shown once after an update', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('what is new waits until the start is over', async () => {
+  updatedFrom('0.9.0')
+  const ball = document.body.appendChild(document.createElement('div'))
+  ball.id = 'start'
+  render(<App />)
+  await screen.findByRole('button', { name: 'New idea' })
+  expect(ball.isConnected).toBe(true)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await screen.findByRole('dialog')
+  expect(ball.isConnected).toBe(false)
+})
+
 test('skipped versions are shown together, the newest first', async () => {
   speak('de')
   updatedFrom('0.8.0')
