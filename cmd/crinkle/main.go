@@ -108,6 +108,8 @@ func run() error {
 		ModelURL:          modelURL,
 		ModelKey:          os.Getenv("MODEL_KEY"),
 		ModelName:         os.Getenv("MODEL_NAME"),
+		ReelsURL:          os.Getenv("REELS_URL"),
+		SpeechModel:       os.Getenv("SPEECH_MODEL"),
 		AllowedEmails:     strings.Split(os.Getenv("ALLOWED_EMAILS"), ","),
 		OtterEmail:        os.Getenv("OTTER_EMAIL"),
 		ShortcutURL:       os.Getenv("SHORTCUT_URL"),

@@ -27,6 +27,8 @@ Each release publishes the container image `ghcr.io/lucawalz/crinkle:<version>`,
 | `GOOGLE_PLACES_KEY` | Google API key limited to Places API (New); without it, places cannot be searched, only pinned by hand |
 | `MODEL_URL`, `MODEL_KEY`, `MODEL_NAME` | Address, key and model name of a server that speaks the Anthropic Messages API; without an address, shared links, texts and screenshots are only stored |
 | `REEL_CAPTIONS` | `on` looks up the caption of a shared Instagram reel without signing in; off by default, because Instagram's terms forbid automated access |
+| `REELS_URL` | Address of the `crinkle-reels` server from this repository, which fetches the video of a shared reel and returns still frames and the sound; without it, only the caption is read. The same terms of Instagram apply |
+| `SPEECH_MODEL` | Name of a speech model behind `MODEL_URL` that speaks the OpenAI transcription API; without it, reels are read without what is spoken |
 | `STREAMING_SERVICES` | Optional list of highlighted streaming services with their TMDB provider numbers, for example `Netflix=8,1796;Disney+=337`; by default Netflix, Prime Video, Disney+ and Paramount+ |
 | `SESSION_IDLE_LIMIT`, `SESSION_TOTAL_LIMIT` | Optional session limits, by default `2160h` and `4320h` |
 

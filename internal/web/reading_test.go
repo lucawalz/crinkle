@@ -18,6 +18,9 @@ const (
 	modelName       = "reading-model"
 	maxSchemaUnions = 16
 	reelPath        = "/reel/AbC-12_x/embed/captioned/"
+	videoPath       = "/reels/AbC-12_x"
+	speechPath      = "/v1/audio/transcriptions"
+	speechModel     = "hearing-model"
 )
 
 type outside struct {
@@ -57,6 +60,10 @@ func (o *outside) asked() []string {
 func (o *outside) serve(w http.ResponseWriter, r *http.Request) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if r.URL.Path == speechPath && (r.Header.Get("Authorization") != "Bearer "+modelKey || r.FormValue("model") != speechModel) {
+		http.Error(w, "refused", http.StatusUnauthorized)
+		return
+	}
 	if r.URL.Path != "/v1/messages" {
 		o.requests = append(o.requests, r.Method+" "+r.URL.RequestURI())
 		w.Header().Set("Location", o.location)
@@ -194,6 +201,44 @@ func TestASharedReelBecomesANoteToCheck(t *testing.T) {
 	}
 	if checked := phone.wantOnlyNote("Lampionfest"); checked.Unchecked || checked.Text != want {
 		t.Errorf("got %+v", checked)
+	}
+}
+
+func TestAReelIsReadFromItsCaptionItsPicturesAndItsSpeech(t *testing.T) {
+	video := object{"frames": [][]byte{[]byte("one"), []byte("two")}, "sound": []byte("music")}
+	for name, given := range map[string]struct {
+		caption, speech string
+		video           any
+		want            []string
+		notes           int
+	}{
+		"all three":           {"Lampionfest", `{"text":" Kommt zum Hafen. "}`, video, []string{"Text:\nLampionfest\n\nSpoken in the video:\nKommt zum Hafen.\n", "text Still frames from the video follow.\nimage ", "image <nil>\nimage "}, 1},
+		"no caption":          {"", `{"text":""}`, video, []string{"Text:\n\ntext Still frames"}, 1},
+		"no speech":           {"Lampionfest", "broken", video, []string{"Text:\nLampionfest\ntext Still frames"}, 1},
+		"no video":            {"Lampionfest", "", "broken", []string{"Text:\nLampionfest\n"}, 1},
+		"nothing to be found": {"", "", "broken", nil, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, phone, key := sharing(t)
+			w.reelsURL = w.outside.url
+			w.start(alex.email, robin.email)
+			w.outside.set(func(o *outside) {
+				opened, _ := json.Marshal(given.video)
+				o.pages[reelPath], o.pages[videoPath], o.pages[speechPath] = reelPage(given.caption), string(opened), given.speech
+				o.answer = answerWith(festival())
+			})
+			w.shareIn(key, "en", reel)
+			w.read()
+			if notes := phone.notes(); len(notes) != given.notes {
+				t.Fatalf("got %d notes, want %d", len(notes), given.notes)
+			}
+			asked := w.outside.asked()
+			for _, part := range given.want {
+				if told := asked[len(asked)-1]; !strings.Contains(told, part) {
+					t.Errorf("the model was told %q without %q", told, part)
+				}
+			}
+		})
 	}
 }
 

@@ -114,10 +114,14 @@ func newIdeasClient(url, key, model string) (*ideasClient, error) {
 	return c, json.Unmarshal(readingSchema, &c.schema)
 }
 
-func (c *ideasClient) find(ctx context.Context, today time.Time, from caption, screenshots [][]byte) (ideas, error) {
-	content := []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(fmt.Sprintf("Today: %s\nAccount: %s\nText:\n%s", today.Format(time.DateOnly), from.account, from.text))}
-	for _, screenshot := range screenshots {
-		content = append(content, anthropic.NewImageBlockBase64(photoType, base64.StdEncoding.EncodeToString(screenshot)))
+func (c *ideasClient) find(ctx context.Context, today time.Time, from caption, screenshots [][]byte, seen video) (ideas, error) {
+	told := fmt.Sprintf("Today: %s\nAccount: %s\nText:\n%s", today.Format(time.DateOnly), from.account, from.text)
+	if seen.speech != "" {
+		told += "\n\nSpoken in the video:\n" + seen.speech
+	}
+	content := append([]anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(told)}, pictures(screenshots)...)
+	if len(seen.frames) > 0 {
+		content = append(append(content, anthropic.NewTextBlock("Still frames from the video follow.")), pictures(seen.frames)...)
 	}
 	answer, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:        anthropic.Model(c.model),
@@ -137,6 +141,14 @@ func (c *ideasClient) find(ctx context.Context, today time.Time, from caption, s
 		text.WriteString(block.Text)
 	}
 	return parseIdeas(text.String())
+}
+
+func pictures(images [][]byte) []anthropic.ContentBlockParamUnion {
+	blocks := make([]anthropic.ContentBlockParamUnion, len(images))
+	for i, image := range images {
+		blocks[i] = anthropic.NewImageBlockBase64(photoType, base64.StdEncoding.EncodeToString(image))
+	}
+	return blocks
 }
 
 func parseIdeas(answer string) (ideas, error) {

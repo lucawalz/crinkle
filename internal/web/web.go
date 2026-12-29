@@ -40,6 +40,8 @@ type Config struct {
 	ModelURL          string
 	ModelKey          string
 	ModelName         string
+	ReelsURL          string
+	SpeechModel       string
 	AllowedEmails     []string
 	OtterEmail        string
 	ShortcutURL       string
@@ -64,6 +66,7 @@ type server struct {
 	arrived chan struct{}
 
 	captions *captionClient
+	videos   *videoClient
 
 	decoding sync.Mutex
 }
@@ -91,6 +94,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, config Config) (*App, error) {
 	}
 	s := &server{config: config, allowed: allowlist(config.AllowedEmails), pool: pool, tmdb: tmdbClient{url: config.TMDBURL, token: config.TMDBToken, services: services}, library: libraryClient{url: config.OpenLibraryURL}, places: placesClient{url: config.PlacesURL, key: config.PlacesKey}, covers: newCoverStore(config.CoversURL), arrived: make(chan struct{}, 1)}
 	if s.ideas, err = newIdeasClient(config.ModelURL, config.ModelKey, config.ModelName); err != nil {
+		return nil, err
+	}
+	if s.videos, err = newVideoClient(config); err != nil {
 		return nil, err
 	}
 	if config.InstagramURL != "" {

@@ -42,6 +42,7 @@ type world struct {
 
 	outside               *outside
 	modelOff, captionsOff bool
+	reelsURL              string
 
 	app    *web.App
 	offset atomic.Int64
@@ -94,6 +95,8 @@ func (w *world) start(allowed ...string) {
 		ModelURL:          modelURL,
 		ModelKey:          modelKey,
 		ModelName:         modelName,
+		ReelsURL:          w.reelsURL,
+		SpeechModel:       speechModel,
 		AllowedEmails:     allowed,
 		OtterEmail:        " " + strings.ToUpper(robin.email),
 		ShortcutURL:       shortcutURL,

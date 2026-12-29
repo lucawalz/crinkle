@@ -18,7 +18,7 @@ import (
 const (
 	secondReadingAt = 10 * time.Minute
 	thirdReadingAt  = 8 * time.Hour
-	readingTimeout  = 3 * time.Minute
+	readingTimeout  = 6 * time.Minute
 	instagramSource = "instagram:"
 )
 
@@ -80,7 +80,8 @@ func (s *server) readShareText(ctx context.Context, from unreadShare) error {
 	if err != nil {
 		return err
 	}
-	if reel, isReel := strings.CutPrefix(from.Source, instagramSource); isReel && from.Text == "" && len(screenshots) == 0 && s.captions != nil {
+	reel, isReel := strings.CutPrefix(from.Source, instagramSource)
+	if isReel && from.Text == "" && len(screenshots) == 0 && s.captions != nil {
 		found, err := s.captions.find(ctx, reel)
 		if err != nil {
 			return err
@@ -90,9 +91,15 @@ func (s *server) readShareText(ctx context.Context, from unreadShare) error {
 			return err
 		}
 	}
+	var seen video
+	if isReel && s.videos != nil {
+		if seen, err = s.videos.find(ctx, reel); err != nil {
+			slog.WarnContext(ctx, "a reel is read without its video", "share", from.ID, "error", err)
+		}
+	}
 	var found ideas
-	if from.Text != "" || len(screenshots) > 0 {
-		if found, err = s.ideas.find(ctx, s.config.Now(), caption{from.Account, from.Text}, screenshots); err != nil {
+	if from.Text != "" || len(screenshots) > 0 || len(seen.frames) > 0 || seen.speech != "" {
+		if found, err = s.ideas.find(ctx, s.config.Now(), caption{from.Account, from.Text}, screenshots, seen); err != nil {
 			return err
 		}
 	}
