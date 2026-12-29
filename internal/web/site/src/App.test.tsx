@@ -904,8 +904,12 @@ test('the pile shows only while something waits and files the picked ideas', asy
   render(<App />)
   await press('1 thing is waiting for you')
   await press(/Night Train, The Lantern.*2 ideas found/)
+  await press('Original text')
   expect(screen.getByText('Two films for a rainy day')).toBeTruthy()
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Put 2 notes in their jars' }).disabled).toBe(true)
+  await press('Put 2 notes in their jars')
+  expect(screen.getByRole('alert').textContent).toBe('Pick a jar')
+  expect(screen.getByRole('group', { name: 'Jar for “The Lantern”' }).contains(document.activeElement)).toBe(true)
+  expect(sent).toEqual([])
   pick('Jar for “The Lantern”', 'Books')
   await press('Put 2 notes in their jars')
   expect(sent).toEqual([{ request, content: [{ jar: 'movies', idea: 0 }, { jar: 'books', idea: 1 }] }])
@@ -913,6 +917,35 @@ test('the pile shows only while something waits and files the picked ideas', asy
   answers['GET /api/shares'] = { status: 200, body: [] }
   await screen.findByRole('button', { name: 'Account' })
   await vi.waitFor(() => expect(screen.queryByRole('button', { name: /waiting for you/ })).toBeNull())
+})
+
+test('a known jar folds to one button that opens the others', async () => {
+  const request = 'POST /api/shares/7/notes'
+  answers['GET /api/shares'] = { status: 200, body: [{ ...waitingShare, ideas: waitingShare.ideas.slice(0, 1) }] }
+  answers[request] = { status: 201, body: [moon] }
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Night Train/)
+  const jars = () => within(screen.getByRole('group', { name: 'Jar for “Night Train”' })).getAllByRole('button')
+  expect(jars().map(({ textContent }) => textContent)).toEqual(['Movies & series'])
+  pick('Jar for “Night Train”', 'Movies & series')
+  expect(jars()).toHaveLength(7)
+  pick('Jar for “Night Train”', 'Books')
+  expect(jars().map(({ textContent }) => textContent)).toEqual(['Books'])
+  await press('Put it in the jar')
+  expect(sent).toEqual([{ request, content: [{ jar: 'books', idea: 0 }] }])
+})
+
+test('with every idea unticked the main button asks for one', async () => {
+  answers['GET /api/shares'] = { status: 200, body: [waitingShare] }
+  render(<App />)
+  await press('1 thing is waiting for you')
+  await press(/Night Train/)
+  fireEvent.click(screen.getByLabelText('Night Train'))
+  fireEvent.click(screen.getByLabelText('The Lantern'))
+  await press('Put it in the jar')
+  expect(screen.getByRole('alert').textContent).toBe('Pick at least one idea')
+  expect(sent).toEqual([])
 })
 
 test('an unticked idea stays out and a clash names the note', async () => {
@@ -953,6 +986,7 @@ test('a share without an idea takes a title, more text or a no', async () => {
   render(<App />)
   await press('1 thing is waiting for you')
   await press(/Instagram reel.*No idea recognised/)
+  await press('Tell Crinkle more')
   await write('More text, such as the caption', 'Lampion festival')
   await press('Read it again')
   await write('Idea', 'Lampion')
@@ -995,6 +1029,7 @@ test('adding a screenshot to a share looks busy until it is there', async () => 
   render(<App />)
   await press('1 thing is waiting for you')
   await press(/Night Train/)
+  await press('Tell Crinkle more')
   const picker = screen.getByLabelText('Add a screenshot')
   fireEvent.click(picker)
   fireEvent.change(picker, { target: { files: [new File(['x'], 'reel.png', { type: 'image/png' })] } })

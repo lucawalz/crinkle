@@ -997,32 +997,53 @@ textarea {
   text-underline-offset: 4px;
 }
 
-.share > .quiet,
-.choices .primary,
-.share .edit .plain {
-  justify-self: center;
-}
-
-.share .edit .plain {
-  margin: 16px auto 0;
+.share > .quiet {
+  justify-self: start;
+  padding: 0;
+  color: var(--muted);
 }
 
 .choices {
+  gap: 16px;
   margin-top: 8px;
 }
 
-.choices fieldset {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.choices > .primary {
+  width: 100%;
+  margin-top: 8px;
 }
 
-.choices fieldset + fieldset {
-  margin-top: 20px;
+.choices .extras {
+  margin-top: 0;
+}
+
+.choices .extras label {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--raised);
+  font-size: 0.941rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choices .extras [aria-expanded='true'] {
+  background: #111;
+  color: #fff;
+}
+
+.choices div > label + .extras {
+  margin-top: 12px;
+}
+
+.choices [role='alert'] {
+  font-weight: 600;
+}
+
+.choices .idea:has([role='alert']) {
+  outline: 2px solid var(--ink);
 }
 
 .choices [inert] {
@@ -1033,12 +1054,25 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
+  margin: 0;
   padding: 16px;
+  border: 0;
   border-radius: 18px;
   background: var(--raised);
 }
 
-.choices fieldset input:not([type='checkbox']) {
+.idea .pick {
+  margin: 0 -16px;
+  padding-inline: 16px;
+}
+
+.idea p + .pick {
+  margin-top: 8px;
+}
+
+.idea .pick button:not([aria-pressed='true']),
+.idea input:not([type='checkbox']) {
   background: var(--page);
 }
 
@@ -1051,15 +1085,12 @@ textarea {
   margin: 0;
 }
 
-.share label:not(.plain) {
-  text-align: left;
-}
-
 .choices .take {
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 44px;
+  margin-block: -6px;
 }
 
 .take input {
@@ -1068,10 +1099,6 @@ textarea {
   height: 24px;
   margin: 0;
   accent-color: #111;
-}
-
-.choices .primary:disabled {
-  opacity: 0.4;
 }
 
 .screenshots {

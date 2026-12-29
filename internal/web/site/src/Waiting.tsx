@@ -1,10 +1,10 @@
 import { AnimatePresence } from 'motion/react'
-import { useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { screenshotAddress, type Idea, type Note, type PickedIdea, type WaitingShare } from './api.ts'
-import { Icon } from './Icon.tsx'
 import { SwipeRow } from './SwipeRow.tsx'
 import { JarPick } from './JarPick.tsx'
 import type { Jar } from './jars.ts'
+import { linkName } from './links.ts'
 import { firstName, type Language, type Messages } from './messages.ts'
 
 const MOST_SCREENSHOTS = 4
@@ -19,7 +19,7 @@ function nameOf(share: WaitingShare, text: Messages, language: Language): string
   const [firstLine] = share.text.split('\n')
   if (firstLine) return firstLine
   if (!share.link) return text.sharedPicture
-  return /instagram\.com$/.test(URL.parse(share.link)?.hostname ?? '') ? text.sharedReel : share.link
+  return /instagram\.com$/.test(URL.parse(share.link)?.hostname ?? '') ? text.sharedReel : linkName(share.link, text)
 }
 
 export function WaitingList({ text, language, shares, onOpen, onDiscard }: { text: Messages; language: Language; shares: WaitingShare[]; onOpen: (id: number) => void; onDiscard: (id: number) => false | Promise<boolean> }) {
@@ -59,6 +59,9 @@ export function SharePage(props: {
 }) {
   const { text, language, share, onAddText, onAddScreenshot, onDiscard } = props
   const [more, setMore] = useState('')
+  const [opened, setOpened] = useState<'original' | 'more'>()
+  const field = useRef<HTMLTextAreaElement>(null)
+  const toggle = (part: 'original' | 'more') => setOpened(opened === part ? undefined : part)
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
 
   return (
@@ -67,7 +70,7 @@ export function SharePage(props: {
       <small>{`${firstName(share.author)}, ${day.format(new Date(share.createdAt))}`}</small>
       {share.link && (
         <a href={share.link} target="_blank" rel="noreferrer">
-          {share.link}
+          {linkName(share.link, text)}
         </a>
       )}
       {share.screenshots.length > 0 && (
@@ -80,51 +83,47 @@ export function SharePage(props: {
         </div>
       )}
       {share.reading && <p role="status">{text.stillReading}</p>}
-      <Choices {...props} />
-      {share.text && (
-        <details className="edit original">
-          <summary>
-            {text.original}
-            <Icon shape="more" />
-          </summary>
-          <p className="written">{share.text}</p>
-        </details>
-      )}
-      <details className="edit original">
-        <summary>
-          {text.showMore}
-          <Icon shape="more" />
-        </summary>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            onAddText(more, () => setMore(''))
-          }}
-        >
-          <label>
-            {text.moreText}
-            <textarea required value={more} onChange={(event) => setMore(event.target.value)} />
-          </label>
-          <button type="submit" className="plain">
-            {text.readAgain}
+      <Choices {...props}>
+        <div className="extras">
+          {share.text && (
+            <button type="button" aria-expanded={opened === 'original'} onClick={() => toggle('original')}>
+              {text.original}
+            </button>
+          )}
+          <button type="button" aria-expanded={opened === 'more'} onClick={() => toggle('more')}>
+            {text.showMore}
           </button>
-        </form>
-        {share.screenshots.length < MOST_SCREENSHOTS && (
-          <label className="plain">
-            {text.addScreenshot}
-            <input
-              className="unseen"
-              type="file"
-              accept="image/*"
-              onChange={({ target }) => {
-                const picture = target.files?.[0]
-                if (picture) onAddScreenshot(picture)
-                target.value = ''
-              }}
-            />
-          </label>
+        </div>
+        {opened === 'original' && <p className="written">{share.text}</p>}
+        {opened === 'more' && (
+          <div>
+            <label>
+              {text.moreText}
+              <textarea ref={field} value={more} onChange={(event) => setMore(event.target.value)} />
+            </label>
+            <div className="extras">
+              <button type="button" onClick={() => (more.trim() ? onAddText(more, () => setMore('')) : field.current?.focus())}>
+                {text.readAgain}
+              </button>
+              {share.screenshots.length < MOST_SCREENSHOTS && (
+                <label>
+                  {text.addScreenshot}
+                  <input
+                    className="unseen"
+                    type="file"
+                    accept="image/*"
+                    onChange={({ target }) => {
+                      const picture = target.files?.[0]
+                      if (picture) onAddScreenshot(picture)
+                      target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          </div>
         )}
-      </details>
+      </Choices>
       <button type="button" className="quiet" onClick={() => confirm(text.reallyDiscard) && onDiscard()}>
         {text.discard}
       </button>
@@ -146,8 +145,11 @@ function keyOf(ideas: Idea[], at: number): string {
   return `${sameBefore.length} ${title}`
 }
 
-function Choices({ text, language, share, notes, onFile }: { text: Messages; language: Language; share: WaitingShare; notes: Note[]; onFile: (picks: PickedIdea[]) => void }) {
+function Choices({ text, language, share, notes, onFile, children }: { text: Messages; language: Language; share: WaitingShare; notes: Note[]; onFile: (picks: PickedIdea[]) => void; children: ReactNode }) {
   const [choices, setChoices] = useState<Record<string, Choice>>({})
+  const [picking, setPicking] = useState<string>()
+  const [asked, setAsked] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const change = (key: string, changed: Choice) => setChoices({ ...choices, [key]: { ...choices[key], ...changed } })
   const { title: ownTitle, jar: ownJar } = choices[OWN] ?? {}
   const typed = Boolean(ownTitle?.trim())
@@ -160,43 +162,67 @@ function Choices({ text, language, share, notes, onFile }: { text: Messages; lan
   const entries = !found.length || ownTitle !== undefined ? [own, ...found] : found
   const taken = entries.filter((entry) => entry.taken)
 
+  function file() {
+    const incomplete = taken.length ? entries.findIndex(({ taken, jar }) => taken && !jar) : 0
+    if (incomplete < 0) {
+      if (form.current?.reportValidity()) onFile(taken.flatMap(({ jar, pick, known }) => (jar ? [{ jar, ...pick, ...(known && { update: true as const }) }] : [])))
+      return
+    }
+    setAsked(true)
+    const idea = form.current?.querySelectorAll('fieldset')[incomplete]
+    idea?.querySelector<HTMLElement>(taken.length ? '.pick button' : 'input')?.focus({ preventScroll: true })
+    idea?.scrollIntoView?.({ block: 'center' })
+  }
+
   return (
     <form
+      ref={form}
       className="choices"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        onFile(taken.flatMap(({ jar, pick, known }) => (jar ? [{ jar, ...pick, ...(known && { update: true as const }) }] : [])))
+        file()
       }}
     >
       {entries.map(({ key, jar, taken, idea, known }) => {
         const { title, text: details } = idea?.versions[language] ?? { title: '', text: '' }
         return (
-          <fieldset key={key}>
+          <fieldset key={key} className="idea">
             <div inert={!taken}>
-              {!jar && <p>{text.whichJar}</p>}
-              <JarPick text={text} label={title ? text.jarFor(title) : text.jar} value={jar} onPick={({ id }) => change(key, { jar: id })} />
+              {!jar && (asked && taken ? <p role="alert">{text.pickJar}</p> : <p>{text.whichJar}</p>)}
+              <JarPick
+                text={text}
+                label={title ? text.jarFor(title) : text.jar}
+                value={jar}
+                folded={Boolean(jar) && picking !== key}
+                onPick={({ id }) => {
+                  const folded = jar && picking !== key
+                  setPicking(folded ? key : undefined)
+                  if (!folded) change(key, { jar: id })
+                }}
+              />
             </div>
-            <div className="idea">
-              {!idea ? (
-                <label>
-                  {text.idea}
-                  <input required={!found.length} value={ownTitle ?? ''} placeholder={text.writeIdea} onChange={(event) => change(key, { title: event.target.value })} />
-                </label>
-              ) : entries.length > 1 ? (
-                <label className="take">
-                  <input type="checkbox" checked={taken} onChange={(event) => change(key, { taken: event.target.checked })} />
-                  <b>{title}</b>
-                </label>
-              ) : (
+            {!idea ? (
+              <label>
+                {text.idea}
+                <input required={!found.length} value={ownTitle ?? ''} placeholder={text.writeIdea} onChange={(event) => change(key, { title: event.target.value })} />
+              </label>
+            ) : entries.length > 1 ? (
+              <label className="take">
+                <input type="checkbox" checked={taken} onChange={(event) => change(key, { taken: event.target.checked })} />
                 <b>{title}</b>
-              )}
-              {details && <p className="written">{details}</p>}
-              {known && <p>{known.versions ? text.updateReplaces : text.updateAdds}</p>}
-            </div>
+              </label>
+            ) : (
+              <b>{title}</b>
+            )}
+            {details && <p className="written">{details}</p>}
+            {known && <p>{known.versions ? text.updateReplaces : text.updateAdds}</p>}
           </fieldset>
         )
       })}
-      <button type="submit" className="primary" disabled={!taken.length || taken.some(({ jar }) => !jar)}>
+      {children}
+      {asked && !taken.length && <p role="alert">{text.pickIdea}</p>}
+      <button type="submit" className="primary">
         {taken.length === 1 && taken[0].known ? text.updateNote : text.intoTheJar(taken.length)}
       </button>
     </form>
